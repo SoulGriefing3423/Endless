@@ -1,5 +1,5 @@
 modules = ["nodejs-20"]
-run = "npm install --no-audit --no-fund && npm start"
+run = "git pull --ff-only origin claude/wonderful-pascal-7cvxmh || echo \"⚠️ Aggiornamento non riuscito, avvio la versione attuale\"; npm install --no-audit --no-fund && npm run deploy && npm start"
 
 [nix]
 channel = "stable-24_05"
