@@ -47,8 +47,8 @@ Il report contiene: stile (colori, decorazioni dei canali, emoji), struttura di 
 Contiene solo dati sui **bot**: nessun dato dei membri.
 
 ### 5. Avvia il bot (facoltativo)
+Gli slash command si registrano da soli all'avvio.
 ```bash
-npm run deploy
 npm start
 ```
 In Discord, `/ping` verifica che sia online e `/scan` (solo per gli admin) rifà la scansione e ti manda i file.

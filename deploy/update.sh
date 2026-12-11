@@ -13,6 +13,5 @@ REMOTE=$(as_user git rev-parse '@{u}')
 echo "Aggiornamento ${LOCAL:0:7} → ${REMOTE:0:7}"
 as_user git merge --ff-only --quiet '@{u}'
 as_user npm install --omit=dev --no-audit --no-fund
-as_user npm run deploy
 systemctl restart endless-bot
 echo "Bot aggiornato e riavviato"

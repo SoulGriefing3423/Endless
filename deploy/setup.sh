@@ -34,9 +34,6 @@ if [ ! -s .env ] || ! grep -q '^DISCORD_TOKEN=.' .env; then
   chmod 600 .env
 fi
 
-echo "==> Registro gli slash command"
-npm run deploy
-
 echo "==> Creo il servizio (si riavvia da solo se crasha o se il server si riavvia)"
 sudo tee /etc/systemd/system/endless-bot.service >/dev/null <<UNIT
 [Unit]
@@ -83,5 +80,7 @@ sudo systemctl enable --now endless-bot.service endless-bot-update.timer
 
 echo
 echo "✅ Bot installato e acceso."
+npm run --silent invite
 echo "   Log in tempo reale:  journalctl -u endless-bot -f"
 echo "   Riavvio manuale:     sudo systemctl restart endless-bot"
+echo "   Scansione server:    cd ~/endless-bot && npm run scan && cat snapshot/REPORT.md"
