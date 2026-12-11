@@ -53,6 +53,25 @@ npm start
 ```
 In Discord, `/ping` verifica che sia online e `/scan` (solo per gli admin) rifà la scansione e ti manda i file.
 
+## Hosting 24/7 gratis (Oracle Cloud Free)
+1. Registrati su <https://www.oracle.com/cloud/free/> (chiede una carta solo per verifica, l'Always Free non costa nulla).
+2. **Compute → Instances → Create instance**:
+   - Image: **Ubuntu 24.04**
+   - Shape: **Ampere (VM.Standard.A1.Flex)**, 1 OCPU e 6 GB bastano (Always Free)
+   - Scarica la chiave SSH che ti propone.
+   - Se dice "out of capacity", riprova più tardi o cambia Availability Domain.
+3. Collegati al server: dalla pagina dell'istanza usa **Cloud Shell** oppure, dal tuo PC, `ssh -i chiave.key ubuntu@IP_DEL_SERVER`.
+4. Lancia:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/SoulGriefing3423/Endless/claude/wonderful-pascal-7cvxmh/deploy/setup.sh | bash
+   ```
+   Ti chiede token, Application ID e ID server, poi accende il bot.
+
+Il bot si riavvia da solo se crasha o se il server si riavvia, e **ogni 5 minuti scarica gli aggiornamenti da GitHub**.
+Il bot non riceve connessioni dall'esterno, quindi non serve aprire porte nel firewall.
+- Log: `journalctl -u endless-bot -f`
+- Riavvio: `sudo systemctl restart endless-bot`
+
 ## Struttura
 ```
 src/
