@@ -1,0 +1,19 @@
+{
+  "name": "endless-bot",
+  "version": "0.1.0",
+  "description": "Bot Discord all-in-one per il server Endless",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "deploy": "node src/deploy-commands.js",
+    "scan": "node src/scan.js",
+    "invite": "node src/invite.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.5"
+  }
+}
