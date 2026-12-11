@@ -1,0 +1,10 @@
+{
+  "name": "Endless Bot",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "npm install",
+  "secrets": {
+    "DISCORD_TOKEN": { "description": "Token del bot (Developer Portal → Bot → Reset Token)" },
+    "CLIENT_ID": { "description": "Application ID (Developer Portal → General Information)" },
+    "GUILD_ID": { "description": "ID del server Discord" }
+  }
+}

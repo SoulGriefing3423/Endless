@@ -12,13 +12,18 @@ Bot Discord **all-in-one** per il server Endless: prende lo stile del server e s
    - In **Privileged Gateway Intents** attiva tutte e tre: **Presence**, **Server Members** e **Message Content**.
    - Se vuoi che solo tu possa invitarlo, disattiva **Public Bot**.
 
-### 2a. Su Replit (consigliato per iniziare)
+### 2a. Su GitHub Codespaces (consigliato, gratis)
+1. Sulla pagina del repo: **Code → Codespaces → Create codespace**.
+2. GitHub ti chiede `DISCORD_TOKEN`, `CLIENT_ID`, `GUILD_ID`: inseriscili (restano privati, salvati nel tuo account).
+3. Nel terminale in basso usa i comandi dei passi 3–5 (le dipendenze sono già installate).
+
+### 2b. Su Replit (richiede un piano a pagamento)
 1. Replit → **Create Repl** → **Import from GitHub** → incolla l'URL di questo repo.
 2. Nel pannello **Secrets** (icona 🔒) aggiungi `DISCORD_TOKEN`, `CLIENT_ID`, `GUILD_ID`.
 3. Apri la **Shell** e usa i comandi dei passi 3–5 qui sotto (`npm install` la prima volta).
 4. Il pulsante **Run** avvia il bot (`npm start`).
 
-### 2b. Sul tuo computer (serve Node.js 20 o superiore)
+### 2c. Sul tuo computer (serve Node.js 20 o superiore)
 ```bash
 git clone <questo repo> && cd Endless
 npm install
