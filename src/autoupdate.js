@@ -17,7 +17,14 @@ function alreadyRunning() {
   if (!existsSync(pidFile)) return false;
   const pid = Number(readFileSync(pidFile, 'utf8'));
   if (!pid || pid === process.pid) return false;
-  try { process.kill(pid, 0); return true; } catch { return false; }
+  // Dopo un riavvio del Codespace lo stesso numero può appartenere a un altro
+  // programma: controlliamo che sia davvero il bot.
+  try {
+    process.kill(pid, 0);
+    return readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('autoupdate.js');
+  } catch {
+    return false;
+  }
 }
 if (process.env.ENDLESS_SUPERVISOR_CHILD !== '1' && alreadyRunning()) {
   log('Il bot è già acceso in un altro terminale: non serve avviarlo di nuovo.');
