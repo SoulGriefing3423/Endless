@@ -9,9 +9,12 @@
     "dev": "node --watch src/index.js",
     "deploy": "node src/deploy-commands.js",
     "scan": "node src/scan.js",
-    "invite": "node src/invite.js"
+    "invite": "node src/invite.js",
+    "invia": "git add -f snapshot/REPORT.md snapshot/server.json && git commit -m \"Scansione server\" && git push"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "discord.js": "^14.16.3",
     "dotenv": "^16.4.5"
