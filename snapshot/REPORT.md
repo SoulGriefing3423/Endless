@@ -2,7 +2,8 @@
 _2026-12-12T08:26:24.750Z_
 
 ## Panoramica
-- Membri: **288** (244 persone, 44 bot) · Boost: livello 0 (0)
+- Membri: **288** (24git pull
+4 persone, 44 bot) · Boost: livello 0 (0)
 - Lingua: it · Verifica: 1 · Vanity: —
 - Descrizione: —
 - Icona: https://cdn.discordapp.com/icons/990973872495030294/72f656afa1e3d5bffd2bd6508da5acd6.png?size=1024
