@@ -1,0 +1,62 @@
+import { MessageFlags, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { db } from '../lib/db.js';
+import { caseEmbed, checkHierarchy, recordAction } from '../lib/security.js';
+import { fail, ok } from '../lib/commandUtils.js';
+import { e } from '../lib/theme.js';
+
+export default {
+  data: new SlashCommandBuilder()
+    .setName('warn')
+    .setDescription('Avvertimenti agli utenti')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+    .addSubcommand((s) =>
+      s.setName('aggiungi').setDescription('Dai un avvertimento')
+        .addUserOption((o) => o.setName('utente').setDescription('A chi').setRequired(true))
+        .addStringOption((o) => o.setName('motivo').setDescription('Perché').setRequired(true).setMaxLength(400)),
+    )
+    .addSubcommand((s) =>
+      s.setName('lista').setDescription('Vedi gli avvertimenti e la fedina di un utente')
+        .addUserOption((o) => o.setName('utente').setDescription('Di chi').setRequired(true)),
+    )
+    .addSubcommand((s) =>
+      s.setName('rimuovi').setDescription('Annulla un avvertimento')
+        .addIntegerOption((o) => o.setName('caso').setDescription('Numero del caso (lo trovi in /warn lista)').setRequired(true)),
+    ),
+  async execute(interaction) {
+    const sub = interaction.options.getSubcommand();
+
+    if (sub === 'aggiungi') {
+      const member = interaction.options.getMember('utente');
+      if (!member) return fail(interaction, 'Questo utente non è nel server.');
+      const problem = checkHierarchy(interaction.guild, interaction.member, member);
+      if (problem) return fail(interaction, problem);
+      const reason = interaction.options.getString('motivo', true);
+      await interaction.deferReply();
+      const caseId = await recordAction(interaction.guild, { type: 'warn', user: member.user, mod: interaction.user, reason });
+      const total = db.prepare("SELECT COUNT(*) AS n FROM cases WHERE user_id = ? AND type = 'warn' AND active = 1").get(member.id).n;
+      return interaction.editReply({
+        embeds: [caseEmbed({ type: 'warn', user: member.user, mod: interaction.user, reason, caseId, extra: [`${e.rules} Avvertimenti attivi: **${total}**`] })],
+      });
+    }
+
+    if (sub === 'lista') {
+      const user = interaction.options.getUser('utente', true);
+      const rows = db.prepare('SELECT * FROM cases WHERE user_id = ? ORDER BY id DESC LIMIT 15').all(user.id);
+      const warns = rows.filter((r) => r.type === 'warn' && r.active).length;
+      const lines = [`${e.rules} **Fedina di ${user.username}**`, '', `${e.sparkle} Avvertimenti attivi: **${warns}**`, ''];
+      if (!rows.length) lines.push(`${e.verified} Nessun precedente, utente pulito!`);
+      for (const r of rows) {
+        const when = `<t:${Math.floor(r.created_at / 1000)}:d>`;
+        const off = r.type === 'warn' && !r.active ? ' ~~annullato~~' : '';
+        lines.push(`\`#${r.id}\` **${r.type}**${off} ・ ${when} ・ <@${r.mod_id}>`, `${e.reply} ${r.reason ?? '—'}`);
+      }
+      return interaction.reply({ embeds: [new EmbedBuilder().setColor(0x2b2d31).setThumbnail(user.displayAvatarURL()).setDescription(lines.join('\n'))], flags: MessageFlags.Ephemeral });
+    }
+
+    const id = interaction.options.getInteger('caso', true);
+    const row = db.prepare("SELECT * FROM cases WHERE id = ? AND type = 'warn'").get(id);
+    if (!row) return fail(interaction, `Non esiste un avvertimento con il numero #${id}.`);
+    db.prepare('UPDATE cases SET active = 0 WHERE id = ?').run(id);
+    return ok(interaction, `Avvertimento **#${id}** a <@${row.user_id}> annullato.`);
+  },
+};

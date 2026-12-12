@@ -1,0 +1,43 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+
+// Database locale (file data/endless.db). Usa SQLite integrato in Node:
+// niente librerie native da compilare, funziona ovunque giri Node 22.
+mkdirSync('data', { recursive: true });
+export const db = new DatabaseSync('data/endless.db');
+
+db.exec(`
+  PRAGMA journal_mode = WAL;
+
+  CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+
+  -- Ogni azione di moderazione (manuale o automatica) è un "caso" numerato.
+  CREATE TABLE IF NOT EXISTS cases (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    type       TEXT NOT NULL,
+    user_id    TEXT NOT NULL,
+    mod_id     TEXT NOT NULL,
+    reason     TEXT,
+    duration   INTEGER,
+    active     INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS cases_user ON cases(user_id, type);
+
+  -- Ruoli tolti a chi finisce in quarantena, per poterli restituire.
+  CREATE TABLE IF NOT EXISTS quarantine (
+    user_id    TEXT PRIMARY KEY,
+    roles      TEXT NOT NULL,
+    reason     TEXT,
+    created_at INTEGER NOT NULL
+  );
+
+  -- Stato dei canali prima del lockdown, per ripristinarlo.
+  CREATE TABLE IF NOT EXISTS lockdown (
+    channel_id TEXT PRIMARY KEY,
+    previous   TEXT
+  );
+`);

@@ -95,5 +95,15 @@ src/
   lib/                tema, scanner, report
 ```
 
+## Moduli
+### 🛡️ Sicurezza (sostituisce Wick, Security, Sapphire e la moderazione di Dyno/Carl-bot/ProBot/ZeroTwo)
+- **Anti-nuke**: chi elimina/crea troppi canali o ruoli, banna/espelle in massa, crea webhook,
+  aggiunge bot o dà permessi pericolosi finisce in quarantena (i ruoli vengono salvati).
+- **Anti-raid**: ondata di ingressi → lockdown e inviti in pausa; account troppo nuovi → quarantena.
+- **Anti-spam**: flood, menzioni di massa, muri di testo, inviti ad altri server → timeout.
+- **Log** in `📂・modlogs`: azioni, messaggi eliminati e modificati.
+- Comandi: `/ban` `/unban` `/kick` `/mute` `/warn` `/clear` `/quarantena` `/lockdown` `/sicurezza`.
+- `/sicurezza` è usabile solo dal proprietario e da chi è in whitelist.
+
 ## Roadmap
 I moduli si decidono dopo la scansione, in base ai bot da sostituire. Ad esempio: tema, benvenuto, moderazione, automod, log, ticket, livelli, reaction role, giveaway, statistiche.

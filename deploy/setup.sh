@@ -52,7 +52,7 @@ Wants=network-online.target
 [Service]
 User=$USER_NAME
 WorkingDirectory=$DIR
-ExecStart=$(command -v node) src/index.js
+ExecStart=$(command -v node) --disable-warning=ExperimentalWarning src/index.js
 Restart=always
 RestartSec=5
 Environment=NODE_ENV=production
