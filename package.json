@@ -5,7 +5,8 @@
   "type": "module",
   "main": "src/index.js",
   "scripts": {
-    "start": "node --disable-warning=ExperimentalWarning src/index.js",
+    "start": "node src/autoupdate.js",
+    "bot": "node --disable-warning=ExperimentalWarning src/index.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch src/index.js",
     "deploy": "node src/deploy-commands.js",
     "scan": "node src/scan.js",

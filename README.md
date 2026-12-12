@@ -64,6 +64,11 @@ npm start
 ```
 In Discord, `/ping` verifica che sia online e `/scan` (solo per gli admin) rifà la scansione e ti manda i file.
 
+## Aggiornamento automatico
+`npm start` avvia il bot e ogni minuto controlla GitHub: se ci sono novità scarica il codice,
+installa eventuali dipendenze e riavvia il bot da solo. Se il bot va in crash viene riavviato.
+Su Codespaces parte da solo all'apertura. `npm run bot` avvia il bot senza aggiornamenti.
+
 ## Hosting 24/7 gratis (Oracle Cloud Free)
 1. Registrati su <https://www.oracle.com/cloud/free/> (chiede una carta solo per verifica, l'Always Free non costa nulla).
 2. **Compute → Instances → Create instance**:
