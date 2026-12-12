@@ -137,12 +137,22 @@ function card(section, { title, desc, fields, ownerOnly }) {
 
 // ─── Pagine ───────────────────────────────────────────────────────────────
 
+const ICONS = {
+  logout: "<path d=\"M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3\"/><path d=\"M10 17l-5-5 5-5M5 12h11\"/>",
+  home: "<path d=\"M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z\"/>",
+  security: "<path d=\"M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z\"/><path d=\"m9 12 2 2 4-4\"/>",
+  jail: "<rect x=\"4\" y=\"10\" width=\"16\" height=\"11\" rx=\"2\"/><path d=\"M8 10V7a4 4 0 0 1 8 0v3\"/><path d=\"M12 14v3\"/>",
+  welcome: "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M19 8v6M22 11h-6\"/>",
+  cases: "<path d=\"M4 4h6l2 2h8a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1z\"/>",
+};
+const icon = (name) => { const span = document.createElement('span'); span.className = 'ic'; span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`; return span; };
+
 const PAGES = {
-  home: { icon: '🪐', title: 'Panoramica', sub: 'Lo stato di Endless a colpo d\'occhio', render: renderHome },
-  security: { icon: '🛡️', title: 'Sicurezza', sub: 'Anti-nuke, anti-raid, anti-spam e log', render: renderSecurity },
-  jail: { icon: '🔨', title: 'Prigione', sub: 'Chi è bannato, per quanto, e gli appelli', render: renderJail },
-  welcome: { icon: '👋', title: 'Benvenuti', sub: 'Messaggio di benvenuto e log di entrata/uscita', render: renderWelcome },
-  cases: { icon: '📂', title: 'Casi', sub: 'Tutte le azioni di moderazione, manuali e automatiche', render: renderCases },
+  home: { icon: 'home', title: 'Panoramica', sub: 'Lo stato di Endless a colpo d\'occhio', render: renderHome },
+  security: { icon: 'security', title: 'Sicurezza', sub: 'Anti-nuke, anti-raid, anti-spam e log', render: renderSecurity },
+  jail: { icon: 'jail', title: 'Prigione', sub: 'Chi è bannato, per quanto, e gli appelli', render: renderJail },
+  welcome: { icon: 'welcome', title: 'Benvenuti', sub: 'Messaggio di benvenuto e log di entrata/uscita', render: renderWelcome },
+  cases: { icon: 'cases', title: 'Casi', sub: 'Tutte le azioni di moderazione, manuali e automatiche', render: renderCases },
 };
 
 let pageTimers = [];
@@ -170,27 +180,27 @@ async function renderHome() {
   const s = state.saved;
   const on = [s.security.antinuke.enabled, s.security.antiraid.enabled, s.security.antispam.enabled, s.welcome.enabled].filter(Boolean).length;
   return [
-    h('div', { class: 'hero' }, h('div', {}, h('h2', {}, `Ciao ${state.me.name}!`), h('p', {}, 'Da qui gestisci tutte le impostazioni del bot.'))),
+    h('div', { class: 'hero' }, h('div', {}, h('span', { class: 'eyebrow' }, state.guild.name), h('h2', {}, `Ciao ${state.me.name}`), h('p', {}, 'Da qui gestisci tutte le impostazioni del bot.'))),
     h('div', { class: 'grid' },
       h('div', { class: 'stat' }, h('small', {}, 'Membri'), h('b', {}, state.guild.memberCount)),
       h('div', { class: 'stat' }, h('small', {}, 'In prigione'), h('b', {}, jail.length)),
       h('div', { class: 'stat' }, h('small', {}, 'Casi ultimi 7 giorni'), h('b', {}, cases.filter((c) => c.created_at > week).length)),
       h('div', { class: 'stat' }, h('small', {}, 'Protezioni attive'), h('b', {}, `${on}/4`))),
-    h('div', { class: 'card' }, h('h2', {}, '📂 Ultimi casi'), caseList(cases.slice(0, 6))),
+    h('div', { class: 'card' }, h('h2', {}, 'Ultimi casi'), caseList(cases.slice(0, 6))),
   ];
 }
 
 function renderSecurity() {
   const lim = (k, label) => ({ path: `antinuke.limits.${k}`, type: 'number', label, min: 1, max: 50 });
   return [
-    card('security', { title: '⚙️ Generale', ownerOnly: true, fields: [
+    card('security', { title: 'Generale', ownerOnly: true, fields: [
       { path: 'logChannel', type: 'channel', label: 'Canale dei log', hint: 'Automatico: il canale "modlogs"' },
       { path: 'quarantineRole', type: 'role', label: 'Ruolo quarantena', hint: 'Automatico: il ruolo "Quarantine"' },
       { path: 'whitelistUsers', type: 'users', label: 'Utenti fidati', hint: 'Mai puniti dai sistemi automatici' },
       { path: 'whitelistRoles', type: 'roles', label: 'Ruoli fidati' },
       { path: 'ignoreBots', type: 'toggle', label: 'Ignora gli altri bot', hint: 'Da spegnere quando avrai tolto i vecchi bot' },
     ] }),
-    card('security', { title: '💣 Anti-nuke', desc: 'Chi fa troppe azioni distruttive in poco tempo finisce in quarantena.', ownerOnly: true, fields: [
+    card('security', { title: 'Anti-nuke', desc: 'Chi fa troppe azioni distruttive in poco tempo finisce in quarantena.', ownerOnly: true, fields: [
       { path: 'antinuke.enabled', type: 'toggle', label: 'Attivo' },
       { path: 'antinuke.windowSeconds', type: 'number', label: 'Finestra di tempo', hint: 'In secondi', min: 5, max: 600 },
       lim('channelDelete', 'Canali eliminati'), lim('channelCreate', 'Canali creati'),
@@ -199,14 +209,14 @@ function renderSecurity() {
       { path: 'antinuke.blockBotAdd', type: 'toggle', label: 'Blocca bot aggiunti', hint: 'Se non li aggiunge qualcuno di fidato' },
       { path: 'antinuke.blockDangerousPerms', type: 'toggle', label: 'Blocca permessi pericolosi', hint: 'Amministratore dato a un ruolo viene annullato' },
     ] }),
-    card('security', { title: '🚨 Anti-raid', desc: 'Ondata di ingressi → lockdown e inviti in pausa.', ownerOnly: true, fields: [
+    card('security', { title: 'Anti-raid', desc: 'Ondata di ingressi → lockdown e inviti in pausa.', ownerOnly: true, fields: [
       { path: 'antiraid.enabled', type: 'toggle', label: 'Attivo' },
       { path: 'antiraid.joins', type: 'number', label: 'Ingressi', min: 2, max: 200 },
       { path: 'antiraid.seconds', type: 'number', label: '…in quanti secondi', min: 5, max: 600 },
       { path: 'antiraid.lockdownMinutes', type: 'number', label: 'Durata lockdown', hint: 'In minuti', min: 1, max: 1440 },
       { path: 'antiraid.minAccountAgeDays', type: 'number', label: 'Età minima account', hint: 'In giorni (0 = spento)', max: 365 },
     ] }),
-    card('security', { title: '💬 Anti-spam', ownerOnly: true, fields: [
+    card('security', { title: 'Anti-spam', ownerOnly: true, fields: [
       { path: 'antispam.enabled', type: 'toggle', label: 'Attivo' },
       { path: 'antispam.messages', type: 'number', label: 'Messaggi', min: 2, max: 50 },
       { path: 'antispam.seconds', type: 'number', label: '…in quanti secondi', min: 1, max: 60 },
@@ -217,7 +227,7 @@ function renderSecurity() {
       { path: 'antispam.timeoutMinutes', type: 'number', label: 'Timeout', hint: 'In minuti', min: 1, max: 1440 },
       { path: 'antispam.ignoredChannels', type: 'channels', label: 'Canali ignorati' },
     ] }),
-    card('security', { title: '📝 Log messaggi', ownerOnly: true, fields: [
+    card('security', { title: 'Log messaggi', ownerOnly: true, fields: [
       { path: 'logs.messageDelete', type: 'toggle', label: 'Messaggi eliminati' },
       { path: 'logs.messageEdit', type: 'toggle', label: 'Messaggi modificati' },
     ] }),
@@ -248,17 +258,17 @@ async function renderJail() {
     ev.target.disabled = true;
     try { const r = await api('/jail/setup', { method: 'POST' }); toast(`Fatto: pannello aggiornato e ${r.changed} canali sistemati.`); } catch (err) { toast(err.message, true); }
     ev.target.disabled = false;
-  } }, '🔧 Sistema permessi e pannello');
+  } }, 'Sistema permessi e pannello');
 
   return [
-    h('div', { class: 'card' }, h('h2', {}, `🔒 Detenuti (${jailed.length})`), h('p', {}, 'Il timer scorre in tempo reale. Gli appelli arrivano in staff-chat con i pulsanti Accetta/Rifiuta.'), list),
-    card('jail', { title: '⚙️ Impostazioni', fields: [
+    h('div', { class: 'card' }, h('h2', {}, 'Detenuti', h('span', { class: 'count' }, jailed.length)), h('p', {}, 'Il timer scorre in tempo reale. Gli appelli arrivano in staff-chat con i pulsanti Accetta/Rifiuta.'), list),
+    card('jail', { title: 'Impostazioni', fields: [
       { path: 'role', type: 'role', label: 'Ruolo prigione', hint: 'Automatico: "・bannato"' },
       { path: 'channel', type: 'channel', label: 'Canale prigione', hint: 'Automatico: "🔨・bannato"' },
       { path: 'appealChannel', type: 'channel', label: 'Canale appelli', hint: 'Automatico: "appelli" o "staff-chat"' },
       { path: 'appealCooldownHours', type: 'number', label: 'Attesa dopo un rifiuto', hint: 'In ore', max: 720 },
     ] }),
-    h('div', { class: 'card' }, h('h2', {}, '🧰 Strumenti'), h('p', {}, 'Nasconde tutti i canali al ruolo prigione e aggiorna il pannello in 🔨・bannato.'), h('div', { class: 'actions' }, setup)),
+    h('div', { class: 'card' }, h('h2', {}, 'Strumenti'), h('p', {}, 'Nasconde tutti i canali al ruolo prigione e aggiorna il pannello in 🔨・bannato.'), h('div', { class: 'actions' }, setup)),
   ];
 }
 
@@ -267,20 +277,20 @@ function renderWelcome() {
   const capture = h('button', { class: 'btn', onclick: async (ev) => {
     ev.target.disabled = true;
     try { const r = await api('/welcome/capture', { method: 'POST' }); toast(`Benvenuto copiato dal messaggio di ${r.author}.`); await loadSettings(); go('welcome'); } catch (err) { toast(err.message, true); ev.target.disabled = false; }
-  } }, '🔄 Ricopia il benvenuto');
+  } }, 'Ricopia il benvenuto');
   return [
     h('div', { class: 'card' },
-      h('h2', {}, '👋 Messaggio'),
+      h('h2', {}, 'Messaggio'),
       h('p', {}, t ? `È identico a quello che c'era già: copiato dal messaggio di ${t.author} del ${fmtDate(t.at)}. Su Discord puoi vederlo con /benvenuto prova.` : 'Non ho ancora trovato il benvenuto da copiare.'),
       h('div', { class: 'actions' }, capture)),
-    card('welcome', { title: '⚙️ Impostazioni', fields: [
+    card('welcome', { title: 'Impostazioni', fields: [
       { path: 'enabled', type: 'toggle', label: 'Benvenuto attivo' },
       { path: 'channel', type: 'channel', label: 'Canale del benvenuto', hint: 'Automatico: "📖・general"' },
       { path: 'ping', type: 'toggle', label: 'Tagga il nuovo membro' },
       { path: 'dm', type: 'toggle', label: 'Mandalo anche in privato' },
       { path: 'autoRoles', type: 'roles', label: 'Ruoli automatici', hint: 'Dati a chi entra' },
     ] }),
-    card('welcome', { title: '📁 Entrate e uscite', fields: [
+    card('welcome', { title: 'Entrate e uscite', fields: [
       { path: 'log', type: 'toggle', label: 'Log attivo', hint: 'Chi entra, chi esce e chi l\'ha invitato' },
       { path: 'logChannel', type: 'channel', label: 'Canale', hint: 'Automatico: "📁・join-leave"' },
     ] }),
@@ -318,7 +328,7 @@ async function renderCases() {
   filters.append(h('button', { dataset: { type: 'all' }, onclick: () => show('all') }, 'Tutti'),
     ...types.map((t) => h('button', { dataset: { type: t }, onclick: () => show(t) }, CASE[t]?.[0] ?? t)));
   show('all');
-  return h('div', { class: 'card' }, h('h2', {}, `📂 Ultimi ${cases.length} casi`), filters, box);
+  return h('div', { class: 'card' }, h('h2', {}, 'Ultimi casi', h('span', { class: 'count' }, cases.length)), filters, box);
 }
 
 // ─── Avvio ────────────────────────────────────────────────────────────────
@@ -361,11 +371,11 @@ async function start() {
   }
 
   $('#nav').replaceChildren(...Object.entries(PAGES).map(([id, p]) =>
-    h('button', { dataset: { page: id }, onclick: () => go(id) }, h('span', { class: 'ic' }, p.icon), p.title)));
+    h('button', { dataset: { page: id }, onclick: () => go(id) }, icon(p.icon), h('span', {}, p.title))));
   $('#me').replaceChildren(
     h('img', { src: state.me.avatar ?? 'logo.png', alt: '' }),
     h('div', {}, h('b', {}, state.me.name), h('small', {}, state.level === 'owner' ? 'Proprietario' : 'Staff')),
-    h('button', { title: 'Esci', onclick: async () => { await api('/logout', { method: 'POST' }).catch(() => {}); location.reload(); } }, '⏻'));
+    h('button', { title: 'Esci', onclick: async () => { await api('/logout', { method: 'POST' }).catch(() => {}); location.reload(); } }, icon('logout')));
   const page = location.hash.slice(1);
   go(PAGES[page] ? page : 'home');
 }
