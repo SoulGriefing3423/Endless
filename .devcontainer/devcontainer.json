@@ -4,8 +4,23 @@
   "postCreateCommand": "npm install",
   "postAttachCommand": "npm start",
   "secrets": {
-    "DISCORD_TOKEN": { "description": "Token del bot (Developer Portal → Bot → Reset Token)" },
-    "CLIENT_ID": { "description": "Application ID (Developer Portal → General Information)" },
-    "GUILD_ID": { "description": "ID del server Discord" }
+    "DISCORD_TOKEN": {
+      "description": "Token del bot (Developer Portal → Bot → Reset Token)"
+    },
+    "CLIENT_ID": {
+      "description": "Application ID (Developer Portal → General Information)"
+    },
+    "GUILD_ID": {
+      "description": "ID del server Discord"
+    }
+  },
+  "forwardPorts": [
+    3000
+  ],
+  "portsAttributes": {
+    "3000": {
+      "label": "Dashboard Endless",
+      "onAutoForward": "silent"
+    }
   }
 }

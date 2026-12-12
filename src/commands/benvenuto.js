@@ -1,6 +1,6 @@
 import { ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { getSettings, updateSettings } from '../lib/settings.js';
-import { joinLogChannel, welcomeChannel, welcomeMessage } from '../lib/welcome.js';
+import { captureTemplate, joinLogChannel, welcomeChannel, welcomeMessage } from '../lib/welcome.js';
 import { fail, ok } from '../lib/commandUtils.js';
 import { e } from '../lib/theme.js';
 
@@ -12,6 +12,7 @@ export default {
     .setDescription('Messaggi di benvenuto e log di entrata/uscita')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) => s.setName('prova').setDescription('Mostra il messaggio di benvenuto come se fossi appena entrato/a'))
+    .addSubcommand((s) => s.setName('copia').setDescription('Ricopia il benvenuto che esiste già sul server (quello di Mimu)'))
     .addSubcommand((s) => s.setName('stato').setDescription('Come è impostato il benvenuto'))
     .addSubcommand((s) => s.setName('imposta').setDescription('Cambia le impostazioni')
       .addBooleanOption((o) => o.setName('attivo').setDescription('Messaggio di benvenuto acceso/spento'))
@@ -31,7 +32,15 @@ export default {
 
     if (sub === 'prova') {
       const msg = welcomeMessage(interaction.member);
+      if (!msg) return fail(interaction, 'Non ho ancora copiato il benvenuto: usa `/benvenuto copia`.');
       return interaction.reply({ ...msg, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    }
+
+    if (sub === 'copia') {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const t = await captureTemplate(guild);
+      if (!t) return fail(interaction, 'Non ho trovato nessun messaggio di benvenuto di un bot nelle chat general (ultimi 100 messaggi).');
+      return ok(interaction, `**Benvenuto copiato!**\n${e.reply} Preso dal messaggio di **${t.source.author}** in <#${t.source.channelId}>\n${e.reply} Usa \`/benvenuto prova\` per vederlo.`);
     }
 
     if (sub === 'autoruolo') {
@@ -61,6 +70,7 @@ export default {
     return ok(interaction, [
       `**Benvenuto ・ impostazioni**`,
       `${e.reply} Messaggio: ${onOff(s.enabled)} in ${welcomeChannel(guild) ?? '⚠️ canale non trovato'}`,
+      `${e.reply} Modello: ${s.template ? `copiato da **${s.template.source.author}** <t:${Math.floor(s.template.source.at / 1000)}:R>` : '⚠️ non ancora copiato (`/benvenuto copia`)'}`,
       `${e.reply} Menzione: ${onOff(s.ping)} ・ In privato: ${onOff(s.dm)}`,
       `${e.reply} Log entrate/uscite: ${onOff(s.log)} in ${joinLogChannel(guild) ?? '⚠️ canale non trovato'}`,
       `${e.reply} Ruoli automatici: ${s.autoRoles.map((id) => `<@&${id}>`).join(' ') || 'nessuno'}`,

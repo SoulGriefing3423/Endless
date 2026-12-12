@@ -1,16 +1,11 @@
-import {
-  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits,
-} from 'discord.js';
-import { fileURLToPath } from 'node:url';
+import { AttachmentBuilder, AuditLogEvent, ChannelType, PermissionFlagsBits } from 'discord.js';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { db } from './db.js';
-import { getSettings } from './settings.js';
-import { channelUrl, findText } from './channels.js';
-import { e } from './theme.js';
+import { getSettings, updateSettings } from './settings.js';
+import { findText } from './channels.js';
 
 const cfg = () => getSettings('welcome');
-const assets = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets');
-const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 
 export function welcomeChannel(guild) {
   const id = cfg().channel;
@@ -25,50 +20,93 @@ export function joinLogChannel(guild) {
 }
 
 // ─── Messaggio di benvenuto ───────────────────────────────────────────────
-// Stesso formato dei webhook di Endless: banner, testo, striscia in fondo.
+// Il benvenuto è identico a quello che esiste già sul server: il bot copia
+// l'ultimo messaggio di benvenuto (quello di Mimu) e lo usa come modello,
+// sostituendo il membro di allora con quello nuovo.
+
+const TEMPLATE_DIR = 'data/welcome';
+
+function swapStrings(value, fn) {
+  if (typeof value === 'string') return fn(value);
+  if (Array.isArray(value)) return value.map((v) => swapStrings(v, fn));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, swapStrings(v, fn)]));
+  return value;
+}
+
+async function download(url, name) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`download ${res.status}`);
+  mkdirSync(TEMPLATE_DIR, { recursive: true });
+  const file = path.join(TEMPLATE_DIR, name);
+  writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+  return file;
+}
+
+// Cerca il benvenuto esistente nelle chat generali (anche quella in archivio).
+export async function captureTemplate(guild) {
+  const channels = guild.channels.cache.filter((c) => c.type === ChannelType.GuildText && /general/.test(c.name));
+  for (const channel of channels.values()) {
+    const messages = await channel.messages.fetch({ limit: 100 }).catch(() => null);
+    const found = messages?.find((m) => m.author.bot && m.author.id !== guild.client.user.id
+      && m.embeds.some((em) => /benvenut/i.test(`${em.title ?? ''} ${em.description ?? ''}`)));
+    if (!found) continue;
+
+    const target = found.mentions.users.first();
+    const memberThen = target ? await guild.members.fetch(target.id).catch(() => null) : null;
+    const names = [memberThen?.displayName, target?.globalName, target?.username].filter((n) => n && n.length > 2);
+    const avatars = [target?.displayAvatarURL(), memberThen?.displayAvatarURL()].filter(Boolean).map((u) => u.split('?')[0]);
+    const generic = (text) => {
+      let out = text;
+      if (target) out = out.replace(new RegExp(`<@!?${target.id}>`, 'g'), '{user}');
+      for (const n of names) out = out.split(n).join('{name}');
+      for (const a of avatars) if (out.startsWith(a)) out = '{avatar}';
+      // Il numero del membro ("membro numero 287", "287° membro") diventa variabile.
+      out = out.replace(/(membr[oi]\s*(?:numero|n[°.º]?|#)?\s*\**)(\d{1,6})/gi, '$1{count}')
+        .replace(/(\d{1,6})(\**\s*[°º]\**\s*(?:membro|member))/gi, '{count}$2')
+        .replace(/(member\s*#?\s*\**)(\d{1,6})/gi, '$1{count}');
+      return out;
+    };
+
+    const embeds = found.embeds.map((em) => swapStrings(em.toJSON(), generic));
+    // Le immagini caricate su Discord scadono: le salviamo e le rimandiamo come allegati.
+    const files = [];
+    for (const [i, em] of embeds.entries()) {
+      for (const slot of ['image', 'thumbnail']) {
+        const url = em[slot]?.url;
+        if (!url || url === '{avatar}') continue;
+        const name = `${slot}-${i}${path.extname(new URL(url).pathname) || '.png'}`;
+        try {
+          await download(url, name);
+          files.push(name);
+          em[slot] = { url: `attachment://${name}` };
+        } catch { /* se non si scarica teniamo il link */ }
+      }
+    }
+    const template = {
+      content: found.content ? generic(found.content) : null,
+      embeds,
+      files,
+      source: { channelId: channel.id, messageId: found.id, author: found.author.username, at: found.createdTimestamp },
+    };
+    updateSettings('welcome', (v) => { v.template = template; });
+    return template;
+  }
+  return null;
+}
 
 export function welcomeMessage(member) {
-  const guild = member.guild;
-  const guide = findText(guild, 'guida');
-  const colors = findText(guild, 'colori');
-  const perks = findText(guild, 'perks');
-  const general = welcomeChannel(guild);
-
-  const start = [
-    guide && `・ Leggi la guida in ${guide}, trovi tutto quello che ti serve`,
-    colors && `・ Scegli il tuo colore preferito in ${colors}`,
-    general && `・ Presentati e fai amicizia in ${general}`,
-  ].filter(Boolean);
-
-  const banner = new EmbedBuilder().setColor(0x2b2d31).setImage('attachment://benvenuto.png');
-  const text = new EmbedBuilder()
-    .setColor(0x2b2d31)
-    .setDescription([
-      `# ${e.wel} **Benvenuto/a su Endless!**`,
-      `${e.reply} Ciao ${member}, sei il/la nostro/a **${guild.memberCount}°** membro!`,
-      '',
-      `Il tuo viaggio tra le stelle inizia ora ${e.sparkle} qui troverai nuove persone, eventi, giochi e tanto altro.`,
-      ...(start.length ? ['', `**__${e.guide} ・ INIZIA DA QUI__**`, ...start] : []),
-      '',
-      '━━━━━━━━━━━━━━━━━━━━━━━━',
-      'Grazie e buona permanenza, l\'owner. 🤍',
-    ].join('\n'))
-    .setImage('attachment://footer.png');
-
-  const buttons = [
-    guide && new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Guida').setURL(channelUrl(guild, guide)).setEmoji({ id: '1205198900261289984', name: 'ES_Guida' }),
-    colors && new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Colori').setURL(channelUrl(guild, colors)).setEmoji({ id: '1205276014410997840', name: 'ES_sparcle' }),
-    perks && new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Perks').setURL(channelUrl(guild, perks)).setEmoji({ id: '1206685406087610452', name: 'ES_Stella' }),
-  ].filter(Boolean);
-
+  const t = cfg().template;
+  if (!t) return null;
+  const fill = (text) => text
+    .replaceAll('{user}', `${member}`)
+    .replaceAll('{name}', member.displayName ?? member.user.username)
+    .replaceAll('{username}', member.user.username)
+    .replaceAll('{count}', String(member.guild.memberCount))
+    .replaceAll('{avatar}', member.displayAvatarURL?.() ?? member.user.displayAvatarURL());
   return {
-    content: cfg().ping ? `${member}` : undefined,
-    embeds: [banner, text],
-    files: [
-      new AttachmentBuilder(path.join(assets, 'benvenuto-banner.png'), { name: 'benvenuto.png' }),
-      new AttachmentBuilder(path.join(assets, 'footer.png'), { name: 'footer.png' }),
-    ],
-    components: buttons.length ? [new ActionRowBuilder().addComponents(buttons)] : [],
+    content: t.content ? fill(t.content) : undefined,
+    embeds: swapStrings(t.embeds, fill),
+    files: t.files.map((name) => new AttachmentBuilder(path.join(TEMPLATE_DIR, name), { name })),
     allowedMentions: { users: [member.id] },
   };
 }
@@ -119,29 +157,30 @@ export const inviteCount = (inviterId) =>
   db.prepare('SELECT COUNT(*) AS n FROM invites WHERE inviter_id = ? AND left_at IS NULL').get(inviterId).n;
 
 // ─── Entrate e uscite ─────────────────────────────────────────────────────
+// Stesso formato che usava InviteLogger in join-leave.
 
-const logEmbed = (color, lines) => new EmbedBuilder().setColor(color).setDescription(lines.join('\n')).setTimestamp();
+const userName = async (client, id) => (await client.users.fetch(id).catch(() => null))?.username ?? 'sconosciuto';
+
+async function botAdder(guild, botId) {
+  const logs = await guild.fetchAuditLogs({ type: AuditLogEvent.BotAdd, limit: 5 }).catch(() => null);
+  return logs?.entries.find((x) => x.targetId === botId)?.executor?.username ?? null;
+}
 
 export async function onJoin(member, { skipWelcome = false } = {}) {
   const guild = member.guild;
   const s = cfg();
-  const source = await findInviter(guild).catch(() => null);
+  const source = member.user.bot ? null : await findInviter(guild).catch(() => null);
   db.prepare('INSERT INTO invites (user_id, inviter_id, code, joined_at) VALUES (?, ?, ?, ?)')
     .run(member.id, source?.inviterId ?? null, source?.code ?? null, Date.now());
 
-  if (s.log) {
-    const channel = joinLogChannel(guild);
-    let from = 'non so chi l\'ha invitato/a';
-    if (source?.vanity) from = `è entrato/a da **discord.gg/${source.code}**`;
-    else if (source?.inviterId) from = `invitato/a da <@${source.inviterId}>, che ora ha ${invitesText(source.inviterId)}`;
-    const lines = member.user.bot
-      ? [`🤖 **Bot aggiunto** ・ ${member} \`${member.user.tag}\``]
-      : [
-        `✅ **Entrato/a** ・ ${member} \`${member.user.tag}\``,
-        `${e.reply} ${from[0].toUpperCase()}${from.slice(1)}`,
-        `${e.reply} Account creato ${ts(member.user.createdTimestamp)} ・ Membro n° **${guild.memberCount}**`,
-      ];
-    await channel?.send({ embeds: [logEmbed(0x21eb59, lines)], allowedMentions: { parse: [] } }).catch(() => {});
+  const channel = s.log ? joinLogChannel(guild) : null;
+  if (channel) {
+    let text;
+    if (member.user.bot) text = `**${member}** 🤖 è stato appena aggiunto al server da **${(await botAdder(guild, member.id)) ?? 'sconosciuto'}**`;
+    else if (source?.vanity) text = `**${member}** è entrato. Invitato con **discord.gg/${source.code}** !`;
+    else if (source?.inviterId) text = `**${member}** è entrato. Invitato da **${await userName(guild.client, source.inviterId)}** e ha ${invitesText(source.inviterId)} !`;
+    else text = `**${member}** è entrato, ma non so chi l'ha invitato.`;
+    await channel.send({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
   }
 
   if (member.user.bot || skipWelcome || !s.enabled) return;
@@ -150,19 +189,20 @@ export async function onJoin(member, { skipWelcome = false } = {}) {
   if (roles.length) await member.roles.add(roles, 'Ruoli automatici di benvenuto').catch(() => {});
 
   const msg = welcomeMessage(member);
+  if (!msg) return console.warn('Benvenuto non inviato: nessun modello. Usa /benvenuto copia.');
   await welcomeChannel(guild)?.send(msg).catch((err) => console.error('Benvenuto non inviato:', err.message));
   if (s.dm) await member.send({ ...msg, content: undefined }).catch(() => {});
 }
 
 export async function onLeave(member) {
   const guild = member.guild;
-  const row = db.prepare('SELECT rowid, inviter_id, joined_at FROM invites WHERE user_id = ? AND left_at IS NULL ORDER BY joined_at DESC LIMIT 1').get(member.id);
+  const row = db.prepare('SELECT rowid, inviter_id FROM invites WHERE user_id = ? AND left_at IS NULL ORDER BY joined_at DESC LIMIT 1').get(member.id);
   if (row) db.prepare('UPDATE invites SET left_at = ? WHERE rowid = ?').run(Date.now(), row.rowid);
   if (!cfg().log || member.user?.bot) return;
 
-  const since = member.joinedTimestamp ?? row?.joined_at;
-  const lines = [`❌ **Uscito/a** ・ ${member.user ?? member.id} \`${member.user?.tag ?? member.id}\``];
-  if (row?.inviter_id) lines.push(`${e.reply} Era stato/a invitato/a da <@${row.inviter_id}>, che ora ha ${invitesText(row.inviter_id)}`);
-  if (since) lines.push(`${e.reply} Era qui da ${ts(since)}`);
-  await joinLogChannel(guild)?.send({ embeds: [logEmbed(0xe4293e, lines)], allowedMentions: { parse: [] } }).catch(() => {});
+  const name = member.user?.username ?? member.id;
+  const text = row?.inviter_id
+    ? `**${name}** è uscito. Era stato invitato da **${await userName(guild.client, row.inviter_id)}**.`
+    : `**${name}** è uscito, ma non so chi l'aveva invitato.`;
+  await joinLogChannel(guild)?.send({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
 }

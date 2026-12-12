@@ -43,6 +43,11 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS invites_inviter ON invites(inviter_id);
   CREATE INDEX IF NOT EXISTS invites_user ON invites(user_id);
 
+  -- Accessi alla dashboard (durano 7 giorni).
+  CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
+  );
+
   -- Prigione: chi è "bannato" non viene cacciato, ma isolato in un canale.
   CREATE TABLE IF NOT EXISTS jail (
     user_id        TEXT PRIMARY KEY,

@@ -118,16 +118,23 @@ src/
 - Allo scadere del timer, o con `/unban`, l'utente riavrà i suoi ruoli. Uscire e rientrare dal server non serve a scappare.
 - Prima volta: `/prigione configura` (nasconde i canali al ruolo e pubblica il pannello). `/prigione lista` mostra chi è dentro.
 
-### 👋 Benvenuti (sostituisce Mimu, ProBot, Invite Tracker e InviteLogger)
-- Messaggio in `📖・general` nello stile dei webhook: banner "Atterra con stile", testo, striscia Endless e pulsanti.
-- Log in `📁・join-leave`: chi entra/esce, chi l'ha invitato/a e quanti inviti ha (si contano da ora in poi).
-- `/benvenuto prova` per vederlo, `/benvenuto imposta` (canale, menzione, privato, log), `/benvenuto autoruolo`.
+### 👋 Benvenuti (sostituisce Mimu e InviteLogger)
+- Il benvenuto è **identico a quello che c'era già**: all'avvio il bot copia l'ultimo messaggio di benvenuto
+  di Mimu dalle chat general e lo usa come modello (cambia solo membro, nome, avatar e numero del membro).
+  `/benvenuto copia` per ricopiarlo, `/benvenuto prova` per vederlo.
+- Log in `📁・join-leave` con lo stesso formato di InviteLogger: chi è entrato, chi l'ha invitato e quanti inviti ha.
 
 ### 🎨 Stile del server
 - `/stile anteprima` mostra cosa cambierebbe (file allegato) e chiede conferma con un pulsante:
   ruoli in formato `emoji・Nome`, categorie `›› Nome ›━━━━`, niente Amministratore tranne Owner/Co Owner/Admin,
   canali nascosti a quarantena e prigione. Elenca anche cosa valutare a mano (ruoli di prova, canali doppi...).
 - Prima di applicare salva un backup: `/stile ripristina` rimette tutto com'era.
+
+## 🌐 Dashboard
+- Scrivi `/dashboard` su Discord: ricevi un link personale (vale 10 minuti, poi resti dentro 7 giorni).
+- Ci sono Panoramica, Sicurezza, Prigione (detenuti con timer, libera, sistema permessi), Benvenuti e Casi.
+- La sicurezza la può cambiare solo il proprietario (o chi è in whitelist); il resto chi ha "Gestire server".
+- Su Codespaces l'indirizzo è calcolato da solo; altrove si imposta `DASHBOARD_URL` (porta `DASHBOARD_PORT`, predefinita 3000).
 
 ## Roadmap
 I moduli si decidono dopo la scansione, in base ai bot da sostituire. Ad esempio: tema, benvenuto, moderazione, automod, log, ticket, livelli, reaction role, giveaway, statistiche.

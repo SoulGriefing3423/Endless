@@ -1,0 +1,266 @@
+// Dashboard web di Endless: un piccolo server dentro il bot.
+// Si entra con /dashboard su Discord, che dà un link personale valido 10 minuti.
+import http from 'node:http';
+import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { ChannelType, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
+import { db } from '../lib/db.js';
+import { DEFAULTS, getSettings, updateSettings } from '../lib/settings.js';
+import { listJail, release, setupJail } from '../lib/jail.js';
+import { captureTemplate } from '../lib/welcome.js';
+import { logChannel } from '../lib/security.js';
+import { config } from '../config.js';
+import { e } from '../lib/theme.js';
+
+const PORT = Number(process.env.DASHBOARD_PORT || 3000);
+const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
+const SESSION_DAYS = 7;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
+
+// Indirizzo pubblico: su Codespaces lo calcoliamo da solo.
+export function dashboardUrl() {
+  if (process.env.DASHBOARD_URL) return process.env.DASHBOARD_URL.replace(/\/$/, '');
+  const { CODESPACE_NAME, GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN } = process.env;
+  if (CODESPACE_NAME && GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN) return `https://${CODESPACE_NAME}-${PORT}.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}`;
+  return `http://localhost:${PORT}`;
+}
+
+// ─── Accesso ──────────────────────────────────────────────────────────────
+
+const loginTokens = new Map(); // token → { userId, expires }
+
+export function createLoginLink(userId) {
+  const token = randomBytes(24).toString('base64url');
+  loginTokens.set(token, { userId, expires: Date.now() + 10 * 60_000 });
+  return `${dashboardUrl()}/login?t=${token}`;
+}
+
+function cookies(req) {
+  return Object.fromEntries((req.headers.cookie ?? '').split(';').map((c) => c.trim().split('=')).filter((p) => p.length === 2));
+}
+
+function sessionUser(req) {
+  const id = cookies(req).endless_session;
+  if (!id) return null;
+  const row = db.prepare('SELECT user_id, expires_at FROM sessions WHERE id = ?').get(id);
+  if (!row || row.expires_at < Date.now()) return null;
+  return row.user_id;
+}
+
+// Livelli: "owner" (proprietario e whitelist) può tutto, "staff" (Gestire server) il resto.
+async function accessLevel(guild, userId) {
+  if (userId === guild.ownerId || getSettings('security').whitelistUsers.includes(userId)) return 'owner';
+  const member = await guild.members.fetch(userId).catch(() => null);
+  if (member?.permissions.has(PermissionFlagsBits.ManageGuild)) return 'staff';
+  return null;
+}
+
+// ─── Impostazioni: accettiamo solo campi che esistono, del tipo giusto ─────
+
+const ID = /^\d{5,25}$/;
+const LOCKED = new Set(['panelMessageId', 'template']); // gestiti dal bot
+const OWNER_ONLY = new Set(['security']);
+
+function sanitize(shape, input, where = '') {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error(`Formato non valido ${where}`);
+  const out = {};
+  for (const [k, v] of Object.entries(input)) {
+    if (!(k in shape) || LOCKED.has(k)) continue;
+    const base = shape[k];
+    const at = `${where}.${k}`;
+    if (base && typeof base === 'object' && !Array.isArray(base)) out[k] = sanitize(base, v, at);
+    else if (Array.isArray(base)) {
+      if (!Array.isArray(v) || v.some((x) => !ID.test(String(x)))) throw new Error(`Lista non valida in ${at}`);
+      out[k] = [...new Set(v.map(String))];
+    } else if (typeof base === 'boolean') {
+      if (typeof v !== 'boolean') throw new Error(`${at} deve essere sì/no`);
+      out[k] = v;
+    } else if (typeof base === 'number') {
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1_000_000) throw new Error(`${at} deve essere un numero`);
+      out[k] = v;
+    } else {
+      // null nei valori predefiniti = ID di un canale o ruolo (o vuoto = automatico)
+      if (v !== null && !ID.test(String(v))) throw new Error(`${at} non valido`);
+      out[k] = v === null ? null : String(v);
+    }
+  }
+  return out;
+}
+
+function deepAssign(target, patch) {
+  for (const [k, v] of Object.entries(patch)) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) deepAssign((target[k] ??= {}), v);
+    else target[k] = v;
+  }
+}
+
+// ─── Dati per la pagina ───────────────────────────────────────────────────
+
+function guildInfo(guild) {
+  const kind = { [ChannelType.GuildText]: 'text', [ChannelType.GuildAnnouncement]: 'text', [ChannelType.GuildVoice]: 'voice', [ChannelType.GuildCategory]: 'category', [ChannelType.GuildForum]: 'forum', [ChannelType.GuildStageVoice]: 'voice' };
+  return {
+    id: guild.id,
+    name: guild.name,
+    icon: guild.iconURL({ size: 128 }),
+    memberCount: guild.memberCount,
+    channels: guild.channels.cache
+      .filter((c) => kind[c.type])
+      .sort((a, b) => (a.rawPosition ?? 0) - (b.rawPosition ?? 0))
+      .map((c) => ({ id: c.id, name: c.name, type: kind[c.type], parent: c.parent?.name ?? null })),
+    roles: guild.roles.cache
+      .filter((r) => r.id !== guild.id)
+      .sort((a, b) => b.position - a.position)
+      .map((r) => ({ id: r.id, name: r.name, color: r.hexColor, managed: r.managed })),
+  };
+}
+
+const userCache = new Map();
+async function userInfo(client, id) {
+  if (!id) return null;
+  if (!userCache.has(id)) {
+    const u = await client.users.fetch(id).catch(() => null);
+    userCache.set(id, u ? { id, name: u.globalName ?? u.username, username: u.username, avatar: u.displayAvatarURL({ size: 64 }) } : { id, name: id });
+  }
+  return userCache.get(id);
+}
+
+async function notify(guild, userId, text) {
+  // Un log che non parte non deve bloccare il salvataggio.
+  try {
+    await logChannel(guild)?.send({ embeds: [new EmbedBuilder().setColor(0x5a63e1).setDescription(`${e.sparkle} **Dashboard** ・ <@${userId}> ${text}`).setTimestamp()], allowedMentions: { parse: [] } });
+  } catch (err) { console.error('Log dashboard:', err.message); }
+}
+
+// ─── Server HTTP ──────────────────────────────────────────────────────────
+
+function send(res, status, body, headers = {}) {
+  const json = typeof body !== 'string' && !Buffer.isBuffer(body);
+  res.writeHead(status, {
+    'Content-Type': json ? 'application/json; charset=utf-8' : headers['Content-Type'] ?? 'text/plain; charset=utf-8',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    ...headers,
+  });
+  res.end(json ? JSON.stringify(body) : body);
+}
+
+async function readJson(req) {
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > 100_000) throw new Error('Richiesta troppo grande');
+  }
+  return raw ? JSON.parse(raw) : {};
+}
+
+export function startDashboard(client) {
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x');
+    try {
+      // Link personale da /dashboard → cookie di sessione.
+      if (url.pathname === '/login') {
+        const t = loginTokens.get(url.searchParams.get('t') ?? '');
+        loginTokens.delete(url.searchParams.get('t') ?? '');
+        if (!t || t.expires < Date.now()) return send(res, 401, 'Link scaduto o già usato: scrivi di nuovo /dashboard su Discord.');
+        const id = randomBytes(32).toString('base64url');
+        db.prepare('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(id, t.userId, Date.now(), Date.now() + SESSION_DAYS * 86_400_000);
+        const secure = dashboardUrl().startsWith('https') ? '; Secure' : '';
+        return send(res, 302, '', { Location: '/', 'Set-Cookie': `endless_session=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}` });
+      }
+
+      if (url.pathname.startsWith('/api/')) return await api(req, res, url, client);
+
+      // File della pagina.
+      const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+      if (!/^[\w.-]+$/.test(file)) return send(res, 404, 'Non trovato');
+      const data = await readFile(path.join(PUBLIC, file)).catch(() => null);
+      if (!data) return send(res, 404, 'Non trovato');
+      return send(res, 200, data, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    } catch (err) {
+      console.error('Dashboard:', err);
+      return send(res, 500, { error: 'Errore interno' });
+    }
+  });
+  server.on('error', (err) => console.error(`Dashboard non avviata (porta ${PORT}):`, err.message));
+  server.listen(PORT, () => console.log(`🌐 Dashboard su ${dashboardUrl()} (entra con /dashboard su Discord)`));
+  return server;
+}
+
+async function api(req, res, url, client) {
+  const guild = client.guilds.cache.get(config.guildId);
+  if (!guild) return send(res, 503, { error: 'Il bot non è ancora pronto' });
+  const userId = sessionUser(req);
+  if (!userId) return send(res, 401, { error: 'Non hai fatto l\'accesso' });
+  const level = await accessLevel(guild, userId);
+  if (!level) return send(res, 403, { error: 'Non hai i permessi per la dashboard' });
+
+  // Le modifiche arrivano solo dalla pagina stessa.
+  if (req.method !== 'GET' && req.headers['x-endless'] !== '1') return send(res, 403, { error: 'Richiesta non valida' });
+
+  const route = `${req.method} ${url.pathname}`;
+
+  if (route === 'GET /api/me') return send(res, 200, { user: await userInfo(client, userId), level });
+
+  if (route === 'GET /api/guild') return send(res, 200, guildInfo(guild));
+
+  if (route === 'GET /api/settings') {
+    const out = {};
+    for (const key of Object.keys(DEFAULTS)) out[key] = getSettings(key);
+    const t = out.welcome.template;
+    out.welcome = { ...out.welcome, template: t ? { author: t.source.author, at: t.source.at, channelId: t.source.channelId } : null };
+    return send(res, 200, out);
+  }
+
+  const settingsMatch = url.pathname.match(/^\/api\/settings\/(\w+)$/);
+  if (req.method === 'PATCH' && settingsMatch) {
+    const key = settingsMatch[1];
+    if (!(key in DEFAULTS)) return send(res, 404, { error: 'Sezione sconosciuta' });
+    if (OWNER_ONLY.has(key) && level !== 'owner') return send(res, 403, { error: 'Solo il proprietario può cambiare la sicurezza' });
+    let patch;
+    try { patch = sanitize(DEFAULTS[key], await readJson(req)); } catch (err) { return send(res, 400, { error: err.message }); }
+    const value = updateSettings(key, (v) => deepAssign(v, patch));
+    await notify(guild, userId, `ha modificato **${key}**`);
+    return send(res, 200, value);
+  }
+
+  if (route === 'GET /api/cases') {
+    const rows = db.prepare('SELECT * FROM cases ORDER BY id DESC LIMIT 100').all();
+    const out = [];
+    for (const r of rows) out.push({ ...r, user: await userInfo(client, r.user_id), mod: await userInfo(client, r.mod_id) });
+    return send(res, 200, out);
+  }
+
+  if (route === 'GET /api/jail') {
+    const out = [];
+    for (const r of listJail()) out.push({ ...r, roles: undefined, user: await userInfo(client, r.user_id), mod: await userInfo(client, r.mod_id) });
+    return send(res, 200, out);
+  }
+
+  const releaseMatch = url.pathname.match(/^\/api\/jail\/(\d+)\/release$/);
+  if (req.method === 'POST' && releaseMatch) {
+    const mod = await client.users.fetch(userId);
+    const ok = await release(guild, releaseMatch[1], { mod, reason: 'Liberato dalla dashboard' });
+    return send(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'Non è in prigione' });
+  }
+
+  if (route === 'POST /api/jail/setup') {
+    try {
+      const r = await setupJail(guild);
+      return send(res, 200, { changed: r.changed });
+    } catch (err) { return send(res, 400, { error: err.message }); }
+  }
+
+  if (route === 'POST /api/welcome/capture') {
+    const t = await captureTemplate(guild);
+    return send(res, t ? 200 : 404, t ? { author: t.source.author } : { error: 'Nessun benvenuto trovato nelle chat general' });
+  }
+
+  if (route === 'POST /api/logout') {
+    db.prepare('DELETE FROM sessions WHERE id = ?').run(cookies(req).endless_session);
+    return send(res, 200, { ok: true }, { 'Set-Cookie': 'endless_session=; Path=/; Max-Age=0' });
+  }
+
+  return send(res, 404, { error: 'Non trovato' });
+}

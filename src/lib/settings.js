@@ -2,7 +2,7 @@ import { db } from './db.js';
 
 // Impostazioni salvate nel database, con valori predefiniti.
 // Più avanti il sito le modificherà direttamente.
-const DEFAULTS = {
+export const DEFAULTS = {
   security: {
     logChannel: null, // se vuoto: primo canale che contiene "modlogs"
     quarantineRole: null, // se vuoto: primo ruolo che contiene "quarantine"
@@ -74,6 +74,7 @@ const DEFAULTS = {
     log: true, // entrate/uscite con inviti in "join-leave"
     logChannel: null,
     autoRoles: [], // ruoli dati a chi entra
+    template: null, // copia del benvenuto esistente (/benvenuto copia)
   },
 };
 

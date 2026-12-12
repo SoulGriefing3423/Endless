@@ -1,0 +1,373 @@
+// Dashboard di Endless: tutto in una pagina, senza librerie.
+
+// ─── Utilità ──────────────────────────────────────────────────────────────
+
+const $ = (sel) => document.querySelector(sel);
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'dataset') Object.assign(el.dataset, v);
+    else if (k in el && typeof v !== 'string') el[k] = v;
+    else el.setAttribute(k, v);
+  }
+  for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(`/api${path}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', 'X-Endless': '1', ...(options.headers ?? {}) },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error ?? `Errore ${res.status}`), { status: res.status });
+  return data;
+}
+
+let toastTimer;
+function toast(text, error = false) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.classList.toggle('error', error);
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+const getPath = (obj, path) => path.split('.').reduce((o, k) => o?.[k], obj);
+function setPath(obj, path, value) {
+  const keys = path.split('.');
+  const last = keys.pop();
+  keys.reduce((o, k) => (o[k] ??= {}), obj)[last] = value;
+}
+
+const fmtDate = (ms) => new Date(ms).toLocaleString('it-IT', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+function fmtLeft(ms) {
+  if (ms <= 0) return 'in uscita…';
+  const s = Math.floor(ms / 1000);
+  const d = Math.floor(s / 86400), hh = Math.floor((s % 86400) / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+  return d ? `${d}g ${hh}h ${mm}m` : hh ? `${hh}h ${mm}m ${ss}s` : `${mm}m ${ss}s`;
+}
+function fmtDuration(ms) {
+  if (!ms) return null;
+  const m = Math.round(ms / 60000);
+  if (m < 60) return `${m} min`;
+  if (m < 1440) return `${Math.round(m / 60)} h`;
+  return `${Math.round(m / 1440)} g`;
+}
+
+// ─── Stato ────────────────────────────────────────────────────────────────
+
+const state = { me: null, level: null, guild: null, saved: {}, draft: {}, page: 'home' };
+
+const dirtyKeys = () => Object.keys(state.draft).filter((k) => JSON.stringify(state.draft[k]) !== JSON.stringify(state.saved[k]));
+function refreshSavebar() {
+  $('#savebar').hidden = dirtyKeys().length === 0;
+}
+
+// ─── Campi dei moduli ─────────────────────────────────────────────────────
+
+const AUTO = '— automatico —';
+const channelsOf = (type) => state.guild.channels.filter((c) => (type === 'text' ? c.type === 'text' : true));
+const channelLabel = (c) => (c.parent ? `#${c.name}  ·  ${c.parent}` : `#${c.name}`);
+const roleById = (id) => state.guild.roles.find((r) => r.id === id);
+const channelById = (id) => state.guild.channels.find((c) => c.id === id);
+
+function control(section, f) {
+  const value = getPath(state.draft[section], f.path);
+  const update = (v) => { setPath(state.draft[section], f.path, v); refreshSavebar(); };
+
+  if (f.type === 'toggle') {
+    return h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: !!value, onchange: (ev) => update(ev.target.checked) }), h('span'));
+  }
+  if (f.type === 'number') {
+    return h('input', { type: 'number', min: f.min ?? 0, max: f.max ?? 100000, step: 1, value: value ?? 0, oninput: (ev) => update(Number(ev.target.value)) });
+  }
+  if (f.type === 'channel' || f.type === 'role') {
+    const options = f.type === 'channel' ? channelsOf('text').map((c) => [c.id, channelLabel(c)]) : state.guild.roles.filter((r) => !r.managed).map((r) => [r.id, r.name]);
+    return h('select', { onchange: (ev) => update(ev.target.value || null) },
+      h('option', { value: '' }, f.auto === false ? '— nessuno —' : AUTO),
+      options.map(([id, label]) => h('option', { value: id, selected: id === value }, label)));
+  }
+  if (f.type === 'roles' || f.type === 'channels' || f.type === 'users') {
+    const list = Array.isArray(value) ? value : [];
+    const wrap = h('div', { class: 'chips' });
+    const redraw = () => {
+      wrap.replaceChildren(
+        ...list.map((id) => {
+          const role = f.type === 'roles' ? roleById(id) : null;
+          const ch = f.type === 'channels' ? channelById(id) : null;
+          const label = role?.name ?? (ch ? `#${ch.name}` : id);
+          return h('span', { class: 'chip' }, role ? h('i', { style: `background:${role.color === '#000000' ? '#99aab5' : role.color}` }) : null, label,
+            h('button', { title: 'Togli', onclick: () => { list.splice(list.indexOf(id), 1); update([...list]); redraw(); } }, '✕'));
+        }),
+        f.type === 'users'
+          ? h('input', { type: 'text', inputMode: 'numeric', placeholder: 'ID utente + Invio', onkeydown: (ev) => {
+            if (ev.key !== 'Enter') return;
+            const id = ev.target.value.replace(/\D/g, '');
+            if (id.length < 5) return toast('ID non valido', true);
+            if (!list.includes(id)) { list.push(id); update([...list]); }
+            redraw();
+          } })
+          : h('select', { onchange: (ev) => { if (ev.target.value && !list.includes(ev.target.value)) { list.push(ev.target.value); update([...list]); } redraw(); } },
+            h('option', { value: '' }, '+ aggiungi'),
+            (f.type === 'roles' ? state.guild.roles.filter((r) => !r.managed).map((r) => [r.id, r.name]) : channelsOf('text').map((c) => [c.id, channelLabel(c)]))
+              .filter(([id]) => !list.includes(id)).map(([id, label]) => h('option', { value: id }, label))),
+      );
+    };
+    redraw();
+    return wrap;
+  }
+  return h('span', {}, String(value));
+}
+
+function card(section, { title, desc, fields, ownerOnly }) {
+  const locked = ownerOnly && state.level !== 'owner';
+  return h('div', { class: 'card' },
+    h('h2', {}, title, locked ? h('span', { class: 'badge yellow' }, 'solo proprietario') : null),
+    desc ? h('p', {}, desc) : null,
+    fields.map((f) => h('div', { class: `field${locked ? ' disabled' : ''}` },
+      h('label', {}, h('b', {}, f.label), f.hint ? h('span', {}, f.hint) : null),
+      control(section, f))));
+}
+
+// ─── Pagine ───────────────────────────────────────────────────────────────
+
+const PAGES = {
+  home: { icon: '🪐', title: 'Panoramica', sub: 'Lo stato di Endless a colpo d\'occhio', render: renderHome },
+  security: { icon: '🛡️', title: 'Sicurezza', sub: 'Anti-nuke, anti-raid, anti-spam e log', render: renderSecurity },
+  jail: { icon: '🔨', title: 'Prigione', sub: 'Chi è bannato, per quanto, e gli appelli', render: renderJail },
+  welcome: { icon: '👋', title: 'Benvenuti', sub: 'Messaggio di benvenuto e log di entrata/uscita', render: renderWelcome },
+  cases: { icon: '📂', title: 'Casi', sub: 'Tutte le azioni di moderazione, manuali e automatiche', render: renderCases },
+};
+
+let pageTimers = [];
+async function go(page) {
+  pageTimers.forEach(clearInterval);
+  pageTimers = [];
+  state.page = page;
+  location.hash = page;
+  for (const b of document.querySelectorAll('#nav button')) b.toggleAttribute('aria-current', b.dataset.page === page);
+  document.querySelectorAll('#nav button[aria-current]').forEach((b) => b.setAttribute('aria-current', 'page'));
+  $('#page-title').textContent = PAGES[page].title;
+  $('#page-sub').textContent = PAGES[page].sub;
+  const root = $('#page');
+  root.replaceChildren(h('p', { class: 'muted' }, 'Caricamento…'));
+  try {
+    root.replaceChildren(...[await PAGES[page].render()].flat());
+  } catch (err) {
+    root.replaceChildren(h('div', { class: 'card' }, h('p', {}, `❌ ${err.message}`)));
+  }
+}
+
+async function renderHome() {
+  const [jail, cases] = await Promise.all([api('/jail'), api('/cases')]);
+  const week = Date.now() - 7 * 86400_000;
+  const s = state.saved;
+  const on = [s.security.antinuke.enabled, s.security.antiraid.enabled, s.security.antispam.enabled, s.welcome.enabled].filter(Boolean).length;
+  return [
+    h('div', { class: 'hero' }, h('div', {}, h('h2', {}, `Ciao ${state.me.name}!`), h('p', {}, 'Da qui gestisci tutte le impostazioni del bot.'))),
+    h('div', { class: 'grid' },
+      h('div', { class: 'stat' }, h('small', {}, 'Membri'), h('b', {}, state.guild.memberCount)),
+      h('div', { class: 'stat' }, h('small', {}, 'In prigione'), h('b', {}, jail.length)),
+      h('div', { class: 'stat' }, h('small', {}, 'Casi ultimi 7 giorni'), h('b', {}, cases.filter((c) => c.created_at > week).length)),
+      h('div', { class: 'stat' }, h('small', {}, 'Protezioni attive'), h('b', {}, `${on}/4`))),
+    h('div', { class: 'card' }, h('h2', {}, '📂 Ultimi casi'), caseList(cases.slice(0, 6))),
+  ];
+}
+
+function renderSecurity() {
+  const lim = (k, label) => ({ path: `antinuke.limits.${k}`, type: 'number', label, min: 1, max: 50 });
+  return [
+    card('security', { title: '⚙️ Generale', ownerOnly: true, fields: [
+      { path: 'logChannel', type: 'channel', label: 'Canale dei log', hint: 'Automatico: il canale "modlogs"' },
+      { path: 'quarantineRole', type: 'role', label: 'Ruolo quarantena', hint: 'Automatico: il ruolo "Quarantine"' },
+      { path: 'whitelistUsers', type: 'users', label: 'Utenti fidati', hint: 'Mai puniti dai sistemi automatici' },
+      { path: 'whitelistRoles', type: 'roles', label: 'Ruoli fidati' },
+      { path: 'ignoreBots', type: 'toggle', label: 'Ignora gli altri bot', hint: 'Da spegnere quando avrai tolto i vecchi bot' },
+    ] }),
+    card('security', { title: '💣 Anti-nuke', desc: 'Chi fa troppe azioni distruttive in poco tempo finisce in quarantena.', ownerOnly: true, fields: [
+      { path: 'antinuke.enabled', type: 'toggle', label: 'Attivo' },
+      { path: 'antinuke.windowSeconds', type: 'number', label: 'Finestra di tempo', hint: 'In secondi', min: 5, max: 600 },
+      lim('channelDelete', 'Canali eliminati'), lim('channelCreate', 'Canali creati'),
+      lim('roleDelete', 'Ruoli eliminati'), lim('roleCreate', 'Ruoli creati'),
+      lim('ban', 'Ban'), lim('kick', 'Espulsioni'), lim('webhookCreate', 'Webhook creati'), lim('emojiDelete', 'Emoji eliminate'),
+      { path: 'antinuke.blockBotAdd', type: 'toggle', label: 'Blocca bot aggiunti', hint: 'Se non li aggiunge qualcuno di fidato' },
+      { path: 'antinuke.blockDangerousPerms', type: 'toggle', label: 'Blocca permessi pericolosi', hint: 'Amministratore dato a un ruolo viene annullato' },
+    ] }),
+    card('security', { title: '🚨 Anti-raid', desc: 'Ondata di ingressi → lockdown e inviti in pausa.', ownerOnly: true, fields: [
+      { path: 'antiraid.enabled', type: 'toggle', label: 'Attivo' },
+      { path: 'antiraid.joins', type: 'number', label: 'Ingressi', min: 2, max: 200 },
+      { path: 'antiraid.seconds', type: 'number', label: '…in quanti secondi', min: 5, max: 600 },
+      { path: 'antiraid.lockdownMinutes', type: 'number', label: 'Durata lockdown', hint: 'In minuti', min: 1, max: 1440 },
+      { path: 'antiraid.minAccountAgeDays', type: 'number', label: 'Età minima account', hint: 'In giorni (0 = spento)', max: 365 },
+    ] }),
+    card('security', { title: '💬 Anti-spam', ownerOnly: true, fields: [
+      { path: 'antispam.enabled', type: 'toggle', label: 'Attivo' },
+      { path: 'antispam.messages', type: 'number', label: 'Messaggi', min: 2, max: 50 },
+      { path: 'antispam.seconds', type: 'number', label: '…in quanti secondi', min: 1, max: 60 },
+      { path: 'antispam.maxMentions', type: 'number', label: 'Menzioni massime', min: 1, max: 50 },
+      { path: 'antispam.maxLines', type: 'number', label: 'Righe massime', min: 2, max: 200 },
+      { path: 'antispam.maxLength', type: 'number', label: 'Caratteri massimi', min: 100, max: 4000 },
+      { path: 'antispam.blockInvites', type: 'toggle', label: 'Blocca inviti ad altri server' },
+      { path: 'antispam.timeoutMinutes', type: 'number', label: 'Timeout', hint: 'In minuti', min: 1, max: 1440 },
+      { path: 'antispam.ignoredChannels', type: 'channels', label: 'Canali ignorati' },
+    ] }),
+    card('security', { title: '📝 Log messaggi', ownerOnly: true, fields: [
+      { path: 'logs.messageDelete', type: 'toggle', label: 'Messaggi eliminati' },
+      { path: 'logs.messageEdit', type: 'toggle', label: 'Messaggi modificati' },
+    ] }),
+  ];
+}
+
+async function renderJail() {
+  const jailed = await api('/jail');
+  const list = h('div', { class: 'list' });
+  if (!jailed.length) list.append(h('div', { class: 'empty' }, 'La prigione è vuota, tutti bravi! 🤍'));
+  for (const j of jailed) {
+    const left = h('span', { class: 'badge red' }, j.expires_at ? fmtLeft(j.expires_at - Date.now()) : 'Permanente');
+    if (j.expires_at) pageTimers.push(setInterval(() => { left.textContent = fmtLeft(j.expires_at - Date.now()); }, 1000));
+    list.append(h('div', { class: 'row' },
+      h('img', { src: j.user?.avatar ?? 'logo.png', alt: '' }),
+      h('div', { class: 'grow' },
+        h('b', {}, j.user?.name ?? j.user_id),
+        h('small', {}, `${j.reason ?? 'Nessun motivo'} · da ${j.mod?.name ?? '?'} · ${fmtDate(j.created_at)}`)),
+      j.appeal_status === 'pending' ? h('span', { class: 'badge yellow' }, 'appello in attesa') : null,
+      left,
+      h('button', { class: 'btn danger', onclick: async (ev) => {
+        if (!confirm(`Liberare ${j.user?.name ?? j.user_id}?`)) return;
+        ev.target.disabled = true;
+        try { await api(`/jail/${j.user_id}/release`, { method: 'POST' }); toast('Liberato/a! I ruoli sono stati restituiti.'); go('jail'); } catch (err) { toast(err.message, true); ev.target.disabled = false; }
+      } }, 'Libera')));
+  }
+  const setup = h('button', { class: 'btn', onclick: async (ev) => {
+    ev.target.disabled = true;
+    try { const r = await api('/jail/setup', { method: 'POST' }); toast(`Fatto: pannello aggiornato e ${r.changed} canali sistemati.`); } catch (err) { toast(err.message, true); }
+    ev.target.disabled = false;
+  } }, '🔧 Sistema permessi e pannello');
+
+  return [
+    h('div', { class: 'card' }, h('h2', {}, `🔒 Detenuti (${jailed.length})`), h('p', {}, 'Il timer scorre in tempo reale. Gli appelli arrivano in staff-chat con i pulsanti Accetta/Rifiuta.'), list),
+    card('jail', { title: '⚙️ Impostazioni', fields: [
+      { path: 'role', type: 'role', label: 'Ruolo prigione', hint: 'Automatico: "・bannato"' },
+      { path: 'channel', type: 'channel', label: 'Canale prigione', hint: 'Automatico: "🔨・bannato"' },
+      { path: 'appealChannel', type: 'channel', label: 'Canale appelli', hint: 'Automatico: "appelli" o "staff-chat"' },
+      { path: 'appealCooldownHours', type: 'number', label: 'Attesa dopo un rifiuto', hint: 'In ore', max: 720 },
+    ] }),
+    h('div', { class: 'card' }, h('h2', {}, '🧰 Strumenti'), h('p', {}, 'Nasconde tutti i canali al ruolo prigione e aggiorna il pannello in 🔨・bannato.'), h('div', { class: 'actions' }, setup)),
+  ];
+}
+
+function renderWelcome() {
+  const t = state.saved.welcome.template;
+  const capture = h('button', { class: 'btn', onclick: async (ev) => {
+    ev.target.disabled = true;
+    try { const r = await api('/welcome/capture', { method: 'POST' }); toast(`Benvenuto copiato dal messaggio di ${r.author}.`); await loadSettings(); go('welcome'); } catch (err) { toast(err.message, true); ev.target.disabled = false; }
+  } }, '🔄 Ricopia il benvenuto');
+  return [
+    h('div', { class: 'card' },
+      h('h2', {}, '👋 Messaggio'),
+      h('p', {}, t ? `È identico a quello che c'era già: copiato dal messaggio di ${t.author} del ${fmtDate(t.at)}. Su Discord puoi vederlo con /benvenuto prova.` : 'Non ho ancora trovato il benvenuto da copiare.'),
+      h('div', { class: 'actions' }, capture)),
+    card('welcome', { title: '⚙️ Impostazioni', fields: [
+      { path: 'enabled', type: 'toggle', label: 'Benvenuto attivo' },
+      { path: 'channel', type: 'channel', label: 'Canale del benvenuto', hint: 'Automatico: "📖・general"' },
+      { path: 'ping', type: 'toggle', label: 'Tagga il nuovo membro' },
+      { path: 'dm', type: 'toggle', label: 'Mandalo anche in privato' },
+      { path: 'autoRoles', type: 'roles', label: 'Ruoli automatici', hint: 'Dati a chi entra' },
+    ] }),
+    card('welcome', { title: '📁 Entrate e uscite', fields: [
+      { path: 'log', type: 'toggle', label: 'Log attivo', hint: 'Chi entra, chi esce e chi l\'ha invitato' },
+      { path: 'logChannel', type: 'channel', label: 'Canale', hint: 'Automatico: "📁・join-leave"' },
+    ] }),
+  ];
+}
+
+const CASE = {
+  ban: ['Prigione', 'red'], unban: ['Liberato', 'green'], kick: ['Espulso', 'red'], timeout: ['Mute', 'yellow'], untimeout: ['Mute tolto', 'green'],
+  warn: ['Warn', 'yellow'], quarantine: ['Quarantena', 'red'], unquarantine: ['Quarantena tolta', 'green'], lockdown: ['Lockdown', 'red'], unlock: ['Sblocco', 'green'],
+  antinuke: ['Anti-nuke', 'red'], antiraid: ['Anti-raid', 'red'], antispam: ['Anti-spam', 'yellow'], clear: ['Pulizia', ''], info: ['Info', ''],
+};
+
+function caseList(cases) {
+  if (!cases.length) return h('div', { class: 'empty' }, 'Nessun caso, per ora.');
+  return h('div', { class: 'list' }, cases.map((c) => {
+    const [label, color] = CASE[c.type] ?? [c.type, ''];
+    return h('div', { class: 'row' },
+      h('img', { src: c.user?.avatar ?? 'logo.png', alt: '' }),
+      h('div', { class: 'grow' },
+        h('b', {}, `${c.user?.name ?? c.user_id}`),
+        h('small', {}, [`#${c.id}`, c.reason, fmtDuration(c.duration), `da ${c.mod?.name ?? '?'}`, fmtDate(c.created_at)].filter(Boolean).join(' · '))),
+      h('span', { class: `badge ${color}` }, label));
+  }));
+}
+
+async function renderCases() {
+  const cases = await api('/cases');
+  const types = [...new Set(cases.map((c) => c.type))];
+  const box = h('div');
+  const filters = h('div', { class: 'filters' });
+  const show = (type) => {
+    for (const b of filters.children) b.setAttribute('aria-pressed', String(b.dataset.type === type));
+    box.replaceChildren(caseList(type === 'all' ? cases : cases.filter((c) => c.type === type)));
+  };
+  filters.append(h('button', { dataset: { type: 'all' }, onclick: () => show('all') }, 'Tutti'),
+    ...types.map((t) => h('button', { dataset: { type: t }, onclick: () => show(t) }, CASE[t]?.[0] ?? t)));
+  show('all');
+  return h('div', { class: 'card' }, h('h2', {}, `📂 Ultimi ${cases.length} casi`), filters, box);
+}
+
+// ─── Avvio ────────────────────────────────────────────────────────────────
+
+async function loadSettings() {
+  state.saved = await api('/settings');
+  state.draft = structuredClone(state.saved);
+  refreshSavebar();
+}
+
+$('#save').addEventListener('click', async () => {
+  const btn = $('#save');
+  btn.disabled = true;
+  try {
+    for (const key of dirtyKeys()) {
+      const { template, panelMessageId, ...rest } = state.draft[key];
+      state.saved[key] = { ...(await api(`/settings/${key}`, { method: 'PATCH', body: rest })), template: state.saved[key].template };
+      state.draft[key] = structuredClone(state.saved[key]);
+    }
+    toast('Salvato! ✨');
+  } catch (err) {
+    toast(err.message, true);
+  }
+  btn.disabled = false;
+  refreshSavebar();
+});
+$('#discard').addEventListener('click', () => { state.draft = structuredClone(state.saved); refreshSavebar(); go(state.page); });
+window.addEventListener('beforeunload', (ev) => { if (dirtyKeys().length) ev.preventDefault(); });
+
+async function start() {
+  try {
+    const me = await api('/me');
+    state.me = me.user;
+    state.level = me.level;
+    [state.guild] = await Promise.all([api('/guild'), loadSettings()]);
+  } catch (err) {
+    $('#gate').hidden = false;
+    if (err.status === 403) $('#gate-msg').textContent = err.message;
+    return;
+  }
+
+  $('#nav').replaceChildren(...Object.entries(PAGES).map(([id, p]) =>
+    h('button', { dataset: { page: id }, onclick: () => go(id) }, h('span', { class: 'ic' }, p.icon), p.title)));
+  $('#me').replaceChildren(
+    h('img', { src: state.me.avatar ?? 'logo.png', alt: '' }),
+    h('div', {}, h('b', {}, state.me.name), h('small', {}, state.level === 'owner' ? 'Proprietario' : 'Staff')),
+    h('button', { title: 'Esci', onclick: async () => { await api('/logout', { method: 'POST' }).catch(() => {}); location.reload(); } }, '⏻'));
+  const page = location.hash.slice(1);
+  go(PAGES[page] ? page : 'home');
+}
+
+start();
