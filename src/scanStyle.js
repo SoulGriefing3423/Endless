@@ -56,9 +56,64 @@ function toMarkdown(items) {
       });
       if (parts.length) out.push(`- Componenti: ${parts.join(' ')}`);
     }
-    for (const a of m.attachments) out.push(`- Allegato: ${a.name} ${a.url}`);
+    for (const a of m.attachments) out.push(`- Allegato: ${a.name}`);
+    for (const f of m.media ?? []) out.push(`- File salvato → ${f}`);
   }
   return out.join('\n') + '\n';
+}
+
+// Scarica le grafiche (banner, immagini degli embed, allegati, icona, emoji)
+// in snapshot/media, così si possono studiare e riprodurre nello stesso stile.
+const MAX_FILE = 8 * 1024 * 1024;
+const MAX_TOTAL = 80 * 1024 * 1024;
+
+async function downloadMedia(guild, items) {
+  const dir = 'snapshot/media';
+  mkdirSync(`${dir}/emoji`, { recursive: true });
+  const saved = new Map();
+  let total = 0;
+  let n = 0;
+
+  const save = async (url, base) => {
+    if (!url || saved.has(url) || total > MAX_TOTAL) return saved.get(url);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > MAX_FILE) return null;
+      const ext = (new URL(url).pathname.match(/\.(png|jpe?g|gif|webp|mp4)$/i)?.[1] ?? 'png').toLowerCase();
+      const file = `${base}.${ext}`;
+      writeFileSync(file, buf);
+      total += buf.length;
+      saved.set(url, file);
+      return file;
+    } catch {
+      return null;
+    }
+  };
+
+  if (guild.icon) await save(guild.iconURL({ size: 1024, extension: 'png' }), `${dir}/icona-server`);
+  if (guild.banner) await save(guild.bannerURL({ size: 2048 }), `${dir}/banner-server`);
+  for (const em of (await guild.emojis.fetch()).values()) {
+    await save(em.imageURL({ size: 128, extension: em.animated ? 'gif' : 'png' }), `${dir}/emoji/${em.name}`);
+  }
+
+  for (const m of items) {
+    const slug = m.channel.replace(/[^\p{L}\p{N}-]+/gu, '').slice(0, 30) || 'canale';
+    const media = [];
+    for (const em of m.embeds) {
+      for (const [kind, url] of [['immagine', em.image?.url], ['miniatura', em.thumbnail?.url], ['autore', em.author?.icon_url], ['footer', em.footer?.icon_url]]) {
+        const file = await save(url, `${dir}/${String(++n).padStart(3, '0')}-${slug}-${kind}`);
+        if (file) media.push(`${kind}: ${file}`);
+      }
+    }
+    for (const a of m.attachments) {
+      const file = await save(a.url, `${dir}/${String(++n).padStart(3, '0')}-${slug}-allegato`);
+      if (file) media.push(`allegato: ${file}`);
+    }
+    m.media = media;
+  }
+  console.log(`  🖼️ ${saved.size} immagini salvate in ${dir} (${(total / 1024 / 1024).toFixed(1)} MB)`);
 }
 
 client.once('clientReady', async () => {
@@ -78,6 +133,7 @@ client.once('clientReady', async () => {
       items.push(...found);
     }
     mkdirSync('snapshot', { recursive: true });
+    await downloadMedia(guild, items);
     writeFileSync('snapshot/style.json', JSON.stringify(items, null, 2));
     writeFileSync('snapshot/STYLE.md', toMarkdown(items));
     console.log(`\n✅ Fatto! ${items.length} messaggi salvati in snapshot/STYLE.md`);
