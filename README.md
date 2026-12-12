@@ -12,6 +12,17 @@ Bot Discord **all-in-one** per il server Endless: prende lo stile del server e s
    - In **Privileged Gateway Intents** attiva tutte e tre: **Presence**, **Server Members** e **Message Content**.
    - Se vuoi che solo tu possa invitarlo, disattiva **Public Bot**.
 
+### Su Windows (il modo più semplice)
+1. Installa **Node.js LTS** da <https://nodejs.org> e **Git** da <https://git-scm.com/download/win> (tutto avanti/avanti).
+2. Apri il **Prompt dei comandi** e scrivi:
+   ```
+   git clone -b claude/wonderful-pascal-7cvxmh https://github.com/SoulGriefing3423/Endless.git %USERPROFILE%\Documents\EndlessBot
+   ```
+3. Apri la cartella `Documenti\EndlessBot` e fai doppio clic su **avvia.bat**: la prima volta chiede i 3 codici e ti dà il link d'invito.
+4. **scansiona.bat** fa la scansione del server e apre il report.
+
+Ogni volta che riapri `avvia.bat` scarica da solo l'ultima versione.
+
 ### 2a. Su GitHub Codespaces (consigliato, gratis)
 1. Sulla pagina del repo: **Code → Codespaces → Create codespace**.
 2. GitHub ti chiede `DISCORD_TOKEN`, `CLIENT_ID`, `GUILD_ID`: inseriscili (restano privati, salvati nel tuo account).
