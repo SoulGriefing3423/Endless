@@ -1,13 +1,16 @@
 import { EmbedBuilder } from 'discord.js';
 
 // Stile di Endless, preso dalla scansione del server (snapshot/REPORT.md).
-// - Colore identitario: lilla del ruolo 🎐・Member (#b479fd)
-// - Accento: blu/indaco della scala staff (#5761dd)
+// Dettagli completi in docs/STILE.md.
+// - Colore identitario: blurple delle grafiche (#5A63E1)
+// - Gli embed dei webhook usano la barra #2B2D31, che si fonde con Discord
 // - Separatore nei nomi: "・" (es. 📖・general), categorie "›› Nome ›━━━━"
 export const theme = {
   colors: {
-    primary: 0xb479fd, // 🎐・Member
-    accent: 0x5761dd, // 🥈・Gestore Classifica / scala staff
+    primary: 0x5a63e1, // blurple delle grafiche
+    embed: 0x2b2d31, // barra "invisibile" usata dai webhook
+    light: 0x8188e7, // blurple chiaro
+    member: 0xb479fd, // 🎐・Member
     pink: 0xe9a6da, // ruoli ping
     success: 0x21eb59, // ruoli prod
     warning: 0xf9c23c, // 🔰・Trial Staff
@@ -48,7 +51,7 @@ export const e = {
   new: '<:ES_New1:1021503467140956240>',
 };
 
-export function embed(color = 'primary') {
+export function embed(color = 'embed') {
   return new EmbedBuilder()
     .setColor(theme.colors[color] ?? theme.colors.primary)
     .setFooter({ text: theme.footer })
