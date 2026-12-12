@@ -1,0 +1,69 @@
+import { ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { getSettings, updateSettings } from '../lib/settings.js';
+import { joinLogChannel, welcomeChannel, welcomeMessage } from '../lib/welcome.js';
+import { fail, ok } from '../lib/commandUtils.js';
+import { e } from '../lib/theme.js';
+
+const onOff = (v) => (v ? '✅ attivo' : '❌ spento');
+
+export default {
+  data: new SlashCommandBuilder()
+    .setName('benvenuto')
+    .setDescription('Messaggi di benvenuto e log di entrata/uscita')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addSubcommand((s) => s.setName('prova').setDescription('Mostra il messaggio di benvenuto come se fossi appena entrato/a'))
+    .addSubcommand((s) => s.setName('stato').setDescription('Come è impostato il benvenuto'))
+    .addSubcommand((s) => s.setName('imposta').setDescription('Cambia le impostazioni')
+      .addBooleanOption((o) => o.setName('attivo').setDescription('Messaggio di benvenuto acceso/spento'))
+      .addChannelOption((o) => o.setName('canale').setDescription('Dove scrivere il benvenuto').addChannelTypes(ChannelType.GuildText))
+      .addChannelOption((o) => o.setName('canale_log').setDescription('Dove registrare entrate e uscite').addChannelTypes(ChannelType.GuildText))
+      .addBooleanOption((o) => o.setName('menziona').setDescription('Tagga il nuovo membro sopra il messaggio'))
+      .addBooleanOption((o) => o.setName('privato').setDescription('Manda il benvenuto anche in privato'))
+      .addBooleanOption((o) => o.setName('log').setDescription('Registra entrate/uscite con gli inviti')))
+    .addSubcommand((s) => s.setName('autoruolo').setDescription('Ruoli dati automaticamente a chi entra')
+      .addRoleOption((o) => o.setName('ruolo').setDescription('Il ruolo').setRequired(true))
+      .addStringOption((o) => o.setName('azione').setDescription('Aggiungi o togli').setRequired(true)
+        .addChoices({ name: 'Aggiungi', value: 'add' }, { name: 'Togli', value: 'remove' }))),
+
+  async execute(interaction) {
+    const sub = interaction.options.getSubcommand();
+    const guild = interaction.guild;
+
+    if (sub === 'prova') {
+      const msg = welcomeMessage(interaction.member);
+      return interaction.reply({ ...msg, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    }
+
+    if (sub === 'autoruolo') {
+      const role = interaction.options.getRole('ruolo', true);
+      const add = interaction.options.getString('azione', true) === 'add';
+      if (add && (role.managed || !role.editable)) return fail(interaction, 'Non posso dare questo ruolo: è gestito da un bot o sta sopra il ruolo del bot.');
+      updateSettings('welcome', (v) => {
+        v.autoRoles = v.autoRoles.filter((id) => id !== role.id);
+        if (add) v.autoRoles.push(role.id);
+      });
+      return ok(interaction, add ? `Chi entra riceverà ${role}.` : `${role} non verrà più dato a chi entra.`);
+    }
+
+    if (sub === 'imposta') {
+      const o = interaction.options;
+      updateSettings('welcome', (v) => {
+        if (o.getBoolean('attivo') !== null) v.enabled = o.getBoolean('attivo');
+        if (o.getChannel('canale')) v.channel = o.getChannel('canale').id;
+        if (o.getChannel('canale_log')) v.logChannel = o.getChannel('canale_log').id;
+        if (o.getBoolean('menziona') !== null) v.ping = o.getBoolean('menziona');
+        if (o.getBoolean('privato') !== null) v.dm = o.getBoolean('privato');
+        if (o.getBoolean('log') !== null) v.log = o.getBoolean('log');
+      });
+    }
+
+    const s = getSettings('welcome');
+    return ok(interaction, [
+      `**Benvenuto ・ impostazioni**`,
+      `${e.reply} Messaggio: ${onOff(s.enabled)} in ${welcomeChannel(guild) ?? '⚠️ canale non trovato'}`,
+      `${e.reply} Menzione: ${onOff(s.ping)} ・ In privato: ${onOff(s.dm)}`,
+      `${e.reply} Log entrate/uscite: ${onOff(s.log)} in ${joinLogChannel(guild) ?? '⚠️ canale non trovato'}`,
+      `${e.reply} Ruoli automatici: ${s.autoRoles.map((id) => `<@&${id}>`).join(' ') || 'nessuno'}`,
+    ].join('\n'));
+  },
+};

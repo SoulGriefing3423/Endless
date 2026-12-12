@@ -64,6 +64,17 @@ const DEFAULTS = {
     appealCooldownHours: 24, // dopo un appello rifiutato
     panelMessageId: null,
   },
+
+  // Benvenuti e uscite.
+  welcome: {
+    enabled: true,
+    channel: null, // se vuoto: "・general" (non quello in archivio)
+    ping: true, // menziona il nuovo membro sopra il messaggio
+    dm: false, // manda il benvenuto anche in privato
+    log: true, // entrate/uscite con inviti in "join-leave"
+    logChannel: null,
+    autoRoles: [], // ruoli dati a chi entra
+  },
 };
 
 const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);

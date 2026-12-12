@@ -6,6 +6,7 @@ import { getSettings, updateSettings } from './settings.js';
 import { recordAction } from './security.js';
 import { e } from './theme.js';
 import { config } from '../config.js';
+import { findText } from './channels.js';
 
 const cfg = () => getSettings('jail');
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
@@ -21,16 +22,13 @@ export function jailRole(guild) {
 export function jailChannel(guild) {
   const id = cfg().channel;
   if (id) return guild.channels.cache.get(id) ?? null;
-  return guild.channels.cache.find((c) => c.type === ChannelType.GuildText && c.name.includes('bannato')) ?? null;
+  return findText(guild, 'bannato');
 }
 
 export function appealChannel(guild) {
   const id = cfg().appealChannel;
   if (id) return guild.channels.cache.get(id) ?? null;
-  const text = (c) => c.type === ChannelType.GuildText;
-  return guild.channels.cache.find((c) => text(c) && c.name.includes('appelli'))
-    ?? guild.channels.cache.find((c) => text(c) && c.name.includes('staff-chat'))
-    ?? null;
+  return findText(guild, 'appelli') ?? findText(guild, 'staff-chat');
 }
 
 export const getJail = (userId) => db.prepare('SELECT * FROM jail WHERE user_id = ?').get(userId) ?? null;

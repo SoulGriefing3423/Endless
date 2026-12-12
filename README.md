@@ -118,5 +118,16 @@ src/
 - Allo scadere del timer, o con `/unban`, l'utente riavrà i suoi ruoli. Uscire e rientrare dal server non serve a scappare.
 - Prima volta: `/prigione configura` (nasconde i canali al ruolo e pubblica il pannello). `/prigione lista` mostra chi è dentro.
 
+### 👋 Benvenuti (sostituisce Mimu, ProBot, Invite Tracker e InviteLogger)
+- Messaggio in `📖・general` nello stile dei webhook: banner "Atterra con stile", testo, striscia Endless e pulsanti.
+- Log in `📁・join-leave`: chi entra/esce, chi l'ha invitato/a e quanti inviti ha (si contano da ora in poi).
+- `/benvenuto prova` per vederlo, `/benvenuto imposta` (canale, menzione, privato, log), `/benvenuto autoruolo`.
+
+### 🎨 Stile del server
+- `/stile anteprima` mostra cosa cambierebbe (file allegato) e chiede conferma con un pulsante:
+  ruoli in formato `emoji・Nome`, categorie `›› Nome ›━━━━`, niente Amministratore tranne Owner/Co Owner/Admin,
+  canali nascosti a quarantena e prigione. Elenca anche cosa valutare a mano (ruoli di prova, canali doppi...).
+- Prima di applicare salva un backup: `/stile ripristina` rimette tutto com'era.
+
 ## Roadmap
 I moduli si decidono dopo la scansione, in base ai bot da sostituire. Ad esempio: tema, benvenuto, moderazione, automod, log, ticket, livelli, reaction role, giveaway, statistiche.

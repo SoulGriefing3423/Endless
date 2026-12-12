@@ -35,6 +35,14 @@ db.exec(`
     created_at INTEGER NOT NULL
   );
 
+  -- Chi ha invitato chi (per i log di entrata/uscita e la classifica inviti).
+  CREATE TABLE IF NOT EXISTS invites (
+    user_id TEXT NOT NULL, inviter_id TEXT, code TEXT,
+    joined_at INTEGER NOT NULL, left_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS invites_inviter ON invites(inviter_id);
+  CREATE INDEX IF NOT EXISTS invites_user ON invites(user_id);
+
   -- Prigione: chi è "bannato" non viene cacciato, ma isolato in un canale.
   CREATE TABLE IF NOT EXISTS jail (
     user_id        TEXT PRIMARY KEY,
