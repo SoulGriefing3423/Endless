@@ -105,5 +105,13 @@ src/
 - Comandi: `/ban` `/unban` `/kick` `/mute` `/warn` `/clear` `/quarantena` `/lockdown` `/sicurezza`.
 - `/sicurezza` è usabile solo dal proprietario e da chi è in whitelist.
 
+### 🔨 Prigione (il bot non banna mai davvero)
+- `/ban utente durata motivo` toglie tutti i ruoli (li salva) e dà `・bannato`: l'utente vede solo `🔨・bannato`.
+- Nel canale c'è un pannello: **Il mio ban** (motivo, staffer, fine con timer in tempo reale) e **Fai appello**.
+- Gli appelli arrivano tramite il webhook "Endless | Appelli" in staff-chat (o nel canale scelto), con **Accetta** / **Rifiuta**.
+  Dopo un rifiuto si può riprovare dopo 24 ore (modificabile).
+- Allo scadere del timer, o con `/unban`, l'utente riavrà i suoi ruoli. Uscire e rientrare dal server non serve a scappare.
+- Prima volta: `/prigione configura` (nasconde i canali al ruolo e pubblica il pannello). `/prigione lista` mostra chi è dentro.
+
 ## Roadmap
 I moduli si decidono dopo la scansione, in base ai bot da sostituire. Ad esempio: tema, benvenuto, moderazione, automod, log, ticket, livelli, reaction role, giveaway, statistiche.

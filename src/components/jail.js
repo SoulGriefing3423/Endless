@@ -1,0 +1,122 @@
+import {
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags,
+  ModalBuilder, TextInputBuilder, TextInputStyle,
+} from 'discord.js';
+import { db } from '../lib/db.js';
+import { getSettings } from '../lib/settings.js';
+import { appealWebhook, canJudge, durationText, getJail, jailCard, release } from '../lib/jail.js';
+import { fail } from '../lib/commandUtils.js';
+import { e } from '../lib/theme.js';
+
+const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
+const input = (id, label, style, { required = true, min, max, placeholder } = {}) => {
+  const t = new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setRequired(required);
+  if (min) t.setMinLength(min);
+  if (max) t.setMaxLength(max);
+  if (placeholder) t.setPlaceholder(placeholder);
+  return new ActionRowBuilder().addComponents(t);
+};
+
+// Stato finale dell'appello: aggiorna l'embed e toglie i pulsanti.
+function closeAppeal(message, { accepted, judge, note }) {
+  const old = message.embeds[0];
+  const embed = EmbedBuilder.from(old)
+    .setColor(accepted ? 0x21eb59 : 0xe4293e)
+    .setDescription(`${old.description}\n\n━━━━━━━━━━━━━━━━━━\n${accepted ? `${e.verified} **Accettato**` : '❌ **Rifiutato**'} da ${judge}${note ? `\n${e.reply} ${note}` : ''}`);
+  return { embeds: [embed], components: [] };
+}
+
+const handlers = {
+  // Scheda personale con motivo, durata e timer.
+  async info(i) {
+    const row = getJail(i.user.id);
+    if (!row) return fail(i, 'Non sei in prigione: goditi Endless! 🤍');
+    return i.reply({ embeds: [jailCard(row, i.user)], flags: MessageFlags.Ephemeral });
+  },
+
+  async appeal(i) {
+    const row = getJail(i.user.id);
+    if (!row) return fail(i, 'Non sei in prigione, non c\'è niente da appellare.');
+    if (row.appeal_status === 'pending') return fail(i, 'Hai già un appello in valutazione: aspetta la risposta dello staff.');
+    const next = (row.appeal_at ?? 0) + getSettings('jail').appealCooldownHours * 3_600_000;
+    if (row.appeal_status === 'rejected' && next > Date.now()) return fail(i, `Il tuo ultimo appello è stato rifiutato. Potrai riprovare ${ts(next)}.`);
+    const modal = new ModalBuilder().setCustomId('jail:appealform').setTitle('Appello ・ Endless').addComponents(
+      input('why', 'Perché dovremmo toglierti il ban?', TextInputStyle.Paragraph, { min: 20, max: 1000, placeholder: 'Spiega cosa è successo e perché meriti una seconda possibilità' }),
+      input('extra', 'Altro da aggiungere? (facoltativo)', TextInputStyle.Paragraph, { required: false, max: 500 }),
+    );
+    return i.showModal(modal);
+  },
+
+  async appealform(i) {
+    const row = getJail(i.user.id);
+    if (!row || row.appeal_status === 'pending') return fail(i, 'Appello non più valido.');
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    const why = i.fields.getTextInputValue('why');
+    const extra = i.fields.getTextInputValue('extra');
+    const embed = new EmbedBuilder()
+      .setColor(0x5a63e1)
+      .setThumbnail(i.user.displayAvatarURL())
+      .setDescription([
+        `# ${e.transfer} **Nuovo appello**`,
+        `${e.reply} ${i.user} \`${i.user.id}\``,
+        '',
+        `**__${e.hammer} ・ BAN__**`,
+        `${e.reply} Motivo: ${row.reason ?? 'Nessun motivo indicato'}`,
+        `${e.reply} Staffer: <@${row.mod_id}>${row.case_id ? ` ・ Caso #${row.case_id}` : ''}`,
+        `${e.reply} Dal ${ts(row.created_at, 'f')} ・ Fine: ${durationText(row)}`,
+        '',
+        `**__${e.chat} ・ APPELLO__**`,
+        `> ${why.replace(/\n/g, '\n> ')}`,
+        ...(extra ? ['', `**__${e.sparkle} ・ ALTRO__**`, `> ${extra.replace(/\n/g, '\n> ')}`] : []),
+      ].join('\n'))
+      .setFooter({ text: 'Endless ・ Appelli' })
+      .setTimestamp();
+    const buttons = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`jail:accept:${i.user.id}`).setLabel('Accetta').setStyle(ButtonStyle.Success).setEmoji('✅'),
+      new ButtonBuilder().setCustomId(`jail:reject:${i.user.id}`).setLabel('Rifiuta').setStyle(ButtonStyle.Danger).setEmoji('❌'),
+    );
+    const hook = await appealWebhook(i.guild);
+    await hook.send({ embeds: [embed], components: [buttons], allowedMentions: { parse: [] } });
+    db.prepare('UPDATE jail SET appeal_status = ?, appeal_at = ? WHERE user_id = ?').run('pending', Date.now(), i.user.id);
+    return i.editReply({ embeds: [new EmbedBuilder().setColor(0x2b2d31).setDescription(`${e.verified} **Appello inviato!**\n${e.reply} Lo staff lo valuterà il prima possibile, riceverai la risposta in privato.`)] });
+  },
+
+  async accept(i, [userId]) {
+    if (!canJudge(i.member)) return fail(i, 'Solo lo staff può valutare gli appelli.');
+    if (!getJail(userId)) return i.update(closeAppeal(i.message, { accepted: true, judge: i.user, note: 'Era già uscito/a dalla prigione.' }));
+    await i.deferUpdate();
+    await release(i.guild, userId, { mod: i.user, reason: 'Appello accettato' });
+    const user = await i.client.users.fetch(userId).catch(() => null);
+    await user?.send({ embeds: [new EmbedBuilder().setColor(0x21eb59).setDescription(`${e.verified} **Appello accettato!**\n${e.reply} Bentornato/a su **${i.guild.name}**, i tuoi ruoli sono stati ripristinati. 🤍`)] }).catch(() => {});
+    return i.editReply(closeAppeal(i.message, { accepted: true, judge: i.user }));
+  },
+
+  async reject(i, [userId]) {
+    if (!canJudge(i.member)) return fail(i, 'Solo lo staff può valutare gli appelli.');
+    const modal = new ModalBuilder().setCustomId(`jail:rejectform:${userId}`).setTitle('Rifiuta appello').addComponents(
+      input('note', 'Motivo (lo vedrà l\'utente, facoltativo)', TextInputStyle.Paragraph, { required: false, max: 500 }),
+    );
+    return i.showModal(modal);
+  },
+
+  async rejectform(i, [userId]) {
+    const note = i.fields.getTextInputValue('note') || null;
+    db.prepare('UPDATE jail SET appeal_status = ?, appeal_at = ? WHERE user_id = ?').run('rejected', Date.now(), userId);
+    const hours = getSettings('jail').appealCooldownHours;
+    const user = await i.client.users.fetch(userId).catch(() => null);
+    await user?.send({ embeds: [new EmbedBuilder().setColor(0xe4293e).setDescription([
+      `❌ **Appello rifiutato** su **${i.guild.name}**`,
+      ...(note ? [`${e.reply} Motivo: ${note}`] : []),
+      `${e.timer} Potrai riprovare ${ts(Date.now() + hours * 3_600_000)}.`,
+    ].join('\n'))] }).catch(() => {});
+    return i.update(closeAppeal(i.message, { accepted: false, judge: i.user, note }));
+  },
+};
+
+export default {
+  prefix: 'jail',
+  async execute(interaction, args) {
+    const [action, ...rest] = args;
+    return handlers[action]?.(interaction, rest);
+  },
+};

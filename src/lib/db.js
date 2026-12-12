@@ -35,6 +35,19 @@ db.exec(`
     created_at INTEGER NOT NULL
   );
 
+  -- Prigione: chi è "bannato" non viene cacciato, ma isolato in un canale.
+  CREATE TABLE IF NOT EXISTS jail (
+    user_id        TEXT PRIMARY KEY,
+    roles          TEXT NOT NULL,
+    reason         TEXT,
+    mod_id         TEXT NOT NULL,
+    case_id        INTEGER,
+    created_at     INTEGER NOT NULL,
+    expires_at     INTEGER,           -- NULL = permanente
+    appeal_status  TEXT,              -- NULL | pending | rejected
+    appeal_at      INTEGER
+  );
+
   -- Stato dei canali prima del lockdown, per ripristinarlo.
   CREATE TABLE IF NOT EXISTS lockdown (
     channel_id TEXT PRIMARY KEY,

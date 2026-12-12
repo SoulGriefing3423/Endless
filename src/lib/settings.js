@@ -55,6 +55,15 @@ const DEFAULTS = {
       messageEdit: true,
     },
   },
+
+  // Prigione: il "ban" di Endless.
+  jail: {
+    role: null, // se vuoto: ruolo che contiene "bannato"
+    channel: null, // se vuoto: canale di testo che contiene "bannato"
+    appealChannel: null, // se vuoto: canale che contiene "appelli", altrimenti "staff-chat"
+    appealCooldownHours: 24, // dopo un appello rifiutato
+    panelMessageId: null,
+  },
 };
 
 const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
