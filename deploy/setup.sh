@@ -9,6 +9,14 @@ BRANCH="claude/wonderful-pascal-7cvxmh"
 DIR="$HOME/endless-bot"
 USER_NAME="$(whoami)"
 
+# Sui server piccoli (es. VM.Standard.E2.1.Micro con 1 GB) aggiungo 2 GB di swap.
+if [ "$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)" -lt 2000 ] && ! swapon --show | grep -q .; then
+  echo "==> Poca RAM: creo 2 GB di swap"
+  sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+  sudo mkswap /swapfile && sudo swapon /swapfile
+  echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
+fi
+
 echo "==> Installo Node.js 22 e git"
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
