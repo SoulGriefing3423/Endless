@@ -10,7 +10,8 @@
     "deploy": "node src/deploy-commands.js",
     "scan": "node src/scan.js",
     "invite": "node src/invite.js",
-    "invia": "git add -f snapshot/REPORT.md snapshot/server.json && git commit -m \"Scansione server\" && git push"
+    "invia": "git pull --no-rebase --no-edit && git add -f snapshot && git commit -m \"Scansione server\" && git push",
+    "stile": "node src/scanStyle.js"
   },
   "engines": {
     "node": ">=20"
