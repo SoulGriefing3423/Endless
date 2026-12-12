@@ -1,15 +1,51 @@
 import { EmbedBuilder } from 'discord.js';
 
-// Stile del bot. Per ora valori neutri: li sostituiremo con colori, emoji e
-// separatori presi dalla scansione del server (snapshot/REPORT.md).
+// Stile di Endless, preso dalla scansione del server (snapshot/REPORT.md).
+// - Colore identitario: lilla del ruolo 🎐・Member (#b479fd)
+// - Accento: blu/indaco della scala staff (#5761dd)
+// - Separatore nei nomi: "・" (es. 📖・general), categorie "›› Nome ›━━━━"
 export const theme = {
   colors: {
-    primary: 0x5865f2,
-    success: 0x57f287,
-    warning: 0xfee75c,
-    danger: 0xed4245,
+    primary: 0xb479fd, // 🎐・Member
+    accent: 0x5761dd, // 🥈・Gestore Classifica / scala staff
+    pink: 0xe9a6da, // ruoli ping
+    success: 0x21eb59, // ruoli prod
+    warning: 0xf9c23c, // 🔰・Trial Staff
+    danger: 0xe4293e, // 🌸・Owner
+    dark: 0x2b2d31,
   },
+  name: 'Endless',
+  separator: '・',
   footer: 'Endless',
+};
+
+// Emoji custom del server. Se il bot non le vede, Discord mostra solo il nome.
+export const e = {
+  wel: '<a:ES_Wel:992517713337524235>',
+  come: '<a:ES_come:992517795046768711>',
+  reply: '<:ES_reply:992518313865388082>',
+  endless: '<:ES_Endless:1065062748569993317>',
+  verified: '<:ES_Verified:1205275977828012103>',
+  mod: '<:ES_Mod:1205275994823462952>',
+  hammer: '<:ES_Martello:1021499487199428690>',
+  mute: '<:ES_mute:1021499693810847825>',
+  timer: '<:ES_Timer:1021499700572078140>',
+  unban: '<:ES_Unban:1065063301026951230>',
+  giveaway: '<:ES_discordgiveaway:1205192188594753636>',
+  guide: '<:ES_Guida:1205198900261289984>',
+  rules: '<:ES_Regole:1205203177503461377>',
+  transfer: '<:ES_Transfer:1205204438692667433>',
+  medal: '<:ES_Medaglia:1205206729663709225>',
+  shop: '<:ES_Shop:1205208511970152548>',
+  sparkle: '<:ES_sparcle:1205276014410997840>',
+  levels: '<:ES_Livelli:1205290166810574958>',
+  chat: '<:ES_Chat:1206165484815384597>',
+  verify: '<a:ES_verify:1206174774490038292>',
+  star: '<:ES_Stella:1206685406087610452>',
+  bluebut: '<a:ES_Bluebut:1207244485767995422>',
+  arrow: '<a:ES_Freccia:1207244555129327626>',
+  loading: '<a:OH_WhiteLoading:1207245498709180436>',
+  new: '<:ES_New1:1021503467140956240>',
 };
 
 export function embed(color = 'primary') {
