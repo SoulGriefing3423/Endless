@@ -102,7 +102,7 @@ async function accessLevel(guild, userId) {
 // ─── Impostazioni: accettiamo solo campi che esistono, del tipo giusto ─────
 
 const ID = /^\d{5,25}$/;
-const LOCKED = new Set(['panelMessageId', 'template']); // gestiti dal bot
+const LOCKED = new Set(['panelMessageId', 'template', 'messages']); // gestiti dal bot
 const OWNER_ONLY = new Set(['security']);
 
 function sanitize(shape, input, where = '') {

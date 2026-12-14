@@ -103,6 +103,15 @@ if (url) {
 
 await driver.exec(SCHEMA(!!url));
 
+// Colonne aggiunte dopo: la regola infranta su casi e prigione.
+for (const table of ['cases', 'jail']) {
+  if (url) await driver.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS rule TEXT`);
+  else {
+    const cols = (await driver.query(`SELECT name FROM pragma_table_info('${table}')`, [])).map((c) => c.name);
+    if (!cols.includes('rule')) await driver.exec(`ALTER TABLE ${table} ADD COLUMN rule TEXT`);
+  }
+}
+
 const clean = (params) => params.map((p) => (p === undefined ? null : p));
 
 /** Prima riga del risultato, o null. */

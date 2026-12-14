@@ -47,9 +47,9 @@ export function checkHierarchy(guild, actor, target) {
 
 // ─── Casi e log ───────────────────────────────────────────────────────────
 
-export async function addCase(type, userId, modId, reason = null, duration = null) {
-  const row = await run('INSERT INTO cases (type, user_id, mod_id, reason, duration, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
-    type, userId, modId, reason, duration, Date.now());
+export async function addCase(type, userId, modId, reason = null, duration = null, rule = null) {
+  const row = await run('INSERT INTO cases (type, user_id, mod_id, reason, duration, created_at, rule) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
+    type, userId, modId, reason, duration, Date.now(), rule);
   return Number(row.id);
 }
 
@@ -86,11 +86,12 @@ const fmtDuration = (ms) => {
  *   <ES_sparcle> Utente: @utente
  *   <ES_reply> Motivo: …
  */
-export function caseEmbed({ type, user, mod, reason, duration, caseId, extra = [] }) {
+export function caseEmbed({ type, user, mod, reason, duration, caseId, rule, extra = [] }) {
   const t = TYPE[type] ?? TYPE.info;
   const lines = [`${t.emoji} **${t.label}**`, ''];
   if (user) lines.push(`${e.sparkle} Utente: ${user} \`${user.id ?? user}\``);
   if (mod) lines.push(`${e.mod} Staffer: ${mod}`);
+  if (rule) lines.push(`${e.rules} Regola: **${rule.code} · ${rule.title}**`);
   if (duration) lines.push(`${e.timer} Durata: **${fmtDuration(duration)}**`);
   if (reason) lines.push(`${e.reply} Motivo: ${reason}`);
   lines.push(...extra);
@@ -109,16 +110,17 @@ export async function sendLog(guild, payload) {
 }
 
 // Registra il caso, avvisa l'utente in privato (se possibile) e scrive nei log.
-export async function recordAction(guild, { type, user, mod, reason, duration, dm = true, extra }) {
-  const caseId = await addCase(type, user.id, mod?.id ?? guild.client.user.id, reason, duration);
+export async function recordAction(guild, { type, user, mod, reason, duration, dm = true, extra, rule = null }) {
+  const caseId = await addCase(type, user.id, mod?.id ?? guild.client.user.id, reason, duration, rule?.code ?? null);
   if (dm && user.send) {
     const t = TYPE[type] ?? TYPE.info;
     const lines = [`${t.emoji} **${t.label}** su **${guild.name}**`];
+    if (rule) lines.push(`${e.rules} Regola infranta: **${rule.code} · ${rule.title}**`);
     if (duration) lines.push(`${e.timer} Durata: **${fmtDuration(duration)}**`);
     if (reason) lines.push(`${e.reply} Motivo: ${reason}`);
     await user.send({ embeds: [new EmbedBuilder().setColor(t.color).setDescription(lines.join('\n'))] }).catch(() => {});
   }
-  await sendLog(guild, { type, user, mod: mod ?? guild.client.user, reason, duration, caseId, extra });
+  await sendLog(guild, { type, user, mod: mod ?? guild.client.user, reason, duration, caseId, extra, rule });
   return caseId;
 }
 

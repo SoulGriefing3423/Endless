@@ -3,6 +3,7 @@ import { all, get, run } from '../lib/db.js';
 import { caseEmbed, checkHierarchy, recordAction } from '../lib/security.js';
 import { fail, ok } from '../lib/commandUtils.js';
 import { e } from '../lib/theme.js';
+import { getRule, searchRules } from '../lib/rules.js';
 
 export default {
   data: new SlashCommandBuilder()
@@ -12,7 +13,8 @@ export default {
     .addSubcommand((s) =>
       s.setName('aggiungi').setDescription('Dai un avvertimento')
         .addUserOption((o) => o.setName('utente').setDescription('A chi').setRequired(true))
-        .addStringOption((o) => o.setName('motivo').setDescription('Perché').setRequired(true).setMaxLength(400)),
+        .addStringOption((o) => o.setName('regola').setDescription('Regola infranta').setAutocomplete(true))
+        .addStringOption((o) => o.setName('motivo').setDescription('Perché').setMaxLength(400)),
     )
     .addSubcommand((s) =>
       s.setName('lista').setDescription('Vedi gli avvertimenti e la fedina di un utente')
@@ -22,6 +24,10 @@ export default {
       s.setName('rimuovi').setDescription('Annulla un avvertimento')
         .addIntegerOption((o) => o.setName('caso').setDescription('Numero del caso (lo trovi in /warn lista)').setRequired(true)),
     ),
+
+  async autocomplete(interaction) {
+    return interaction.respond(searchRules(interaction.options.getFocused()));
+  },
   async execute(interaction) {
     const sub = interaction.options.getSubcommand();
 
@@ -30,12 +36,14 @@ export default {
       if (!member) return fail(interaction, 'Questo utente non è nel server.');
       const problem = checkHierarchy(interaction.guild, interaction.member, member);
       if (problem) return fail(interaction, problem);
-      const reason = interaction.options.getString('motivo', true);
+      const rule = getRule(interaction.options.getString('regola') ?? '');
+      const reason = interaction.options.getString('motivo') ?? rule?.title;
+      if (!reason) return fail(interaction, 'Scegli una regola o scrivi un motivo.');
       await interaction.deferReply();
-      const caseId = await recordAction(interaction.guild, { type: 'warn', user: member.user, mod: interaction.user, reason });
+      const caseId = await recordAction(interaction.guild, { type: 'warn', user: member.user, mod: interaction.user, reason, rule });
       const total = Number((await get("SELECT COUNT(*) AS n FROM cases WHERE user_id = ? AND type = 'warn' AND active = 1", member.id)).n);
       return interaction.editReply({
-        embeds: [caseEmbed({ type: 'warn', user: member.user, mod: interaction.user, reason, caseId, extra: [`${e.rules} Avvertimenti attivi: **${total}**`] })],
+        embeds: [caseEmbed({ type: 'warn', user: member.user, mod: interaction.user, reason, caseId, rule, extra: [`${e.rules} Avvertimenti attivi: **${total}**`] })],
       });
     }
 

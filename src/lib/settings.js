@@ -66,6 +66,10 @@ export const DEFAULTS = {
   },
 
   // Benvenuti e uscite.
+  rules: {
+    thread: '1205202446104928267', // thread del regolamento (Guida Turistica)
+    messages: [], // messaggi del regolamento pubblicati dal bot
+  },
   welcome: {
     enabled: true,
     channel: null, // se vuoto: "・general" (non quello in archivio)

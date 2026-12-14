@@ -1,6 +1,6 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags,
-  ModalBuilder, TextInputBuilder, TextInputStyle,
+  ModalBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import { run } from '../lib/db.js';
 import { getSettings } from '../lib/settings.js';
@@ -31,7 +31,17 @@ const handlers = {
   async info(i) {
     const row = await getJail(i.user.id);
     if (!row) return fail(i, 'Non sei in prigione: goditi Endless! 🤍');
-    return i.reply({ embeds: [jailCard(row, i.user)], flags: MessageFlags.Ephemeral });
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    const card = await jailCard(row, i.user, i.client);
+    return i.editReply({ ...card, flags: MessageFlags.IsComponentsV2 });
+  },
+
+  // 🔄 Aggiorna: ridisegna la scheda con il tempo di adesso.
+  async refresh(i) {
+    const row = await getJail(i.user.id);
+    if (!row) return i.update({ components: [new TextDisplayBuilder().setContent('### Sei libero/a! 🎉\n-# Il ban è finito: bentornato/a su Endless.')], attachments: [] });
+    await i.deferUpdate();
+    return i.editReply({ ...(await jailCard(row, i.user, i.client)), attachments: [] });
   },
 
   async appeal(i) {

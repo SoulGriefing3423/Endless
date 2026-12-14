@@ -5,6 +5,11 @@ import { Events, MessageFlags } from 'discord.js';
 export default {
   name: Events.InteractionCreate,
   async execute(interaction, client) {
+    // Suggerimenti mentre si scrive un'opzione (es. la regola in /sanziona).
+    if (interaction.isAutocomplete()) {
+      await client.commands.get(interaction.commandName)?.autocomplete?.(interaction).catch((err) => console.error('Autocompletamento:', err.message));
+      return;
+    }
     let handler;
     let args = [];
     let label;

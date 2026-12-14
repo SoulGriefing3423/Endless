@@ -1,0 +1,258 @@
+// Immagini disegnate dal bot (stile scuro, vetro e luci): scheda del ban,
+// copertina della prigione e intestazione del regolamento.
+import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ASSETS = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../assets');
+for (const [file, family] of [
+  ['Montserrat-ExtraBold.ttf', 'MontX'], ['Montserrat-Bold.ttf', 'MontB'],
+  ['Inter-Regular.otf', 'Inter'], ['Inter-Medium.otf', 'InterM'], ['Inter-SemiBold.otf', 'InterS'],
+]) GlobalFonts.registerFromPath(path.join(ASSETS, 'fonts', file), family);
+
+const BLURPLE = '#5865f2';
+const WHITE = '#ffffff';
+const dim = (a) => `rgba(255,255,255,${a})`;
+
+function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+async function image(src) {
+  if (!src) return null;
+  try {
+    if (Buffer.isBuffer(src)) return await loadImage(src);
+    const res = await fetch(src);
+    return res.ok ? await loadImage(Buffer.from(await res.arrayBuffer())) : null;
+  } catch { return null; }
+}
+
+// Testo che non esce dallo spazio: accorcia con "…".
+function fit(ctx, text, max) {
+  if (ctx.measureText(text).width <= max) return text;
+  let t = text;
+  while (t.length > 1 && ctx.measureText(`${t}…`).width > max) t = t.slice(0, -1);
+  return `${t}…`;
+}
+
+function background(ctx, W, H, { tint = '88,101,242', beam = true, grid = false } = {}) {
+  ctx.fillStyle = '#07070b'; ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(W * 0.5, H * 1.05, 10, W * 0.5, H * 1.05, W * 0.75);
+  g.addColorStop(0, `rgba(${tint},0.24)`); g.addColorStop(1, `rgba(${tint},0)`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  if (beam) {
+    ctx.save(); ctx.translate(W * 0.12, -40); ctx.rotate(-0.55); ctx.filter = 'blur(28px)';
+    const b = ctx.createLinearGradient(0, 0, 0, H * 0.9);
+    b.addColorStop(0, dim(0.16)); b.addColorStop(1, dim(0));
+    ctx.fillStyle = b;
+    ctx.beginPath(); ctx.moveTo(-60, 0); ctx.lineTo(60, 0); ctx.lineTo(260, H * 0.9); ctx.lineTo(-260, H * 0.9); ctx.fill();
+    ctx.restore();
+  }
+  if (grid) {
+    ctx.save(); ctx.strokeStyle = dim(0.045); ctx.lineWidth = 1.5;
+    for (let x = 0; x <= W; x += 80) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 0; y <= H; y += 80) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    const v = ctx.createRadialGradient(W / 2, H * 0.45, 50, W / 2, H * 0.45, W * 0.7);
+    v.addColorStop(0, 'rgba(7,7,11,0)'); v.addColorStop(1, 'rgba(7,7,11,1)');
+    ctx.fillStyle = v; ctx.fillRect(0, 0, W, H); ctx.restore();
+  }
+  ctx.fillStyle = dim(0.05);
+  for (let i = 0; i < 260; i++) ctx.fillRect((i * 9301 + 49297) % W, (i * 233280 + 1234) % H, 2, 2);
+}
+
+function glass(ctx, x, y, w, h, r) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 20;
+  rr(ctx, x, y, w, h, r);
+  const g = ctx.createLinearGradient(x, y, x + w, y + h);
+  g.addColorStop(0, 'rgba(30,30,44,0.94)'); g.addColorStop(1, 'rgba(16,16,24,0.94)');
+  ctx.fillStyle = g; ctx.fill(); ctx.restore();
+  ctx.save(); rr(ctx, x + 0.75, y + 0.75, w - 1.5, h - 1.5, r);
+  const s = ctx.createLinearGradient(x, y, x, y + h);
+  s.addColorStop(0, dim(0.14)); s.addColorStop(1, dim(0.04));
+  ctx.strokeStyle = s; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore();
+}
+
+function glowBar(ctx, x, y, w, h, color, glow = 22) {
+  if (w <= 0) return;
+  ctx.save(); ctx.shadowColor = color; ctx.shadowBlur = glow; rr(ctx, x, y, w, h, h / 2); ctx.fillStyle = color; ctx.fill(); ctx.restore();
+  ctx.save(); rr(ctx, x, y, w, h / 2, h / 4); ctx.fillStyle = dim(0.18); ctx.fill(); ctx.restore();
+}
+
+function pill(ctx, text, x, y, { color = '#8f98ff', bg = 'rgba(88,101,242,0.16)', font = '24px InterS', align = 'left' } = {}) {
+  ctx.font = font;
+  const w = ctx.measureText(text).width + 36;
+  const left = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+  rr(ctx, left, y, w, 46, 23); ctx.fillStyle = bg; ctx.fill();
+  ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.fillText(text, left + 18, y + 31);
+  return w;
+}
+
+const remaining = (ms) => {
+  const m = Math.max(1, Math.ceil(ms / 60_000));
+  const d = Math.floor(m / 1440); const h = Math.floor((m % 1440) / 60); const min = m % 60;
+  if (d) return h ? `${d}g ${h}h` : `${d}g`;
+  if (h) return `${h}h ${min}m`;
+  return `${min}m`;
+};
+const total = (ms) => {
+  const h = Math.round(ms / 3_600_000);
+  if (h >= 24 && h % 24 === 0) return `${h / 24} ${h / 24 === 1 ? 'giorno' : 'giorni'}`;
+  if (h >= 1) return `${h} ${h === 1 ? 'ora' : 'ore'}`;
+  return `${Math.round(ms / 60_000)} minuti`;
+};
+const date = (ms) => new Date(ms).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
+
+// ─── Scheda "Il mio ban" ──────────────────────────────────────────────────
+// { name, avatar, mod, caseId, createdAt, expiresAt, rule, reason, appeal }
+export async function banCard(d) {
+  const W = 1200, H = 760;
+  const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  const perma = !d.expiresAt;
+  const accent = perma ? '#ff4d6d' : '#7c83ff';
+  background(ctx, W, H, { tint: perma ? '255,77,109' : '88,101,242' });
+  const X = 130, Y = 150, CW = 940, CH = 470;
+  glass(ctx, X, Y, CW, CH, 40);
+
+  // foto con anello luminoso
+  const ax = X + 60, ay = Y + 54, ar = 52;
+  ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 40; ctx.beginPath(); ctx.arc(ax + ar, ay + ar, ar + 6, 0, Math.PI * 2); ctx.fillStyle = accent; ctx.fill(); ctx.restore();
+  const av = await image(d.avatar);
+  ctx.save(); ctx.beginPath(); ctx.arc(ax + ar, ay + ar, ar, 0, Math.PI * 2); ctx.clip();
+  if (av) ctx.drawImage(av, ax, ay, ar * 2, ar * 2); else { ctx.fillStyle = '#23232f'; ctx.fill(); }
+  ctx.restore();
+
+  const caseW = d.caseId ? (ctx.font = '24px InterS', ctx.measureText(`Caso #${d.caseId}`).width + 36) : 0;
+  if (d.caseId) pill(ctx, `Caso #${d.caseId}`, X + CW - 60, ay + 18, { align: 'right', color: perma ? '#ff8da1' : '#8f98ff', bg: perma ? 'rgba(255,77,109,0.15)' : 'rgba(88,101,242,0.16)' });
+  const textX = ax + ar * 2 + 34;
+  ctx.textAlign = 'left'; ctx.fillStyle = WHITE; ctx.font = '42px MontB';
+  ctx.fillText(fit(ctx, d.name, X + CW - 80 - caseW - textX), textX, ay + 48);
+  ctx.fillStyle = dim(0.55); ctx.font = '25px Inter';
+  ctx.fillText(fit(ctx, `Bannato/a da ${d.mod}  ·  ${date(d.createdAt)}`, X + CW - 60 - textX), textX, ay + 90);
+
+  ctx.save(); ctx.setLineDash([12, 10]); ctx.strokeStyle = dim(0.12); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(X + 60, Y + 190); ctx.lineTo(X + CW - 60, Y + 190); ctx.stroke(); ctx.restore();
+
+  // tempo e barra
+  const now = Date.now();
+  const pct = perma ? 1 : Math.min(1, Math.max(0, (now - d.createdAt) / (d.expiresAt - d.createdAt)));
+  ctx.fillStyle = dim(0.55); ctx.font = '27px Inter';
+  ctx.fillText(perma ? 'Ban permanente  ·  puoi solo fare appello' : `Esci tra ${remaining(d.expiresAt - now)}  ·  ban di ${total(d.expiresAt - d.createdAt)}`, X + 60, Y + 262);
+  ctx.fillStyle = WHITE; ctx.font = '58px MontB'; ctx.textAlign = 'right';
+  ctx.fillText(perma ? '∞' : `${Math.floor(pct * 100)}%`, X + CW - 60, Y + 268); ctx.textAlign = 'left';
+  const segs = 4, gap = 14, bw = (CW - 120 - gap * (segs - 1)) / segs;
+  for (let i = 0; i < segs; i++) {
+    const sx = X + 60 + i * (bw + gap), sy = Y + 300;
+    rr(ctx, sx, sy, bw, 20, 10); ctx.fillStyle = dim(0.07); ctx.fill();
+    glowBar(ctx, sx, sy, bw * Math.max(0, Math.min(1, pct * segs - i)), 20, accent);
+  }
+
+  // fascia bassa: regola e appello
+  ctx.save(); rr(ctx, X + 1, Y + 360, CW - 2, CH - 361, [0, 0, 39, 39]); ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fill(); ctx.restore();
+  ctx.strokeStyle = dim(0.06); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X, Y + 360); ctx.lineTo(X + CW, Y + 360); ctx.stroke();
+  const col = (x, a, b, max) => {
+    ctx.fillStyle = WHITE; ctx.font = '29px InterS'; ctx.fillText(fit(ctx, a, max), x, Y + 410);
+    ctx.fillStyle = dim(0.45); ctx.font = '23px Inter'; ctx.fillText(fit(ctx, b, max), x, Y + 444);
+  };
+  const motivo = d.rule ? `${d.rule.code} · ${d.rule.title}` : (d.reason ?? 'Nessun motivo');
+  const sotto = d.rule ? (d.reason && d.reason !== d.rule.title ? d.reason : 'Regola infranta') : 'Motivo';
+  col(X + 60, motivo, sotto, 370);
+  const appeal = { pending: ['In valutazione', 2], rejected: ['Rifiutato', 3] }[d.appeal] ?? ['Non inviato', 0];
+  col(X + 470, appeal[0], 'Appello', 200);
+  // tappe dell'appello: inviato → letto → risposta
+  for (let i = 0; i < 3; i++) {
+    const cx = X + CW - 84 - (2 - i) * 62, cy = Y + 418;
+    const done = i < appeal[1];
+    const color = d.appeal === 'rejected' && i === 2 ? '#ff4d6d' : BLURPLE;
+    ctx.save();
+    if (done) { ctx.shadowColor = color; ctx.shadowBlur = 18; ctx.fillStyle = color; } else ctx.fillStyle = dim(0.08);
+    ctx.beginPath(); ctx.arc(cx, cy, 24, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    if (done) {
+      ctx.strokeStyle = WHITE; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath();
+      if (color !== BLURPLE) { ctx.moveTo(cx - 8, cy - 8); ctx.lineTo(cx + 8, cy + 8); ctx.moveTo(cx + 8, cy - 8); ctx.lineTo(cx - 8, cy + 8); }
+      else { ctx.moveTo(cx - 9, cy); ctx.lineTo(cx - 2, cy + 7); ctx.lineTo(cx + 10, cy - 7); }
+      ctx.stroke();
+    }
+  }
+  return c.toBuffer('image/png');
+}
+
+// ─── Icone semplici disegnate a mano ──────────────────────────────────────
+function icon(ctx, kind, x, y, s) {
+  ctx.save(); ctx.strokeStyle = WHITE; ctx.fillStyle = WHITE; ctx.lineWidth = s * 0.09; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (kind === 'clock') { ctx.beginPath(); ctx.arc(x, y, s * 0.45, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - s * 0.27); ctx.moveTo(x, y); ctx.lineTo(x + s * 0.2, y + s * 0.1); ctx.stroke(); }
+  if (kind === 'mail') { rr(ctx, x - s * 0.48, y - s * 0.34, s * 0.96, s * 0.68, s * 0.1); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - s * 0.4, y - s * 0.24); ctx.lineTo(x, y + s * 0.06); ctx.lineTo(x + s * 0.4, y - s * 0.24); ctx.stroke(); }
+  if (kind === 'book') { rr(ctx, x - s * 0.42, y - s * 0.4, s * 0.84, s * 0.8, s * 0.08); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - s * 0.2, y - s * 0.12); ctx.lineTo(x + s * 0.2, y - s * 0.12); ctx.moveTo(x - s * 0.2, y + s * 0.08); ctx.lineTo(x + s * 0.12, y + s * 0.08); ctx.stroke(); }
+  ctx.restore();
+}
+
+function header(ctx, W, logo, kicker, title, lines) {
+  if (logo) { ctx.save(); ctx.shadowColor = BLURPLE; ctx.shadowBlur = 50; rr(ctx, W / 2 - 42, 70, 84, 84, 24); ctx.clip(); ctx.drawImage(logo, W / 2 - 42, 70, 84, 84); ctx.restore(); }
+  ctx.font = '24px InterS';
+  const pw = ctx.measureText(kicker).width + 64;
+  rr(ctx, W / 2 - pw / 2, 186, pw, 44, 22); ctx.fillStyle = dim(0.06); ctx.fill();
+  ctx.fillStyle = '#ff5c7a'; ctx.beginPath(); ctx.arc(W / 2 - pw / 2 + 26, 208, 6, 0, 7); ctx.fill();
+  ctx.fillStyle = dim(0.75); ctx.textAlign = 'center'; ctx.fillText(kicker, W / 2 + 10, 216);
+  ctx.fillStyle = WHITE; ctx.font = '84px MontB'; ctx.fillText(title, W / 2, 330);
+  ctx.fillStyle = dim(0.5); ctx.font = '27px Inter';
+  lines.forEach((l, i) => ctx.fillText(l, W / 2, 392 + i * 38));
+  ctx.textAlign = 'left';
+}
+
+function fanCard(ctx, cx, top, w, h, angle, [c1, c2], title, sub, kind) {
+  ctx.save(); ctx.translate(cx, top + h); ctx.rotate(angle);
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 18;
+  rr(ctx, -w / 2, -h, w, h, 36);
+  const g = ctx.createLinearGradient(-w / 2, -h, w / 2, 0); g.addColorStop(0, c1); g.addColorStop(1, c2);
+  ctx.fillStyle = g; ctx.fill();
+  ctx.shadowColor = 'transparent';
+  rr(ctx, -w / 2 + 1, -h + 1, w - 2, h - 2, 35); ctx.strokeStyle = dim(0.35); ctx.lineWidth = 2; ctx.stroke();
+  const r = ctx.createLinearGradient(0, -h, 0, -h * 0.4); r.addColorStop(0, dim(0.22)); r.addColorStop(1, dim(0));
+  rr(ctx, -w / 2, -h, w, h, 36); ctx.fillStyle = r; ctx.fill();
+  ctx.fillStyle = WHITE; ctx.font = '38px MontB'; ctx.fillText(title, -w / 2 + 30, -h + 70);
+  ctx.fillStyle = dim(0.75); ctx.font = '22px InterM'; ctx.fillText(sub, -w / 2 + 30, -h + 104);
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = 30; icon(ctx, kind, 0, -h * 0.36, w * 0.42); ctx.restore();
+  ctx.restore();
+}
+
+// ─── Copertina del canale prigione ────────────────────────────────────────
+export async function jailCover(logoSrc) {
+  const W = 1200, H = 900;
+  const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  background(ctx, W, H, { grid: true, beam: false });
+  header(ctx, W, await image(logoSrc), 'Endless  —  Prigione', 'Sei in prigione.', [
+    'Hai infranto il regolamento di Endless. Qui sotto trovi',
+    'il tuo ban e puoi chiedere allo staff di rivederlo.',
+  ]);
+  fanCard(ctx, 260, 580, 300, 380, -0.16, ['#3a3f5c', '#1f2236'], 'Regole', 'Rileggile', 'book');
+  fanCard(ctx, 940, 580, 300, 380, 0.16, ['#ff6b8a', '#d9346a'], 'Appello', 'Fai appello', 'mail');
+  fanCard(ctx, 600, 520, 330, 420, 0, ['#6f7bff', '#4752e0'], 'Il mio ban', 'Motivo e timer', 'clock');
+  return c.toBuffer('image/png');
+}
+
+// ─── Intestazione del regolamento ─────────────────────────────────────────
+// categories: [{ name, count, first }]
+export async function rulesHeader(logoSrc, categories, recidivaGiorni) {
+  const W = 1200, H = 900;
+  const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  background(ctx, W, H, { grid: true, beam: false });
+  header(ctx, W, await image(logoSrc), 'Endless  —  Regolamento', 'Regolamento.', [
+    'Ogni regola ha la sua sanzione, e sale se la infrangi di nuovo.',
+    `Le infrazioni restano sulla tua fedina per ${recidivaGiorni} giorni.`,
+  ]);
+  const colors = [['#6f7bff', '#4752e0'], ['#2fd5a0', '#159b74'], ['#ffb547', '#e2821b'], ['#ff6b8a', '#d9346a'], ['#a77bff', '#7344e0'], ['#3a3f5c', '#1f2236']];
+  const cols = 3, gw = 320, gh = 150, gx = (W - cols * gw - 2 * 30) / 2, gy = 520;
+  categories.slice(0, 6).forEach((cat, i) => {
+    const x = gx + (i % cols) * (gw + 30), y = gy + Math.floor(i / cols) * (gh + 30);
+    const [c1, c2] = colors[i % colors.length];
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14;
+    rr(ctx, x, y, gw, gh, 30); const g = ctx.createLinearGradient(x, y, x + gw, y + gh); g.addColorStop(0, c1); g.addColorStop(1, c2); ctx.fillStyle = g; ctx.fill(); ctx.restore();
+    rr(ctx, x + 1, y + 1, gw - 2, gh - 2, 29); ctx.strokeStyle = dim(0.3); ctx.lineWidth = 2; ctx.stroke();
+    const r = ctx.createLinearGradient(0, y, 0, y + gh * 0.6); r.addColorStop(0, dim(0.2)); r.addColorStop(1, dim(0));
+    rr(ctx, x, y, gw, gh, 30); ctx.fillStyle = r; ctx.fill();
+    ctx.fillStyle = dim(0.25); ctx.font = '96px MontX'; ctx.textAlign = 'right'; ctx.fillText(String(i + 1), x + gw - 22, y + gh - 22); ctx.textAlign = 'left';
+    let size = 31;
+    do { ctx.font = `${size}px MontB`; size -= 1; } while (size > 20 && ctx.measureText(cat.name).width > gw - 52);
+    ctx.fillStyle = WHITE; ctx.fillText(fit(ctx, cat.name, gw - 52), x + 26, y + 58);
+    ctx.fillStyle = dim(0.8); ctx.font = '22px InterM'; ctx.fillText(`${cat.count} regole · da ${cat.first}`, x + 26, y + 94);
+  });
+  return c.toBuffer('image/png');
+}

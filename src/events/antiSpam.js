@@ -1,3 +1,4 @@
+import { getRule } from '../lib/rules.js';
 import { Events, PermissionFlagsBits } from 'discord.js';
 import { getSettings } from '../lib/settings.js';
 import { isWhitelisted, recordAction } from '../lib/security.js';
@@ -35,10 +36,11 @@ export default {
     times.push(now);
     recent.set(message.author.id, times);
 
-    if (times.length > s.messages) reason = 'Flood di messaggi';
-    else if (message.mentions.users.size + message.mentions.roles.size > s.maxMentions) reason = 'Troppe menzioni';
-    else if (message.content.split('\n').length > s.maxLines || message.content.length > s.maxLength) reason = 'Muro di testo';
-    else if (s.blockInvites && !name.includes('partner') && (await isForeignInvite(message))) reason = 'Invito a un altro server';
+    let rule = null; // regola del regolamento: così conta come recidiva
+    if (times.length > s.messages) { reason = 'Flood di messaggi'; rule = '2.1'; }
+    else if (message.mentions.users.size + message.mentions.roles.size > s.maxMentions) { reason = 'Troppe menzioni'; rule = '2.2'; }
+    else if (message.content.split('\n').length > s.maxLines || message.content.length > s.maxLength) { reason = 'Muro di testo'; rule = '2.1'; }
+    else if (s.blockInvites && !name.includes('partner') && (await isForeignInvite(message))) { reason = 'Invito a un altro server'; rule = '3.1'; }
     if (!reason) return;
 
     await message.delete().catch(() => {});
@@ -49,7 +51,7 @@ export default {
     const duration = s.timeoutMinutes * 60000;
     if (message.member.moderatable) await message.member.timeout(duration, `Anti-spam: ${reason}`).catch(() => {});
     await recordAction(message.guild, {
-      type: 'antispam', user: message.author, reason: `${reason} in ${message.channel}`, duration,
+      type: 'antispam', user: message.author, reason: `${reason} in ${message.channel}`, duration, rule: getRule(rule),
     });
   },
 };

@@ -6,6 +6,7 @@ import { getSettings } from '../lib/settings.js';
 import { loadFile } from '../lib/db.js';
 import { config } from '../config.js';
 import { syncProfile } from '../lib/profile.js';
+import { publishRules } from '../lib/rulebook.js';
 
 export default {
   name: Events.ClientReady,
@@ -35,5 +36,10 @@ export default {
     await setupJail(guild)
       .then((r) => console.log(`🔨 Prigione pronta in #${r.channel.name} (${r.changed} canali sistemati). Un bannato vede: ${r.visible.join(', ')}`))
       .catch((err) => console.error('Prigione:', err.message));
+
+    // Regolamento nel suo thread (solo se è cambiato).
+    await publishRules(guild)
+      .then((r) => console.log(r.skipped ? `📜 Regolamento: ${r.skipped}` : `📜 Regolamento pubblicato (${r.published} messaggi, pulsante indietro: ${r.back ? r.back.url : 'non trovato'})${r.notes.length ? ` ・ ${r.notes.join(' ・ ')}` : ''}`))
+      .catch((err) => console.error('Regolamento:', err.message));
   },
 };

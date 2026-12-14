@@ -1,9 +1,9 @@
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder,
-  MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits,
+  MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits, TextDisplayBuilder,
 } from 'discord.js';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { banCard, jailCover } from './cards.js';
+import { getRule } from './rules.js';
 import { get, all, run } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { recordAction } from './security.js';
@@ -44,60 +44,67 @@ export function durationText(row) {
   return `${ts(row.expires_at, 'f')} ・ **${ts(row.expires_at)}**`;
 }
 
-// Scheda personale del ban (la vede solo il diretto interessato).
-export function jailCard(row, user) {
+// Scheda personale del ban (la vede solo il diretto interessato): un'immagine
+// disegnata al momento con il tempo giusto, più una riga che Discord aggiorna da sola.
+export async function jailCard(row, user, client) {
+  const mod = await client.users.fetch(row.mod_id).catch(() => null);
+  const png = await banCard({
+    name: user.globalName ?? user.username,
+    avatar: user.displayAvatarURL({ extension: 'png', size: 256 }),
+    mod: mod?.globalName ?? mod?.username ?? 'lo staff',
+    caseId: row.case_id,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    rule: getRule(row.rule ?? ''),
+    reason: row.reason,
+    appeal: row.appeal_status,
+  });
+  const when = row.expires_at ? `Esci ${ts(row.expires_at)} (${ts(row.expires_at, 'f')})` : 'Ban permanente: puoi solo fare appello';
   const appeal = {
-    pending: `${e.loading} Appello **in valutazione** dallo staff`,
-    rejected: `❌ Appello **rifiutato** ・ puoi riprovare ${ts((row.appeal_at ?? 0) + cfg().appealCooldownHours * 3_600_000)}`,
-  }[row.appeal_status] ?? `${e.transfer} Nessun appello inviato`;
-  return new EmbedBuilder()
-    .setColor(0xad1457)
-    .setThumbnail(user.displayAvatarURL())
-    .setDescription([
-      `# ${e.hammer} **Il tuo ban**`,
-      `${e.reply} Ecco perché sei qui e quando potrai tornare su Endless.`,
-      '',
-      `**__${e.rules} ・ MOTIVO__**`,
-      `> ${row.reason ?? 'Nessun motivo indicato'}`,
-      '',
-      `**__${e.timer} ・ DURATA__**`,
-      `${e.reply} Inizio: ${ts(row.created_at, 'f')}`,
-      `${e.reply} Fine: ${durationText(row)}`,
-      '',
-      `**__${e.mod} ・ DETTAGLI__**`,
-      `${e.reply} Staffer: <@${row.mod_id}>${row.case_id ? ` ・ Caso #${row.case_id}` : ''}`,
-      `${e.reply} ${appeal}`,
-    ].join('\n'));
-}
-
-// Pannello fisso nel canale prigione.
-// Pannello nel canale prigione: immagini nello stile della Guida Turistica
-// (assets/prigione) e i due pulsanti. Il nome dei file fa da "versione":
-// se cambia, il pannello vecchio viene sostituito.
-const ASSETS = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../assets/prigione');
-const PANEL_FILES = { cover: 'prigione-copertina-v1.png', info: 'prigione-spiegazione-v1.png' };
-
-export function jailPanel() {
-  const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('jail:info').setLabel('Il mio ban').setStyle(ButtonStyle.Secondary).setEmoji('📋'),
-    new ButtonBuilder().setCustomId('jail:appeal').setLabel('Fai appello').setStyle(ButtonStyle.Primary).setEmoji('✉️'),
-  );
+    pending: 'Il tuo appello è in valutazione dallo staff.',
+    rejected: `Appello rifiutato: puoi riprovare ${ts((row.appeal_at ?? 0) + cfg().appealCooldownHours * 3_600_000)}.`,
+  }[row.appeal_status] ?? 'Pensi sia un errore? Premi «Fai appello» nel canale.';
   return {
-    components: [gallery(PANEL_FILES.cover), gallery(PANEL_FILES.info), row],
-    files: [
-      new AttachmentBuilder(path.join(ASSETS, 'copertina.png'), { name: PANEL_FILES.cover }),
-      new AttachmentBuilder(path.join(ASSETS, 'spiegazione.png'), { name: PANEL_FILES.info }),
+    components: [
+      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://ban.png')),
+      new TextDisplayBuilder().setContent(`### ${when}\n-# ${appeal}`),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('jail:refresh').setLabel('Aggiorna').setStyle(ButtonStyle.Secondary).setEmoji('🔄'),
+      ),
     ],
+    files: [new AttachmentBuilder(png, { name: 'ban.png' })],
     flags: MessageFlags.IsComponentsV2,
   };
 }
 
-const isCurrentPanel = (message) => message.attachments.some((a) => a.name === PANEL_FILES.cover);
+// Pannello fisso nel canale prigione: copertina disegnata dal bot, pulsanti e
+// link al regolamento. Il nome del file fa da "versione": se cambia, il
+// pannello vecchio viene sostituito.
+const PANEL_FILE = 'prigione-copertina-v2.png';
+
+export async function jailPanel(guild) {
+  const cover = await jailCover(guild.iconURL({ extension: 'png', size: 256 }));
+  const buttons = [
+    new ButtonBuilder().setCustomId('jail:info').setLabel('Il mio ban').setStyle(ButtonStyle.Primary).setEmoji('📋'),
+    new ButtonBuilder().setCustomId('jail:appeal').setLabel('Fai appello').setStyle(ButtonStyle.Secondary).setEmoji('✉️'),
+  ];
+  // Chi è in prigione non vede la Guida Turistica: il regolamento si apre qui.
+  buttons.push(new ButtonBuilder().setCustomId('rules:show').setLabel('Regolamento').setStyle(ButtonStyle.Secondary).setEmoji('📜'));
+  return {
+    components: [
+      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${PANEL_FILE}`)),
+      new ActionRowBuilder().addComponents(...buttons),
+    ],
+    files: [new AttachmentBuilder(cover, { name: PANEL_FILE })],
+    flags: MessageFlags.IsComponentsV2,
+  };
+}
+
+const isCurrentPanel = (message) => message.attachments.some((a) => a.name === PANEL_FILE);
 
 // ─── Azioni ───────────────────────────────────────────────────────────────
 
-export async function jail(member, { reason, duration, mod }) {
+export async function jail(member, { reason, duration, mod, rule = null }) {
   const guild = member.guild;
   const role = jailRole(guild);
   if (!role) throw new Error('Non trovo il ruolo della prigione: crealo (es. "・bannato") o impostalo con /prigione configura.');
@@ -112,14 +119,15 @@ export async function jail(member, { reason, duration, mod }) {
   const now = Date.now();
   const expires = duration ? now + duration : null;
   const caseId = await recordAction(guild, {
-    type: 'ban', user: member.user, mod, reason, duration,
+    type: 'ban', user: member.user, mod, reason, duration, rule,
     extra: [`${e.reply} Fine: ${expires ? `${ts(expires, 'f')} (${ts(expires)})` : '**Permanente**'}`],
   });
-  await run(`INSERT INTO jail (user_id, roles, reason, mod_id, case_id, created_at, expires_at, appeal_status, appeal_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)
+  await run(`INSERT INTO jail (user_id, roles, reason, mod_id, case_id, created_at, expires_at, appeal_status, appeal_at, rule)
+              VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)
               ON CONFLICT (user_id) DO UPDATE SET roles = excluded.roles, reason = excluded.reason, mod_id = excluded.mod_id,
-                case_id = excluded.case_id, created_at = excluded.created_at, expires_at = excluded.expires_at, appeal_status = NULL, appeal_at = NULL`,
-    member.id, JSON.stringify(saved), reason, mod?.id ?? guild.client.user.id, caseId, now, expires);
+                case_id = excluded.case_id, created_at = excluded.created_at, expires_at = excluded.expires_at, appeal_status = NULL, appeal_at = NULL,
+                rule = excluded.rule`,
+    member.id, JSON.stringify(saved), reason, mod?.id ?? guild.client.user.id, caseId, now, expires, rule?.code ?? null);
 
   // Ping in prigione, così si accorge subito di dove si trova (si cancella da solo).
   const channel = jailChannel(guild);
@@ -205,7 +213,7 @@ export async function setupJail(guild) {
   let panel = old;
   if (!old || !isCurrentPanel(old)) {
     await old?.delete().catch(() => {});
-    panel = await channel.send(jailPanel());
+    panel = await channel.send(await jailPanel(guild));
   }
   updateSettings('jail', (v) => { v.panelMessageId = panel.id; v.role = role.id; v.channel = channel.id; });
   return { changed, role, channel, visible };

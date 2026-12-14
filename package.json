@@ -19,6 +19,7 @@
     "node": "22.x"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "discord.js": "^14.16.3",
     "dotenv": "^16.4.5",
     "pg": "^8.23.1"
