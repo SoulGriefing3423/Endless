@@ -12,7 +12,7 @@ const SYSTEMS = [
 
 const on = (v) => (v ? '🟢' : '🔴');
 
-function statusEmbed(guild) {
+async function statusEmbed(guild) {
   const s = getSettings('security');
   const log = logChannel(guild);
   const qr = quarantineRole(guild);
@@ -37,7 +37,7 @@ function statusEmbed(guild) {
       `${e.chat} Canale log: ${log ?? '⚠️ non trovato'}`,
       `${e.mod} Ruolo quarantena: ${qr ?? '⚠️ non trovato'}`,
       `${e.sparkle} Altri bot ignorati: ${on(s.ignoreBots)}${s.ignoreBots ? ' *(da spegnere quando avremo tolto i vecchi bot)*' : ''}`,
-      `${e.timer} Lockdown: ${isLocked() ? '🔒 **attivo**' : 'no'}`,
+      `${e.timer} Lockdown: ${(await isLocked()) ? '🔒 **attivo**' : 'no'}`,
       '',
       `**__${e.verified} ・ WHITELIST__**`,
       `${e.reply} Proprietario: <@${guild.ownerId}>`,
@@ -89,7 +89,7 @@ export default {
     if (!allowed) return fail(interaction, 'Solo il proprietario e chi è in whitelist possono gestire la sicurezza.');
 
     const sub = interaction.options.getSubcommand();
-    if (sub === 'stato') return interaction.reply({ embeds: [statusEmbed(guild)], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    if (sub === 'stato') return interaction.reply({ embeds: [await statusEmbed(guild)], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
     if (sub === 'sistema') {
       const which = interaction.options.getString('quale', true);

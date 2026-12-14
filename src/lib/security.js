@@ -1,5 +1,5 @@
 import { ChannelType, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
-import { db } from './db.js';
+import { get, all, run } from './db.js';
 import { getSettings } from './settings.js';
 import { e, theme } from './theme.js';
 
@@ -47,11 +47,10 @@ export function checkHierarchy(guild, actor, target) {
 
 // ─── Casi e log ───────────────────────────────────────────────────────────
 
-export function addCase(type, userId, modId, reason = null, duration = null) {
-  const res = db
-    .prepare('INSERT INTO cases (type, user_id, mod_id, reason, duration, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(type, userId, modId, reason, duration, Date.now());
-  return Number(res.lastInsertRowid);
+export async function addCase(type, userId, modId, reason = null, duration = null) {
+  const row = await run('INSERT INTO cases (type, user_id, mod_id, reason, duration, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
+    type, userId, modId, reason, duration, Date.now());
+  return Number(row.id);
 }
 
 const TYPE = {
@@ -111,7 +110,7 @@ export async function sendLog(guild, payload) {
 
 // Registra il caso, avvisa l'utente in privato (se possibile) e scrive nei log.
 export async function recordAction(guild, { type, user, mod, reason, duration, dm = true, extra }) {
-  const caseId = addCase(type, user.id, mod?.id ?? guild.client.user.id, reason, duration);
+  const caseId = await addCase(type, user.id, mod?.id ?? guild.client.user.id, reason, duration);
   if (dm && user.send) {
     const t = TYPE[type] ?? TYPE.info;
     const lines = [`${t.emoji} **${t.label}** su **${guild.name}**`];
@@ -130,20 +129,20 @@ export async function quarantine(member, reason, mod = null) {
   const role = quarantineRole(guild);
   if (!role) throw new Error('Ruolo quarantena non trovato: crealo o impostalo con /sicurezza quarantena.');
   const removable = member.roles.cache.filter((r) => r.id !== guild.id && !r.managed && r.editable && r.id !== role.id);
-  db.prepare('INSERT OR REPLACE INTO quarantine (user_id, roles, reason, created_at) VALUES (?, ?, ?, ?)')
-    .run(member.id, JSON.stringify([...removable.keys()]), reason, Date.now());
+  await run('INSERT INTO quarantine (user_id, roles, reason, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET roles = excluded.roles, reason = excluded.reason, created_at = excluded.created_at',
+    member.id, JSON.stringify([...removable.keys()]), reason, Date.now());
   await member.roles.set([...member.roles.cache.filter((r) => !removable.has(r.id)).keys(), role.id], reason);
   return recordAction(guild, { type: 'quarantine', user: member.user, mod, reason });
 }
 
 export async function unquarantine(member, mod = null, reason = null) {
   const guild = member.guild;
-  const row = db.prepare('SELECT roles FROM quarantine WHERE user_id = ?').get(member.id);
+  const row = await get('SELECT roles FROM quarantine WHERE user_id = ?', member.id);
   const role = quarantineRole(guild);
   const restore = row ? JSON.parse(row.roles).filter((id) => guild.roles.cache.get(id)?.editable) : [];
   const keep = member.roles.cache.filter((r) => r.id !== guild.id && r.id !== role?.id).map((r) => r.id);
   await member.roles.set([...new Set([...keep, ...restore])], reason ?? 'Fine quarantena');
-  db.prepare('DELETE FROM quarantine WHERE user_id = ?').run(member.id);
+  await run('DELETE FROM quarantine WHERE user_id = ?', member.id);
   return recordAction(guild, { type: 'unquarantine', user: member.user, mod, reason, dm: false });
 }
 
@@ -151,19 +150,18 @@ export async function unquarantine(member, mod = null, reason = null) {
 
 let unlockTimer = null;
 
-export const isLocked = () => db.prepare('SELECT COUNT(*) AS n FROM lockdown').get().n > 0;
+export const isLocked = async () => Number((await get('SELECT COUNT(*) AS n FROM lockdown')).n) > 0;
 
 export async function lockdown(guild, reason, mod = null, minutes = null) {
-  if (isLocked()) return 0;
+  if (await isLocked()) return 0;
   const everyone = guild.roles.everyone;
-  const save = db.prepare('INSERT OR REPLACE INTO lockdown (channel_id, previous) VALUES (?, ?)');
   let count = 0;
   for (const channel of guild.channels.cache.values()) {
     if (![ChannelType.GuildText, ChannelType.GuildForum, ChannelType.GuildAnnouncement].includes(channel.type)) continue;
     if (!channel.permissionsFor(everyone).has(PermissionFlagsBits.SendMessages)) continue;
     const ow = channel.permissionOverwrites.cache.get(everyone.id);
     const previous = ow?.allow.has(PermissionFlagsBits.SendMessages) ? 'allow' : ow?.deny.has(PermissionFlagsBits.SendMessages) ? 'deny' : 'none';
-    save.run(channel.id, previous);
+    await run('INSERT INTO lockdown (channel_id, previous) VALUES (?, ?) ON CONFLICT (channel_id) DO UPDATE SET previous = excluded.previous', channel.id, previous);
     await channel.permissionOverwrites.edit(everyone, { SendMessages: false }, { reason }).catch(() => {});
     count++;
   }
@@ -180,14 +178,14 @@ export async function lockdown(guild, reason, mod = null, minutes = null) {
 
 export async function unlock(guild, reason, mod = null) {
   clearTimeout(unlockTimer);
-  const rows = db.prepare('SELECT channel_id, previous FROM lockdown').all();
+  const rows = await all('SELECT channel_id, previous FROM lockdown');
   const everyone = guild.roles.everyone;
   for (const { channel_id, previous } of rows) {
     const channel = guild.channels.cache.get(channel_id);
     const value = previous === 'allow' ? true : previous === 'deny' ? false : null;
     if (channel) await channel.permissionOverwrites.edit(everyone, { SendMessages: value }, { reason }).catch(() => {});
   }
-  db.prepare('DELETE FROM lockdown').run();
+  await run('DELETE FROM lockdown');
   await recordAction(guild, { type: 'unlock', user: guild.client.user, mod, reason, dm: false, extra: [`${e.chat} Canali sbloccati: **${rows.length}**`] });
   return rows.length;
 }

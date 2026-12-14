@@ -6,6 +6,6 @@ export default {
   name: Events.GuildMemberAdd,
   async execute(member) {
     // Chi rientra durante la prigione non riceve il benvenuto.
-    await onJoin(member, { skipWelcome: !!getJail(member.id) }).catch((err) => console.error('Benvenuto:', err));
+    await onJoin(member, { skipWelcome: !!(await getJail(member.id)) }).catch((err) => console.error('Benvenuto:', err));
   },
 };

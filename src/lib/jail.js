@@ -1,7 +1,7 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, PermissionFlagsBits,
 } from 'discord.js';
-import { db } from './db.js';
+import { get, all, run } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { recordAction } from './security.js';
 import { e } from './theme.js';
@@ -31,8 +31,8 @@ export function appealChannel(guild) {
   return findText(guild, 'appelli') ?? findText(guild, 'staff-chat');
 }
 
-export const getJail = (userId) => db.prepare('SELECT * FROM jail WHERE user_id = ?').get(userId) ?? null;
-export const listJail = () => db.prepare('SELECT * FROM jail ORDER BY created_at DESC').all();
+export const getJail = (userId) => get('SELECT * FROM jail WHERE user_id = ?', userId);
+export const listJail = () => all('SELECT * FROM jail ORDER BY created_at DESC');
 
 // ─── Testi ────────────────────────────────────────────────────────────────
 
@@ -96,7 +96,7 @@ export async function jail(member, { reason, duration, mod }) {
   if (!role.editable) throw new Error('Il ruolo della prigione è sopra quello del bot: sposta il bot più in alto.');
 
   // Se era già dentro teniamo i ruoli salvati la prima volta.
-  const previous = getJail(member.id);
+  const previous = await getJail(member.id);
   const removable = member.roles.cache.filter((r) => r.id !== guild.id && r.id !== role.id && !r.managed && r.editable);
   const saved = previous ? JSON.parse(previous.roles) : [...removable.keys()];
   await member.roles.set([...member.roles.cache.filter((r) => !removable.has(r.id)).keys(), role.id], `Prigione: ${reason}`);
@@ -107,9 +107,11 @@ export async function jail(member, { reason, duration, mod }) {
     type: 'ban', user: member.user, mod, reason, duration,
     extra: [`${e.reply} Fine: ${expires ? `${ts(expires, 'f')} (${ts(expires)})` : '**Permanente**'}`],
   });
-  db.prepare(`INSERT OR REPLACE INTO jail (user_id, roles, reason, mod_id, case_id, created_at, expires_at, appeal_status, appeal_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)`)
-    .run(member.id, JSON.stringify(saved), reason, mod?.id ?? guild.client.user.id, caseId, now, expires);
+  await run(`INSERT INTO jail (user_id, roles, reason, mod_id, case_id, created_at, expires_at, appeal_status, appeal_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)
+              ON CONFLICT (user_id) DO UPDATE SET roles = excluded.roles, reason = excluded.reason, mod_id = excluded.mod_id,
+                case_id = excluded.case_id, created_at = excluded.created_at, expires_at = excluded.expires_at, appeal_status = NULL, appeal_at = NULL`,
+    member.id, JSON.stringify(saved), reason, mod?.id ?? guild.client.user.id, caseId, now, expires);
 
   // Ping in prigione, così si accorge subito di dove si trova (si cancella da solo).
   const channel = jailChannel(guild);
@@ -121,9 +123,9 @@ export async function jail(member, { reason, duration, mod }) {
 }
 
 export async function release(guild, userId, { mod = null, reason = 'Fine della pena' } = {}) {
-  const row = getJail(userId);
+  const row = await getJail(userId);
   if (!row) return false;
-  db.prepare('DELETE FROM jail WHERE user_id = ?').run(userId);
+  await run('DELETE FROM jail WHERE user_id = ?', userId);
   const member = await guild.members.fetch(userId).catch(() => null);
   if (!member) return true; // non è nel server: al rientro sarà libero
   const role = jailRole(guild);
@@ -136,10 +138,10 @@ export async function release(guild, userId, { mod = null, reason = 'Fine della 
 
 // Chi esce e rientra per "evadere" ritrova la prigione.
 export async function reapplyOnJoin(member) {
-  const row = getJail(member.id);
+  const row = await getJail(member.id);
   if (!row) return;
   if (row.expires_at && row.expires_at <= Date.now()) {
-    db.prepare('DELETE FROM jail WHERE user_id = ?').run(member.id);
+    await run('DELETE FROM jail WHERE user_id = ?', member.id);
     return;
   }
   const role = jailRole(member.guild);
@@ -151,7 +153,7 @@ export function startJailTimer(client) {
   setInterval(async () => {
     const guild = client.guilds.cache.get(config.guildId);
     if (!guild) return;
-    const expired = db.prepare('SELECT user_id FROM jail WHERE expires_at IS NOT NULL AND expires_at <= ?').all(Date.now());
+    const expired = await all('SELECT user_id FROM jail WHERE expires_at IS NOT NULL AND expires_at <= ?', Date.now());
     for (const { user_id } of expired) await release(guild, user_id, { reason: 'Tempo scaduto' }).catch(console.error);
   }, 30_000);
 }

@@ -16,12 +16,12 @@ export default {
   async execute(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     if (interaction.options.getSubcommand() === 'attiva') {
-      if (isLocked()) return fail(interaction, 'Il server è già in lockdown.');
+      if (await isLocked()) return fail(interaction, 'Il server è già in lockdown.');
       const reason = interaction.options.getString('motivo') ?? 'Lockdown manuale';
       const n = await lockdown(interaction.guild, reason, interaction.user, interaction.options.getInteger('minuti'));
       return ok(interaction, `Lockdown attivo: **${n}** canali bloccati.`);
     }
-    if (!isLocked()) return fail(interaction, 'Il server non è in lockdown.');
+    if (!(await isLocked())) return fail(interaction, 'Il server non è in lockdown.');
     const n = await unlock(interaction.guild, 'Lockdown terminato dallo staff', interaction.user);
     return ok(interaction, `Lockdown terminato: **${n}** canali sbloccati.`);
   },

@@ -2,7 +2,7 @@ import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags,
   ModalBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
-import { db } from '../lib/db.js';
+import { run } from '../lib/db.js';
 import { getSettings } from '../lib/settings.js';
 import { appealWebhook, canJudge, durationText, getJail, jailCard, release } from '../lib/jail.js';
 import { fail } from '../lib/commandUtils.js';
@@ -29,13 +29,13 @@ function closeAppeal(message, { accepted, judge, note }) {
 const handlers = {
   // Scheda personale con motivo, durata e timer.
   async info(i) {
-    const row = getJail(i.user.id);
+    const row = await getJail(i.user.id);
     if (!row) return fail(i, 'Non sei in prigione: goditi Endless! 🤍');
     return i.reply({ embeds: [jailCard(row, i.user)], flags: MessageFlags.Ephemeral });
   },
 
   async appeal(i) {
-    const row = getJail(i.user.id);
+    const row = await getJail(i.user.id);
     if (!row) return fail(i, 'Non sei in prigione, non c\'è niente da appellare.');
     if (row.appeal_status === 'pending') return fail(i, 'Hai già un appello in valutazione: aspetta la risposta dello staff.');
     const next = (row.appeal_at ?? 0) + getSettings('jail').appealCooldownHours * 3_600_000;
@@ -48,7 +48,7 @@ const handlers = {
   },
 
   async appealform(i) {
-    const row = getJail(i.user.id);
+    const row = await getJail(i.user.id);
     if (!row || row.appeal_status === 'pending') return fail(i, 'Appello non più valido.');
     await i.deferReply({ flags: MessageFlags.Ephemeral });
     const why = i.fields.getTextInputValue('why');
@@ -77,13 +77,13 @@ const handlers = {
     );
     const hook = await appealWebhook(i.guild);
     await hook.send({ embeds: [embed], components: [buttons], allowedMentions: { parse: [] } });
-    db.prepare('UPDATE jail SET appeal_status = ?, appeal_at = ? WHERE user_id = ?').run('pending', Date.now(), i.user.id);
+    await run('UPDATE jail SET appeal_status = ?, appeal_at = ? WHERE user_id = ?', 'pending', Date.now(), i.user.id);
     return i.editReply({ embeds: [new EmbedBuilder().setColor(0x2b2d31).setDescription(`${e.verified} **Appello inviato!**\n${e.reply} Lo staff lo valuterà il prima possibile, riceverai la risposta in privato.`)] });
   },
 
   async accept(i, [userId]) {
     if (!canJudge(i.member)) return fail(i, 'Solo lo staff può valutare gli appelli.');
-    if (!getJail(userId)) return i.update(closeAppeal(i.message, { accepted: true, judge: i.user, note: 'Era già uscito/a dalla prigione.' }));
+    if (!(await getJail(userId))) return i.update(closeAppeal(i.message, { accepted: true, judge: i.user, note: 'Era già uscito/a dalla prigione.' }));
     await i.deferUpdate();
     await release(i.guild, userId, { mod: i.user, reason: 'Appello accettato' });
     const user = await i.client.users.fetch(userId).catch(() => null);
@@ -101,7 +101,7 @@ const handlers = {
 
   async rejectform(i, [userId]) {
     const note = i.fields.getTextInputValue('note') || null;
-    db.prepare('UPDATE jail SET appeal_status = ?, appeal_at = ? WHERE user_id = ?').run('rejected', Date.now(), userId);
+    await run('UPDATE jail SET appeal_status = ?, appeal_at = ? WHERE user_id = ?', 'rejected', Date.now(), userId);
     const hours = getSettings('jail').appealCooldownHours;
     const user = await i.client.users.fetch(userId).catch(() => null);
     await user?.send({ embeds: [new EmbedBuilder().setColor(0xe4293e).setDescription([

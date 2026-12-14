@@ -12,13 +12,15 @@
     "scan": "node src/scan.js",
     "invite": "node src/invite.js",
     "invia": "git pull --no-rebase --no-edit && git add -f snapshot && git commit -m \"Scansione server\" && git push",
-    "stile": "node src/scanStyle.js"
+    "stile": "node src/scanStyle.js",
+    "migra": "node --disable-warning=ExperimentalWarning src/migrate.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "dependencies": {
     "discord.js": "^14.16.3",
-    "dotenv": "^16.4.5"
+    "dotenv": "^16.4.5",
+    "pg": "^8.23.1"
   }
 }

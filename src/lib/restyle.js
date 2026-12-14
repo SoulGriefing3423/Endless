@@ -2,12 +2,10 @@
 // Prima si calcola un piano (anteprima), poi lo si applica salvando un backup
 // che permette di tornare indietro con /stile ripristina.
 import { ChannelType, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
+import { listFiles, loadFile, saveFile } from './db.js';
 import { jailChannel, jailRole } from './jail.js';
 import { quarantineRole } from './security.js';
 
-const BACKUPS = 'data/backups';
 
 // ─── Regole sui nomi ──────────────────────────────────────────────────────
 
@@ -165,28 +163,26 @@ export async function applyRestyle(guild, plan, { parts = 'all', onProgress } = 
 
   // Il backup viene scritto prima di iniziare e aggiornato ad ogni passo:
   // anche se qualcosa si interrompe, si può tornare indietro.
-  mkdirSync(BACKUPS, { recursive: true });
-  const file = path.join(BACKUPS, `stile-${backup.createdAt}.json`);
-  const save = () => writeFileSync(file, JSON.stringify(backup, null, 2));
-  save();
+  const file = `backup/stile-${backup.createdAt}.json`;
+  const save = () => saveFile(file, Buffer.from(JSON.stringify(backup, null, 2)));
+  await save();
 
   const errors = [];
   let done = 0;
   for (const step of steps) {
     try { await step(); } catch (err) { errors.push(err.message); }
     done++;
-    save();
+    await save();
     if (done % 15 === 0) await onProgress?.(done, steps.length);
   }
-  return { done, total: steps.length, errors, file };
+  return { done, total: steps.length, errors, file, json: JSON.stringify(backup, null, 2) };
 }
 
-export function latestBackup() {
-  let files = [];
-  try { files = readdirSync(BACKUPS).filter((f) => f.startsWith('stile-')).sort(); } catch { return null; }
+export async function latestBackup() {
+  const files = await listFiles('backup/stile-');
   if (!files.length) return null;
-  const file = path.join(BACKUPS, files.at(-1));
-  return { file, data: JSON.parse(readFileSync(file, 'utf8')) };
+  const file = files.at(-1).name;
+  return { file, data: JSON.parse((await loadFile(file)).toString('utf8')) };
 }
 
 export async function restoreBackup(guild, data) {

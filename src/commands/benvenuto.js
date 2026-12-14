@@ -31,7 +31,7 @@ export default {
     const guild = interaction.guild;
 
     if (sub === 'prova') {
-      const msg = welcomeMessage(interaction.member);
+      const msg = await welcomeMessage(interaction.member);
       if (!msg) return fail(interaction, 'Non ho ancora copiato il benvenuto: usa `/benvenuto copia`.');
       return interaction.reply({ ...msg, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
     }

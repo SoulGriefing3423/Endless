@@ -15,7 +15,7 @@ export default {
     const now = Date.now();
     joins.push(now);
     while (joins.length && now - joins[0] > s.seconds * 1000) joins.shift();
-    if (joins.length >= s.joins && !isLocked()) {
+    if (joins.length >= s.joins && !(await isLocked())) {
       joins.length = 0;
       await lockdown(guild, `Anti-raid: troppi ingressi in ${s.seconds} secondi`, null, s.lockdownMinutes).catch(console.error);
       await guild

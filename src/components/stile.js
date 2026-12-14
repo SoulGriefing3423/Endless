@@ -1,7 +1,7 @@
-import { renameSync } from 'node:fs';
 import { AttachmentBuilder } from 'discord.js';
 import { applyRestyle, latestBackup, restoreBackup } from '../lib/restyle.js';
 import { takePending } from '../lib/restylePending.js';
+import { renameFile } from '../lib/db.js';
 import { isTrusted } from '../lib/ownerOnly.js';
 import { logChannel } from '../lib/security.js';
 import { fail } from '../lib/commandUtils.js';
@@ -32,20 +32,20 @@ export default {
         onProgress: (done, total) => interaction.editReply({ embeds: [embed().setDescription(`${e.loading} Sto applicando lo stile... **${done}/${total}**`)] }).catch(() => {}),
       });
       await interaction.editReply({ embeds: [result('Stile applicato!', res).addFields({ name: 'Tornare indietro', value: 'Usa `/stile ripristina`' })] });
-      // Copia del backup anche nei log, nel caso il file locale vada perso.
+      // Copia del backup anche nei log, per sicurezza.
       await logChannel(interaction.guild)?.send({
         embeds: [embed().setDescription(`${e.sparkle} **/stile applicato** da ${interaction.user} ・ ${res.done} modifiche`)],
-        files: [new AttachmentBuilder(res.file, { name: 'backup-stile.json' })],
+        files: [new AttachmentBuilder(Buffer.from(res.json), { name: 'backup-stile.json' })],
       }).catch(() => {});
       return;
     }
 
     if (action === 'restore') {
-      const backup = latestBackup();
+      const backup = await latestBackup();
       if (!backup) return interaction.update({ embeds: [embed().setDescription('Nessun backup trovato.')], components: [] });
       await interaction.update({ embeds: [embed().setDescription(`${e.loading} Ripristino in corso...`)], components: [] });
       const res = await restoreBackup(interaction.guild, backup.data);
-      renameSync(backup.file, backup.file.replace('stile-', 'ripristinato-stile-'));
+      await renameFile(backup.file, backup.file.replace('backup/stile-', 'backup/ripristinato-'));
       return interaction.editReply({ embeds: [result('Ripristinato!', res)] });
     }
   },

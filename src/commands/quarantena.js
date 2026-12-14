@@ -1,5 +1,5 @@
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { db } from '../lib/db.js';
+import { get } from '../lib/db.js';
 import { checkHierarchy, quarantine, unquarantine } from '../lib/security.js';
 import { fail, ok } from '../lib/commandUtils.js';
 
@@ -33,7 +33,7 @@ export default {
         return fail(interaction, err.message);
       }
     }
-    const saved = db.prepare('SELECT 1 FROM quarantine WHERE user_id = ?').get(member.id);
+    const saved = await get('SELECT 1 FROM quarantine WHERE user_id = ?', member.id);
     await unquarantine(member, interaction.user, 'Quarantena rimossa dallo staff');
     return ok(interaction, `${member} è uscito dalla quarantena${saved ? ' e ha riavuto i suoi ruoli' : ''}.`);
   },

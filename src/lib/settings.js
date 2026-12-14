@@ -1,4 +1,4 @@
-import { db } from './db.js';
+import { all, run } from './db.js';
 
 // Impostazioni salvate nel database, con valori predefiniti.
 // Più avanti il sito le modificherà direttamente.
@@ -87,20 +87,28 @@ function merge(base, extra) {
 }
 
 const cache = new Map();
+const stored = new Map(); // valori letti dal database all'avvio
+
+// Da chiamare una volta all'avvio, prima di usare le impostazioni.
+export async function loadSettings() {
+  for (const row of await all('SELECT key, value FROM settings')) stored.set(row.key, JSON.parse(row.value));
+  cache.clear();
+}
 
 export function getSettings(key) {
   if (cache.has(key)) return cache.get(key);
-  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
-  const value = merge(structuredClone(DEFAULTS[key] ?? {}), row ? JSON.parse(row.value) : {});
+  const value = merge(structuredClone(DEFAULTS[key] ?? {}), stored.get(key) ?? {});
   cache.set(key, value);
   return value;
 }
 
+// Cambia subito in memoria e salva nel database in sottofondo.
 export function updateSettings(key, mutate) {
   const value = structuredClone(getSettings(key));
   mutate(value);
-  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-    .run(key, JSON.stringify(value));
   cache.set(key, value);
+  stored.set(key, value);
+  run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', key, JSON.stringify(value))
+    .catch((err) => console.error(`Impostazioni "${key}" non salvate:`, err.message));
   return value;
 }

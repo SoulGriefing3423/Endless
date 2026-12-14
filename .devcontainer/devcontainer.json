@@ -2,7 +2,6 @@
   "name": "Endless Bot",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
   "postCreateCommand": "npm install",
-  "postAttachCommand": "npm start",
   "secrets": {
     "DISCORD_TOKEN": {
       "description": "Token del bot (Developer Portal → Bot → Reset Token)"

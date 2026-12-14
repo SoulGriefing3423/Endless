@@ -22,7 +22,7 @@ export default {
     const sub = interaction.options.getSubcommand();
 
     if (sub === 'ripristina') {
-      const backup = latestBackup();
+      const backup = await latestBackup();
       if (!backup) return fail(interaction, 'Non c\'è nessuna modifica da annullare.');
       const n = backup.data.roles.length + backup.data.channels.length + backup.data.overwrites.length;
       return interaction.reply({

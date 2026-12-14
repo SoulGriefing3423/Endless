@@ -1,5 +1,5 @@
 import { MessageFlags, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { db } from '../lib/db.js';
+import { all, get, run } from '../lib/db.js';
 import { caseEmbed, checkHierarchy, recordAction } from '../lib/security.js';
 import { fail, ok } from '../lib/commandUtils.js';
 import { e } from '../lib/theme.js';
@@ -33,7 +33,7 @@ export default {
       const reason = interaction.options.getString('motivo', true);
       await interaction.deferReply();
       const caseId = await recordAction(interaction.guild, { type: 'warn', user: member.user, mod: interaction.user, reason });
-      const total = db.prepare("SELECT COUNT(*) AS n FROM cases WHERE user_id = ? AND type = 'warn' AND active = 1").get(member.id).n;
+      const total = Number((await get("SELECT COUNT(*) AS n FROM cases WHERE user_id = ? AND type = 'warn' AND active = 1", member.id)).n);
       return interaction.editReply({
         embeds: [caseEmbed({ type: 'warn', user: member.user, mod: interaction.user, reason, caseId, extra: [`${e.rules} Avvertimenti attivi: **${total}**`] })],
       });
@@ -41,7 +41,7 @@ export default {
 
     if (sub === 'lista') {
       const user = interaction.options.getUser('utente', true);
-      const rows = db.prepare('SELECT * FROM cases WHERE user_id = ? ORDER BY id DESC LIMIT 15').all(user.id);
+      const rows = await all('SELECT * FROM cases WHERE user_id = ? ORDER BY id DESC LIMIT 15', user.id);
       const warns = rows.filter((r) => r.type === 'warn' && r.active).length;
       const lines = [`${e.rules} **Fedina di ${user.username}**`, '', `${e.sparkle} Avvertimenti attivi: **${warns}**`, ''];
       if (!rows.length) lines.push(`${e.verified} Nessun precedente, utente pulito!`);
@@ -54,9 +54,9 @@ export default {
     }
 
     const id = interaction.options.getInteger('caso', true);
-    const row = db.prepare("SELECT * FROM cases WHERE id = ? AND type = 'warn'").get(id);
+    const row = await get("SELECT * FROM cases WHERE id = ? AND type = 'warn'", id);
     if (!row) return fail(interaction, `Non esiste un avvertimento con il numero #${id}.`);
-    db.prepare('UPDATE cases SET active = 0 WHERE id = ?').run(id);
+    await run('UPDATE cases SET active = 0 WHERE id = ?', id);
     return ok(interaction, `Avvertimento **#${id}** a <@${row.user_id}> annullato.`);
   },
 };

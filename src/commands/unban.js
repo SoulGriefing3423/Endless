@@ -13,7 +13,7 @@ export default {
   async execute(interaction) {
     const user = interaction.options.getUser('utente', true);
     const reason = interaction.options.getString('motivo') ?? 'Nessun motivo indicato';
-    if (!getJail(user.id)) {
+    if (!(await getJail(user.id))) {
       // Vecchi ban "veri" fatti da altri bot: li togliamo comunque.
       const ban = await interaction.guild.bans.fetch(user.id).catch(() => null);
       if (!ban) return fail(interaction, 'Questo utente non è in prigione.');

@@ -1,0 +1,22 @@
+# Configurazione per Render (render.com): crea il servizio con "New → Blueprint".
+# Ad ogni push su GitHub, Render aggiorna il bot da solo.
+services:
+  - type: web
+    name: endless-bot
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: claude/wonderful-pascal-7cvxmh
+    buildCommand: npm install
+    startCommand: npm run bot
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: CLIENT_ID
+        sync: false
+      - key: GUILD_ID
+        sync: false
+      - key: DATABASE_URL
+        sync: false

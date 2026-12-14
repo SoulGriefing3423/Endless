@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { ChannelType, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
-import { db } from '../lib/db.js';
+import { all, get, run } from '../lib/db.js';
 import { DEFAULTS, getSettings, updateSettings } from '../lib/settings.js';
 import { listJail, release, setupJail } from '../lib/jail.js';
 import { captureTemplate } from '../lib/welcome.js';
@@ -14,7 +14,8 @@ import { logChannel } from '../lib/security.js';
 import { config } from '../config.js';
 import { e } from '../lib/theme.js';
 
-const PORT = Number(process.env.DASHBOARD_PORT || 3000);
+// Render (e simili) decidono la porta con PORT.
+const PORT = Number(process.env.PORT || process.env.DASHBOARD_PORT || 3000);
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const SESSION_DAYS = 7;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -22,6 +23,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 // Indirizzo pubblico: su Codespaces lo calcoliamo da solo.
 export function dashboardUrl() {
   if (process.env.DASHBOARD_URL) return process.env.DASHBOARD_URL.replace(/\/$/, '');
+  if (process.env.RENDER_EXTERNAL_URL) return process.env.RENDER_EXTERNAL_URL.replace(/\/$/, '');
   const { CODESPACE_NAME, GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN } = process.env;
   if (CODESPACE_NAME && GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN) return `https://${CODESPACE_NAME}-${PORT}.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}`;
   return `http://localhost:${PORT}`;
@@ -41,10 +43,10 @@ function cookies(req) {
   return Object.fromEntries((req.headers.cookie ?? '').split(';').map((c) => c.trim().split('=')).filter((p) => p.length === 2));
 }
 
-function sessionUser(req) {
+async function sessionUser(req) {
   const id = cookies(req).endless_session;
   if (!id) return null;
-  const row = db.prepare('SELECT user_id, expires_at FROM sessions WHERE id = ?').get(id);
+  const row = await get('SELECT user_id, expires_at FROM sessions WHERE id = ?', id);
   if (!row || row.expires_at < Date.now()) return null;
   return row.user_id;
 }
@@ -159,13 +161,19 @@ export function startDashboard(client) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     try {
+      // Per UptimeRobot: tiene sveglio l'hosting e controlla che il bot sia online.
+      if (url.pathname === '/health') {
+        const online = client.isReady?.();
+        return send(res, 200, online ? 'ok' : 'avvio in corso', { 'Cache-Control': 'no-store' });
+      }
+
       // Link personale da /dashboard → cookie di sessione.
       if (url.pathname === '/login') {
         const t = loginTokens.get(url.searchParams.get('t') ?? '');
         loginTokens.delete(url.searchParams.get('t') ?? '');
         if (!t || t.expires < Date.now()) return send(res, 401, 'Link scaduto o già usato: scrivi di nuovo /dashboard su Discord.');
         const id = randomBytes(32).toString('base64url');
-        db.prepare('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(id, t.userId, Date.now(), Date.now() + SESSION_DAYS * 86_400_000);
+        await run('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)', id, t.userId, Date.now(), Date.now() + SESSION_DAYS * 86_400_000);
         const secure = dashboardUrl().startsWith('https') ? '; Secure' : '';
         return send(res, 302, '', { Location: '/', 'Set-Cookie': `endless_session=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}` });
       }
@@ -191,7 +199,7 @@ export function startDashboard(client) {
 async function api(req, res, url, client) {
   const guild = client.guilds.cache.get(config.guildId);
   if (!guild) return send(res, 503, { error: 'Il bot non è ancora pronto' });
-  const userId = sessionUser(req);
+  const userId = await sessionUser(req);
   if (!userId) return send(res, 401, { error: 'Non hai fatto l\'accesso' });
   const level = await accessLevel(guild, userId);
   if (!level) return send(res, 403, { error: 'Non hai i permessi per la dashboard' });
@@ -226,7 +234,7 @@ async function api(req, res, url, client) {
   }
 
   if (route === 'GET /api/cases') {
-    const rows = db.prepare('SELECT * FROM cases ORDER BY id DESC LIMIT 100').all();
+    const rows = await all('SELECT * FROM cases ORDER BY id DESC LIMIT 100');
     const out = [];
     for (const r of rows) out.push({ ...r, user: await userInfo(client, r.user_id), mod: await userInfo(client, r.mod_id) });
     return send(res, 200, out);
@@ -234,7 +242,7 @@ async function api(req, res, url, client) {
 
   if (route === 'GET /api/jail') {
     const out = [];
-    for (const r of listJail()) out.push({ ...r, roles: undefined, user: await userInfo(client, r.user_id), mod: await userInfo(client, r.mod_id) });
+    for (const r of await listJail()) out.push({ ...r, roles: undefined, user: await userInfo(client, r.user_id), mod: await userInfo(client, r.mod_id) });
     return send(res, 200, out);
   }
 
@@ -258,7 +266,7 @@ async function api(req, res, url, client) {
   }
 
   if (route === 'POST /api/logout') {
-    db.prepare('DELETE FROM sessions WHERE id = ?').run(cookies(req).endless_session);
+    await run('DELETE FROM sessions WHERE id = ?', cookies(req).endless_session);
     return send(res, 200, { ok: true }, { 'Set-Cookie': 'endless_session=; Path=/; Max-Age=0' });
   }
 

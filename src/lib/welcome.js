@@ -1,7 +1,6 @@
 import { AttachmentBuilder, AuditLogEvent, ChannelType, PermissionFlagsBits } from 'discord.js';
-import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { db } from './db.js';
+import { get, run, saveFile, loadFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 
@@ -24,7 +23,7 @@ export function joinLogChannel(guild) {
 // l'ultimo messaggio di benvenuto (quello di Mimu) e lo usa come modello,
 // sostituendo il membro di allora con quello nuovo.
 
-const TEMPLATE_DIR = 'data/welcome';
+// Le immagini del modello sono salvate nel database (file "welcome/<nome>").
 
 function swapStrings(value, fn) {
   if (typeof value === 'string') return fn(value);
@@ -36,10 +35,7 @@ function swapStrings(value, fn) {
 async function download(url, name) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`download ${res.status}`);
-  mkdirSync(TEMPLATE_DIR, { recursive: true });
-  const file = path.join(TEMPLATE_DIR, name);
-  writeFileSync(file, Buffer.from(await res.arrayBuffer()));
-  return file;
+  await saveFile(`welcome/${name}`, Buffer.from(await res.arrayBuffer()));
 }
 
 // Cerca il benvenuto esistente nelle chat generali (anche quella in archivio).
@@ -94,7 +90,7 @@ export async function captureTemplate(guild) {
   return null;
 }
 
-export function welcomeMessage(member) {
+export async function welcomeMessage(member) {
   const t = cfg().template;
   if (!t) return null;
   const fill = (text) => text
@@ -106,7 +102,10 @@ export function welcomeMessage(member) {
   return {
     content: t.content ? fill(t.content) : undefined,
     embeds: swapStrings(t.embeds, fill),
-    files: t.files.map((name) => new AttachmentBuilder(path.join(TEMPLATE_DIR, name), { name })),
+    files: (await Promise.all(t.files.map(async (name) => {
+      const data = await loadFile(`welcome/${name}`);
+      return data && new AttachmentBuilder(data, { name });
+    }))).filter(Boolean),
     allowedMentions: { users: [member.id] },
   };
 }
@@ -148,13 +147,13 @@ async function findInviter(guild) {
   return null;
 }
 
-export const invitesText = (inviterId) => {
-  const n = inviteCount(inviterId);
+export const invitesText = async (inviterId) => {
+  const n = await inviteCount(inviterId);
   return `**${n} ${n === 1 ? 'invito' : 'inviti'}**`;
 };
 
-export const inviteCount = (inviterId) =>
-  db.prepare('SELECT COUNT(*) AS n FROM invites WHERE inviter_id = ? AND left_at IS NULL').get(inviterId).n;
+export const inviteCount = async (inviterId) =>
+  Number((await get('SELECT COUNT(*) AS n FROM invites WHERE inviter_id = ? AND left_at IS NULL', inviterId)).n);
 
 // ─── Entrate e uscite ─────────────────────────────────────────────────────
 // Stesso formato che usava InviteLogger in join-leave.
@@ -170,15 +169,15 @@ export async function onJoin(member, { skipWelcome = false } = {}) {
   const guild = member.guild;
   const s = cfg();
   const source = member.user.bot ? null : await findInviter(guild).catch(() => null);
-  db.prepare('INSERT INTO invites (user_id, inviter_id, code, joined_at) VALUES (?, ?, ?, ?)')
-    .run(member.id, source?.inviterId ?? null, source?.code ?? null, Date.now());
+  await run('INSERT INTO invites (user_id, inviter_id, code, joined_at) VALUES (?, ?, ?, ?)',
+    member.id, source?.inviterId ?? null, source?.code ?? null, Date.now());
 
   const channel = s.log ? joinLogChannel(guild) : null;
   if (channel) {
     let text;
     if (member.user.bot) text = `**${member}** 🤖 è stato appena aggiunto al server da **${(await botAdder(guild, member.id)) ?? 'sconosciuto'}**`;
     else if (source?.vanity) text = `**${member}** è entrato. Invitato con **discord.gg/${source.code}** !`;
-    else if (source?.inviterId) text = `**${member}** è entrato. Invitato da **${await userName(guild.client, source.inviterId)}** e ha ${invitesText(source.inviterId)} !`;
+    else if (source?.inviterId) text = `**${member}** è entrato. Invitato da **${await userName(guild.client, source.inviterId)}** e ha ${await invitesText(source.inviterId)} !`;
     else text = `**${member}** è entrato, ma non so chi l'ha invitato.`;
     await channel.send({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
   }
@@ -188,7 +187,7 @@ export async function onJoin(member, { skipWelcome = false } = {}) {
   const roles = s.autoRoles.map((id) => guild.roles.cache.get(id)).filter((r) => r?.editable);
   if (roles.length) await member.roles.add(roles, 'Ruoli automatici di benvenuto').catch(() => {});
 
-  const msg = welcomeMessage(member);
+  const msg = await welcomeMessage(member);
   if (!msg) return console.warn('Benvenuto non inviato: nessun modello. Usa /benvenuto copia.');
   await welcomeChannel(guild)?.send(msg).catch((err) => console.error('Benvenuto non inviato:', err.message));
   if (s.dm) await member.send({ ...msg, content: undefined }).catch(() => {});
@@ -196,8 +195,8 @@ export async function onJoin(member, { skipWelcome = false } = {}) {
 
 export async function onLeave(member) {
   const guild = member.guild;
-  const row = db.prepare('SELECT rowid, inviter_id FROM invites WHERE user_id = ? AND left_at IS NULL ORDER BY joined_at DESC LIMIT 1').get(member.id);
-  if (row) db.prepare('UPDATE invites SET left_at = ? WHERE rowid = ?').run(Date.now(), row.rowid);
+  const row = await get('SELECT id, inviter_id FROM invites WHERE user_id = ? AND left_at IS NULL ORDER BY joined_at DESC LIMIT 1', member.id);
+  if (row) await run('UPDATE invites SET left_at = ? WHERE id = ?', Date.now(), row.id);
   if (!cfg().log || member.user?.bot) return;
 
   const name = member.user?.username ?? member.id;

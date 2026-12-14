@@ -69,7 +69,11 @@ In Discord, `/ping` verifica che sia online e `/scan` (solo per gli admin) rifà
 installa eventuali dipendenze e riavvia il bot da solo. Se il bot va in crash viene riavviato.
 Su Codespaces parte da solo all'apertura. `npm run bot` avvia il bot senza aggiornamenti.
 
-## Hosting 24/7 gratis (Oracle Cloud Free)
+## Hosting 24/7 gratis (consigliato): Render + Supabase + UptimeRobot
+Guida passo passo in [docs/HOSTING.md](docs/HOSTING.md). Il bot usa Supabase se c'è `DATABASE_URL`,
+altrimenti il file locale `data/endless.db` (Codespaces, PC). `npm run migra` copia i dati dal file a Supabase.
+
+## Hosting 24/7 gratis (Oracle Cloud Free, alternativa)
 1. Registrati su <https://www.oracle.com/cloud/free/> (chiede una carta solo per verifica, l'Always Free non costa nulla).
 2. **Compute → Instances → Create instance**:
    - Image: **Ubuntu 24.04**

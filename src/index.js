@@ -1,6 +1,10 @@
 import { Client, Collection, GatewayIntentBits, Partials } from 'discord.js';
 import { config } from './config.js';
 import { loadModules } from './lib/loader.js';
+import { startDashboard } from './dashboard/server.js';
+import { loadSettings } from './lib/settings.js';
+
+await loadSettings();
 
 const client = new Client({
   intents: [
@@ -33,5 +37,8 @@ for (const event of await loadModules('events')) {
 }
 
 process.on('unhandledRejection', (err) => console.error('Errore non gestito:', err));
+
+// La dashboard parte subito: l'hosting vede il servizio attivo anche durante il login.
+startDashboard(client);
 
 await client.login(config.token);
