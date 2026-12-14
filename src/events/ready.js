@@ -33,7 +33,7 @@ export default {
 
     // Prigione: pannello nel canale e permessi sistemati (tocca solo ciò che manca).
     await setupJail(guild)
-      .then((r) => console.log(`🔨 Prigione pronta in #${r.channel.name} (${r.changed} canali sistemati)`))
+      .then((r) => console.log(`🔨 Prigione pronta in #${r.channel.name} (${r.changed} canali sistemati). Un bannato vede: ${r.visible.join(', ')}`))
       .catch((err) => console.error('Prigione:', err.message));
   },
 };

@@ -46,7 +46,8 @@ export default {
         '**Prigione pronta!**',
         `${e.reply} Ruolo: ${res.role} ・ Canale: ${res.channel}`,
         `${e.reply} Appelli: ${ap ?? '⚠️ nessun canale trovato'}`,
-        `${e.reply} Nascosti ${res.changed} canali/categorie al ruolo`,
+        `${e.reply} Sistemati ${res.changed} canali/categorie`,
+        `${e.reply} Un bannato vede solo: ${res.visible.map((n) => `**${n}**`).join(', ') || 'nessun canale ⚠️'}`,
         '',
         `${e.timer} Ricorda: ruoli con **Amministratore** vedono tutto lo stesso, ma il bot li toglie quando banna.`,
       ].join('\n'));

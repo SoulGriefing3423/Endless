@@ -166,8 +166,19 @@ export async function setupJail(guild) {
   const channel = jailChannel(guild);
   if (!role || !channel) throw new Error('Servono il ruolo e il canale della prigione (es. "・bannato" e "🔨・bannato").');
   let changed = 0;
+  // Canali che i bannati devono vedere oltre alla prigione (es. il vocale
+  // "❌ Sei stato bannato/a"): quelli con "bannat" nel nome.
+  const extra = (c) => c.id !== channel.id && c.type !== ChannelType.GuildCategory && /bannat/i.test(c.name);
   for (const c of guild.channels.cache.values()) {
     if (c.id === channel.id || c.isThread()) continue;
+    if (extra(c)) {
+      const ow = c.permissionOverwrites.cache.get(role.id);
+      if (ow?.allow.has('ViewChannel') && ow.deny.has('Connect')) continue;
+      // Si vede ma non si entra né si scrive.
+      await c.permissionOverwrites.edit(role, { ViewChannel: true, Connect: false, SendMessages: false }, { reason: 'Configurazione prigione' }).catch(() => {});
+      changed++;
+      continue;
+    }
     // Discord non propaga da solo i permessi della categoria: li mettiamo ovunque.
     if (c.permissionOverwrites.cache.get(role.id)?.deny.has('ViewChannel')) continue;
     await c.permissionOverwrites.edit(role, { ViewChannel: false }, { reason: 'Configurazione prigione' }).catch(() => {});
@@ -176,11 +187,16 @@ export async function setupJail(guild) {
   await channel.permissionOverwrites.edit(guild.roles.everyone, { ViewChannel: false }, { reason: 'Configurazione prigione' });
   await channel.permissionOverwrites.edit(role, { ViewChannel: true, ReadMessageHistory: true, SendMessages: false }, { reason: 'Configurazione prigione' });
 
+  // Cosa vede davvero un bannato (senza contare gli altri suoi ruoli: il bot glieli toglie).
+  const visible = guild.channels.cache
+    .filter((c) => c.type !== ChannelType.GuildCategory && !c.isThread() && c.permissionsFor(role)?.has('ViewChannel'))
+    .map((c) => c.name);
+
   // Pannello: lo aggiorniamo se c'è già, altrimenti lo pubblichiamo.
   const old = cfg().panelMessageId && (await channel.messages.fetch(cfg().panelMessageId).catch(() => null));
   const panel = old ? await old.edit(jailPanel()) : await channel.send(jailPanel());
   updateSettings('jail', (v) => { v.panelMessageId = panel.id; v.role = role.id; v.channel = channel.id; });
-  return { changed, role, channel };
+  return { changed, role, channel, visible };
 }
 
 // ─── Webhook degli appelli ────────────────────────────────────────────────
