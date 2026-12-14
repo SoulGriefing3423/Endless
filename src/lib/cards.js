@@ -257,50 +257,75 @@ export async function rulesHeader(logoSrc, categories, recidivaGiorni) {
   return c.toBuffer('image/png');
 }
 
-// ─── Striscia di separazione tra un blocco di regole e l'altro ────────────
-// Immagine lunga e bassa: numero, nome della categoria e una linea di luce.
+// ─── Banner in fondo a ogni blocco di regole ──────────────────────────────
+// Immagine lunga e bassa come i banner della Guida, ma nello stile nuovo:
+// l'icona dell'argomento e il nome della sezione al centro.
 export const CATEGORY_COLORS = [['#6f7bff', '#4752e0'], ['#2fd5a0', '#159b74'], ['#ffb547', '#e2821b'], ['#ff6b8a', '#d9346a'], ['#a77bff', '#7344e0'], ['#8a90b8', '#3a3f5c']];
+export const CATEGORY_ICONS = ['heart', 'chat', 'link', 'card', 'mic', 'shield'];
 
-export function rulesDivider(index, name, sub) {
-  const W = 1600, H = 260;
+function topicIcon(ctx, kind, x, y, s) {
+  ctx.save(); ctx.strokeStyle = WHITE; ctx.fillStyle = WHITE; ctx.lineWidth = s * 0.1; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.translate(x, y); ctx.scale(s / 100, s / 100); ctx.lineWidth = 9;
+  ctx.beginPath();
+  if (kind === 'heart') {
+    ctx.moveTo(0, 38); ctx.bezierCurveTo(-60, 0, -48, -46, -20, -40); ctx.bezierCurveTo(-8, -38, -2, -28, 0, -20);
+    ctx.bezierCurveTo(2, -28, 8, -38, 20, -40); ctx.bezierCurveTo(48, -46, 60, 0, 0, 38); ctx.fill();
+  } else if (kind === 'chat') {
+    ctx.roundRect(-42, -36, 84, 58, 18); ctx.moveTo(-18, 22); ctx.lineTo(-26, 42); ctx.lineTo(2, 22); ctx.stroke();
+    ctx.beginPath(); for (const dx of [-18, 0, 18]) { ctx.moveTo(dx + 5, -7); ctx.arc(dx, -7, 5, 0, 7); } ctx.fill();
+  } else if (kind === 'link') {
+    ctx.rotate(-Math.PI / 4);
+    ctx.roundRect(-46, -17, 50, 34, 17); ctx.roundRect(-4, -17, 50, 34, 17); ctx.stroke();
+  } else if (kind === 'card') {
+    ctx.roundRect(-46, -32, 92, 64, 12); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-20, -6, 10, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-34, 18); ctx.quadraticCurveTo(-20, 4, -6, 18); ctx.moveTo(8, -10); ctx.lineTo(32, -10); ctx.moveTo(8, 8); ctx.lineTo(26, 8); ctx.stroke();
+  } else if (kind === 'mic') {
+    ctx.roundRect(-14, -44, 28, 52, 14); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-28, -4); ctx.quadraticCurveTo(-28, 26, 0, 26); ctx.quadraticCurveTo(28, 26, 28, -4); ctx.moveTo(0, 26); ctx.lineTo(0, 42); ctx.moveTo(-14, 42); ctx.lineTo(14, 42); ctx.stroke();
+  } else if (kind === 'shield') {
+    ctx.moveTo(0, -44); ctx.lineTo(36, -30); ctx.lineTo(36, 0); ctx.quadraticCurveTo(34, 30, 0, 44); ctx.quadraticCurveTo(-34, 30, -36, 0); ctx.lineTo(-36, -30); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-3, 11); ctx.lineTo(16, -10); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function rulesBanner(index, name) {
+  const W = 1600, H = 200;
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
   const [c1, c2] = CATEGORY_COLORS[index % CATEGORY_COLORS.length];
   ctx.fillStyle = '#07070b'; ctx.fillRect(0, 0, W, H);
-  // alone del colore della categoria, a sinistra
-  const halo = ctx.createRadialGradient(170, H / 2, 10, 170, H / 2, 700);
-  halo.addColorStop(0, `${c1}55`); halo.addColorStop(1, `${c1}00`);
+  // fascia colorata in diagonale a sinistra e curva a destra, come i banner della Guida
+  ctx.save();
+  let g = ctx.createLinearGradient(0, 0, 420, H); g.addColorStop(0, c1); g.addColorStop(1, c2);
+  ctx.globalAlpha = 0.9; ctx.fillStyle = g;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(340, 0); ctx.lineTo(250, H); ctx.lineTo(0, H); ctx.fill();
+  g = ctx.createLinearGradient(W - 300, 0, W, H); g.addColorStop(0, c1); g.addColorStop(1, c2); ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(W + 30, H + 40, 250, 230, 0, 0, 7); ctx.fill();
+  ctx.restore();
+  // riflesso sulle fasce e alone al centro
+  const shine = ctx.createLinearGradient(0, 0, 0, H * 0.7); shine.addColorStop(0, dim(0.18)); shine.addColorStop(1, dim(0));
+  ctx.fillStyle = shine; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(340, 0); ctx.lineTo(250, H); ctx.lineTo(0, H); ctx.fill();
+  const halo = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, 560);
+  halo.addColorStop(0, `${c1}40`); halo.addColorStop(1, `${c1}00`);
   ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = dim(0.05);
-  for (let i = 0; i < 160; i++) ctx.fillRect((i * 9301 + 49297) % W, (i * 233280 + 1234) % H, 2, 2);
-  // numero gigante sbiadito a destra
-  ctx.save(); ctx.font = '300px MontX'; ctx.textAlign = 'right'; ctx.fillStyle = dim(0.035); ctx.fillText(String(index + 1), W - 40, H + 40); ctx.restore();
+  for (let i = 0; i < 140; i++) ctx.fillRect((i * 9301 + 49297) % W, (i * 233280 + 1234) % H, 2, 2);
+  // numero grande sbiadito nella fascia di sinistra
+  ctx.fillStyle = dim(0.22); ctx.font = '210px MontX'; ctx.fillText(String(index + 1), 60, H + 22);
 
-  // tessera col numero
-  const s = 150, x = 70, y = (H - s) / 2;
-  ctx.save(); ctx.shadowColor = c1; ctx.shadowBlur = 45;
-  rr(ctx, x, y, s, s, 40); const g = ctx.createLinearGradient(x, y, x + s, y + s); g.addColorStop(0, c1); g.addColorStop(1, c2); ctx.fillStyle = g; ctx.fill(); ctx.restore();
-  const shine = ctx.createLinearGradient(0, y, 0, y + s * 0.6); shine.addColorStop(0, dim(0.28)); shine.addColorStop(1, dim(0));
-  rr(ctx, x, y, s, s, 40); ctx.fillStyle = shine; ctx.fill();
-  rr(ctx, x + 1, y + 1, s - 2, s - 2, 39); ctx.strokeStyle = dim(0.35); ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = WHITE; ctx.font = '88px MontX'; ctx.textAlign = 'center'; ctx.fillText(String(index + 1), x + s / 2, y + s / 2 + 31); ctx.textAlign = 'left';
-
-  // titolo e sottotitolo
-  const tx = x + s + 50;
-  let size = 76;
-  do { ctx.font = `${size}px MontB`; size -= 2; } while (size > 44 && ctx.measureText(name).width > 760);
-  ctx.fillStyle = WHITE; ctx.fillText(fit(ctx, name, 760), tx, H / 2 + 8);
-  const tw = Math.min(ctx.measureText(name).width, 760);
-  ctx.fillStyle = dim(0.55); ctx.font = '30px InterM'; ctx.fillText(sub, tx, H / 2 + 56);
-
-  // linea di luce che parte dal titolo e sfuma verso destra
-  const lx = tx + tw + 50, ly = H / 2 - 18;
-  if (lx < W - 120) {
-    const line = ctx.createLinearGradient(lx, 0, W - 40, 0);
-    line.addColorStop(0, c1); line.addColorStop(1, `${c1}00`);
-    ctx.save(); ctx.shadowColor = c1; ctx.shadowBlur = 24; ctx.fillStyle = line;
-    rr(ctx, lx, ly - 3, W - 40 - lx, 6, 3); ctx.fill(); ctx.restore();
-    ctx.fillStyle = WHITE; ctx.save(); ctx.shadowColor = c1; ctx.shadowBlur = 20;
-    ctx.beginPath(); ctx.arc(lx, ly, 9, 0, 7); ctx.fill(); ctx.restore();
-  }
+  // al centro: icona dell'argomento + nome della sezione
+  let size = 86;
+  do { ctx.font = `${size}px MontB`; size -= 2; } while (size > 50 && ctx.measureText(name).width > 860);
+  const label = fit(ctx, name, 860), tw = ctx.measureText(label).width;
+  const s = 124, gap = 40, total = s + gap + tw, x = (W - total) / 2, y = (H - s) / 2;
+  ctx.save(); ctx.shadowColor = c1; ctx.shadowBlur = 40;
+  rr(ctx, x, y, s, s, 36); g = ctx.createLinearGradient(x, y, x + s, y + s); g.addColorStop(0, c1); g.addColorStop(1, c2); ctx.fillStyle = g; ctx.fill(); ctx.restore();
+  const gloss = ctx.createLinearGradient(0, y, 0, y + s * 0.6); gloss.addColorStop(0, dim(0.3)); gloss.addColorStop(1, dim(0));
+  rr(ctx, x, y, s, s, 36); ctx.fillStyle = gloss; ctx.fill();
+  rr(ctx, x + 1, y + 1, s - 2, s - 2, 35); ctx.strokeStyle = dim(0.35); ctx.lineWidth = 2; ctx.stroke();
+  topicIcon(ctx, CATEGORY_ICONS[index % CATEGORY_ICONS.length], x + s / 2, y + s / 2, s * 0.62);
+  ctx.save(); ctx.shadowColor = `${c1}aa`; ctx.shadowBlur = 30;
+  ctx.fillStyle = WHITE; ctx.fillText(label, x + s + gap, H / 2 + size * 0.36); ctx.restore();
   return c.toBuffer('image/png');
 }

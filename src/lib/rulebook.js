@@ -9,22 +9,21 @@ import {
 } from 'discord.js';
 import { createHash } from 'node:crypto';
 import { CATEGORIES, RECIDIVA_GIORNI, stepText } from './rules.js';
-import { rulesDivider, rulesHeader } from './cards.js';
+import { rulesBanner, rulesHeader } from './cards.js';
 import { getSettings, updateSettings } from './settings.js';
 import { listFiles, loadFile, saveFile } from './db.js';
 import { logChannel } from './security.js';
 
-const LAYOUT = 'v2'; // cambiarlo ripubblica tutto
+const LAYOUT = 'v3'; // cambiarlo ripubblica tutto
 const COLORS = [0x5865f2, 0x1fbf8f, 0xf29b30, 0xf0507a, 0x8b5cf6, 0x3a3f5c];
 const ORDINALS = ['1ª', '2ª', '3ª', '4ª', '5ª'];
 
-// heading = false quando sopra c'è già la striscia disegnata col titolo.
-export function categoryContainer(cat, i, heading = true) {
-  const box = new ContainerBuilder().setAccentColor(COLORS[i % COLORS.length]);
-  if (heading) box.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.emoji} ${i + 1} · ${cat.name}`));
-  for (const [n, r] of cat.rules.entries()) {
+export function categoryContainer(cat, i) {
+  const box = new ContainerBuilder().setAccentColor(COLORS[i % COLORS.length])
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.emoji} ${i + 1} · ${cat.name}`));
+  for (const r of cat.rules) {
     const steps = r.steps.map((s, n) => `${ORDINALS[n] ?? `${n + 1}ª`} ${stepText(s)}`).join('  →  ');
-    if (heading || n > 0) box.addSeparatorComponents(new SeparatorBuilder().setDivider(true));
+    box.addSeparatorComponents(new SeparatorBuilder().setDivider(true));
     box.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${r.code} · ${r.title}**\n${r.text}\n-# ${steps}`));
   }
   return box;
@@ -53,8 +52,8 @@ function backRow(back) {
   return new ActionRowBuilder().addComponents(button);
 }
 
-// Intestazione, poi per ogni categoria: striscia disegnata + riquadro con le
-// regole. Il pulsante per tornare alla Guida sta in cima e in fondo, così il
+// Intestazione, poi un riquadro per categoria con il suo banner in fondo.
+// Il pulsante per tornare alla Guida sta in cima e in fondo, così il
 // thread funziona come un menu: entri, leggi, torni indietro.
 async function buildMessages(guild, back) {
   const header = await rulesHeader(guild.iconURL({ extension: 'png', size: 256 }),
@@ -63,13 +62,12 @@ async function buildMessages(guild, back) {
     components: [gallery('regolamento.png'), intro()],
     files: [new AttachmentBuilder(header, { name: 'regolamento.png' })],
   }];
+  // Ogni blocco: titolo, regole e in fondo il banner della sua sezione,
+  // come i banner della Guida Turistica.
   CATEGORIES.forEach((cat, i) => {
     const name = `regole-${i + 1}.png`;
-    const sub = `${cat.rules.length} regole · da ${cat.rules[0].code} a ${cat.rules.at(-1).code}`;
-    msgs.push({
-      components: [gallery(name), categoryContainer(cat, i, false)],
-      files: [new AttachmentBuilder(rulesDivider(i, cat.name, sub), { name })],
-    });
+    const box = categoryContainer(cat, i).addMediaGalleryComponents(gallery(name));
+    msgs.push({ components: [box], files: [new AttachmentBuilder(rulesBanner(i, cat.name), { name })] });
   });
   if (back) {
     msgs[0].components.push(backRow(back));
