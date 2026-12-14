@@ -33,7 +33,8 @@ export default {
     if (sub === 'prova') {
       const msg = await welcomeMessage(interaction.member);
       if (!msg) return fail(interaction, 'Non ho ancora copiato il benvenuto: usa `/benvenuto copia`.');
-      return interaction.reply({ ...msg, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      const where = `-# Anteprima: solo tu la vedi. I benvenuti veri arrivano in ${welcomeChannel(guild) ?? '⚠️ canale non trovato'}.`;
+      return interaction.reply({ ...msg, content: [where, msg.content].filter(Boolean).join('\n'), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
     }
 
     if (sub === 'copia') {

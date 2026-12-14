@@ -38,13 +38,31 @@ async function download(url, name) {
   await saveFile(`welcome/${name}`, Buffer.from(await res.arrayBuffer()));
 }
 
-// Cerca il benvenuto esistente nelle chat generali (anche quella in archivio).
+const isWelcome = (guild, m) => m.author.bot && m.author.id !== guild.client.user.id
+  && m.embeds.some((em) => /benvenut/i.test(`${em.title ?? ''} ${em.description ?? ''}`));
+
+// Il benvenuto più recente di un altro bot in un canale (guarda fino a 500 messaggi indietro).
+async function latestWelcome(guild, channel) {
+  let before;
+  for (let page = 0; page < 5; page++) {
+    const messages = await channel.messages.fetch({ limit: 100, before }).catch(() => null);
+    if (!messages?.size) return null;
+    const found = messages.find((m) => isWelcome(guild, m));
+    if (found) return found;
+    before = messages.last().id;
+  }
+  return null;
+}
+
+// Copia il benvenuto che c'è già in ・general (quello attuale). Solo se lì non
+// c'è, guarda nelle altre chat general (anche quella in archivio).
 export async function captureTemplate(guild) {
-  const channels = guild.channels.cache.filter((c) => c.type === ChannelType.GuildText && /general/.test(c.name));
-  for (const channel of channels.values()) {
-    const messages = await channel.messages.fetch({ limit: 100 }).catch(() => null);
-    const found = messages?.find((m) => m.author.bot && m.author.id !== guild.client.user.id
-      && m.embeds.some((em) => /benvenut/i.test(`${em.title ?? ''} ${em.description ?? ''}`)));
+  const main = welcomeChannel(guild);
+  const archived = (c) => /archivio/i.test(c.parent?.name ?? '');
+  const others = [...guild.channels.cache.filter((c) => c.type === ChannelType.GuildText && /general/.test(c.name) && c.id !== main?.id).values()]
+    .sort((a, b) => archived(a) - archived(b));
+  for (const channel of [main, ...others].filter(Boolean)) {
+    const found = await latestWelcome(guild, channel);
     if (!found) continue;
 
     const target = found.mentions.users.first();
