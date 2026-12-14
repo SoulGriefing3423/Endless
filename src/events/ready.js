@@ -22,7 +22,8 @@ export default {
     const template = getSettings('welcome').template;
     const missing = template && (await Promise.all(template.files.map((f) => loadFile(`welcome/${f}`)))).some((f) => !f);
     const elsewhere = template && welcomeChannel(guild) && template.source.channelId !== welcomeChannel(guild).id;
-    if (!template || missing || elsewhere) {
+    const old = template && (template.version ?? 1) < 2; // copiato senza pulsanti
+    if (!template || missing || elsewhere || old) {
       const t = await captureTemplate(guild).catch((err) => console.error('Copia benvenuto:', err.message));
       console.log(t ? `👋 Benvenuto copiato dal messaggio di ${t.source.author} in #${guild.channels.cache.get(t.source.channelId)?.name}` : '⚠️ Benvenuto esistente non trovato: usa /benvenuto copia');
     }

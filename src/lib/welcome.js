@@ -41,17 +41,22 @@ async function download(url, name) {
 const isWelcome = (guild, m) => m.author.bot && m.author.id !== guild.client.user.id
   && m.embeds.some((em) => /benvenut/i.test(`${em.title ?? ''} ${em.description ?? ''}`));
 
-// Il benvenuto più recente di un altro bot in un canale (guarda fino a 500 messaggi indietro).
+// Il benvenuto attuale in un canale (guarda fino a 500 messaggi indietro).
+// Se c'è quello di Sapphire usiamo quello, altrimenti il più recente.
 async function latestWelcome(guild, channel) {
   let before;
+  let newest = null;
   for (let page = 0; page < 5; page++) {
     const messages = await channel.messages.fetch({ limit: 100, before }).catch(() => null);
-    if (!messages?.size) return null;
-    const found = messages.find((m) => isWelcome(guild, m));
-    if (found) return found;
+    if (!messages?.size) break;
+    for (const m of messages.values()) {
+      if (!isWelcome(guild, m)) continue;
+      if (/sapphire/i.test(m.author.username)) return m;
+      newest ??= m;
+    }
     before = messages.last().id;
   }
-  return null;
+  return newest;
 }
 
 // Copia il benvenuto che c'è già in ・general (quello attuale). Solo se lì non
@@ -74,10 +79,12 @@ export async function captureTemplate(guild) {
       if (target) out = out.replace(new RegExp(`<@!?${target.id}>`, 'g'), '{user}');
       for (const n of names) out = out.split(n).join('{name}');
       for (const a of avatars) if (out.startsWith(a)) out = '{avatar}';
+      if (target && /^https?:\/\/\S+$/.test(out) && (out.includes(`/avatars/${target.id}/`) || out.includes(`/users/${target.id}/avatars/`) || out.includes('/embed/avatars/'))) out = '{avatar}';
       // Il numero del membro ("membro numero 287", "287° membro") diventa variabile.
       out = out.replace(/(membr[oi]\s*(?:numero|n[°.º]?|#)?\s*\**)(\d{1,6})/gi, '$1{count}')
         .replace(/(\d{1,6})(\**\s*[°º]\**\s*(?:membro|member))/gi, '{count}$2')
-        .replace(/(member\s*#?\s*\**)(\d{1,6})/gi, '$1{count}');
+        .replace(/(member\s*#?\s*\**)(\d{1,6})/gi, '$1{count}')
+        .replace(/(\d{1,6})(\**\s*(?:membri|members))/gi, '{count}$2'); // "Siamo a 288 membri!"
       return out;
     };
 
@@ -97,8 +104,13 @@ export async function captureTemplate(guild) {
       }
     }
     const template = {
+      version: 2,
       content: found.content ? generic(found.content) : null,
       embeds,
+      // Pulsanti sotto il messaggio (es. "Guida Turistica", "Nitro"): solo quelli con link.
+      components: found.components.map((row) => row.toJSON())
+        .map((row) => ({ ...row, components: row.components.filter((c) => c.type === 2 && c.url).map((c) => swapStrings(c, generic)) }))
+        .filter((row) => row.components.length),
       files,
       source: { channelId: channel.id, messageId: found.id, author: found.author.username, at: found.createdTimestamp },
     };
@@ -120,6 +132,7 @@ export async function welcomeMessage(member) {
   return {
     content: t.content ? fill(t.content) : undefined,
     embeds: swapStrings(t.embeds, fill),
+    components: swapStrings(t.components ?? [], fill),
     files: (await Promise.all(t.files.map(async (name) => {
       const data = await loadFile(`welcome/${name}`);
       return data && new AttachmentBuilder(data, { name });
