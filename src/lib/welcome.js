@@ -52,7 +52,53 @@ async function download(url, name) {
 }
 
 const isWelcome = (guild, m) => m.author.bot && m.author.id !== guild.client.user.id
+  && !(m.mentions.users.first()?.bot) // il benvenuto dato a un bot ha il nome sbagliato
   && m.embeds.some((em) => /benvenut/i.test(`${em.title ?? ''} ${em.description ?? ''}`));
+
+// ─── Emoji ────────────────────────────────────────────────────────────────
+// Le emoji di server in cui il bot non è si vedono come ":nome:". Le copiamo
+// tra le emoji dell'applicazione (funzionano ovunque) e cambiamo l'ID.
+
+let appEmojis = null;
+async function usableEmoji(guild, id, name, animated) {
+  if (guild.emojis.cache.has(id)) return null; // del server: funziona già
+  appEmojis ??= await guild.client.application.emojis.fetch().catch(() => null);
+  if (!appEmojis) return null;
+  if (appEmojis.has(id)) return null;
+  const clean = (name.replace(/[^\w]/g, '').slice(0, 32) || 'emoji').padEnd(2, '_');
+  const existing = appEmojis.find((e) => e.name === clean);
+  if (existing) return existing;
+  const created = await guild.client.application.emojis
+    .create({ attachment: `https://cdn.discordapp.com/emojis/${id}.${animated ? 'gif' : 'png'}`, name: clean })
+    .catch((err) => { console.error(`Emoji ${name}:`, err.message); return null; });
+  if (created) appEmojis.set(created.id, created);
+  return created;
+}
+
+async function mirrorEmojiText(guild, text) {
+  let out = text;
+  for (const [token, a, name, id] of text.matchAll(/<(a?):(\w+):(\d+)>/g)) {
+    const emoji = await usableEmoji(guild, id, name, a === 'a');
+    if (emoji) out = out.split(token).join(`<${a}:${emoji.name}:${emoji.id}>`);
+  }
+  return out;
+}
+
+async function mirrorEmojis(guild, embeds, components) {
+  const walk = async (obj) => {
+    for (const [k, v] of Object.entries(obj)) {
+      if (typeof v === 'string') obj[k] = await mirrorEmojiText(guild, v);
+      else if (v && typeof v === 'object') {
+        if (k === 'emoji' && v.id) {
+          const emoji = await usableEmoji(guild, v.id, v.name ?? 'emoji', v.animated);
+          if (emoji) obj[k] = { id: emoji.id, name: emoji.name, animated: emoji.animated };
+        } else await walk(v);
+      }
+    }
+  };
+  for (const em of embeds) await walk(em);
+  for (const row of components) await walk(row);
+}
 
 // Il benvenuto attuale in un canale (guarda fino a 500 messaggi indietro).
 // Se c'è quello di Sapphire usiamo quello, altrimenti il più recente.
@@ -85,12 +131,14 @@ export async function captureTemplate(guild) {
 
     const target = found.mentions.users.first();
     const memberThen = target ? await guild.members.fetch(target.id).catch(() => null) : null;
-    const names = [memberThen?.displayName, target?.globalName, target?.username].filter((n) => n && n.length > 2);
+    const names = [memberThen?.displayName, target?.globalName, target?.username]
+      .filter((n) => n && n.length > 2 && !guild.name.toLowerCase().includes(n.toLowerCase()) && !n.toLowerCase().includes(guild.name.toLowerCase()));
     const avatars = [target?.displayAvatarURL(), memberThen?.displayAvatarURL()].filter(Boolean).map((u) => u.split('?')[0]);
     const generic = (text) => {
       let out = text;
       if (target) out = out.replace(new RegExp(`<@!?${target.id}>`, 'g'), '{user}');
-      for (const n of names) out = out.split(n).join('{name}');
+      // Il nome si cambia solo fuori da emoji e menzioni (<:nome:id>, <@id>).
+      out = out.split(/(<a?:\w+:\d+>|<[@#&!]+\d+>)/).map((part, i) => (i % 2 ? part : names.reduce((t, n) => t.split(n).join('{name}'), part))).join('');
       for (const a of avatars) if (out.startsWith(a)) out = '{avatar}';
       if (target && /^https?:\/\/\S+$/.test(out) && (out.includes(`/avatars/${target.id}/`) || out.includes(`/users/${target.id}/avatars/`) || out.includes('/embed/avatars/'))) out = '{avatar}';
       // Il numero del membro ("membro numero 287", "287° membro") diventa variabile.
@@ -102,6 +150,10 @@ export async function captureTemplate(guild) {
     };
 
     const embeds = found.embeds.map((em) => swapStrings(em.toJSON(), generic));
+    // Pulsanti sotto il messaggio (es. "Guida Turistica", "Nitro"): solo quelli con link.
+    const components = found.components.map((row) => row.toJSON())
+      .map((row) => ({ ...row, components: row.components.filter((c) => c.type === 2 && c.url).map((c) => swapStrings(c, generic)) }))
+      .filter((row) => row.components.length);
     // Le immagini caricate su Discord scadono: le salviamo e le rimandiamo come allegati.
     const files = [];
     for (const [i, em] of embeds.entries()) {
@@ -116,14 +168,13 @@ export async function captureTemplate(guild) {
         } catch { /* se non si scarica teniamo il link */ }
       }
     }
+    await mirrorEmojis(guild, embeds, components);
+    const content = found.content ? await mirrorEmojiText(guild, generic(found.content)) : null;
     const template = {
-      version: 2,
-      content: found.content ? generic(found.content) : null,
+      version: 3,
+      content,
       embeds,
-      // Pulsanti sotto il messaggio (es. "Guida Turistica", "Nitro"): solo quelli con link.
-      components: found.components.map((row) => row.toJSON())
-        .map((row) => ({ ...row, components: row.components.filter((c) => c.type === 2 && c.url).map((c) => swapStrings(c, generic)) }))
-        .filter((row) => row.components.length),
+      components,
       files,
       source: { channelId: channel.id, messageId: found.id, author: found.author.username, at: found.createdTimestamp },
     };
