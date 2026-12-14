@@ -31,10 +31,12 @@ export default {
     const guild = interaction.guild;
 
     if (sub === 'prova') {
+      // Le immagini arrivano dal database: rispondiamo subito "sto pensando…" per non scadere.
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const msg = await welcomeMessage(interaction.member);
       if (!msg) return fail(interaction, 'Non ho ancora copiato il benvenuto: usa `/benvenuto copia`.');
       const where = `-# Anteprima: solo tu la vedi. I benvenuti veri arrivano in ${welcomeChannel(guild) ?? '⚠️ canale non trovato'}.`;
-      return interaction.reply({ ...msg, content: [where, msg.content].filter(Boolean).join('\n'), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      return interaction.editReply({ ...msg, content: [where, msg.content].filter(Boolean).join('\n'), allowedMentions: { parse: [] } });
     }
 
     if (sub === 'copia') {

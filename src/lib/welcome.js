@@ -32,10 +32,23 @@ function swapStrings(value, fn) {
   return value;
 }
 
+// Le immagini del benvenuto restano anche in memoria: niente attese dal database.
+const fileCache = new Map();
+async function welcomeFile(name) {
+  if (!fileCache.has(name)) {
+    const data = await loadFile(`welcome/${name}`);
+    if (!data) return null;
+    fileCache.set(name, data);
+  }
+  return fileCache.get(name);
+}
+
 async function download(url, name) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`download ${res.status}`);
-  await saveFile(`welcome/${name}`, Buffer.from(await res.arrayBuffer()));
+  const data = Buffer.from(await res.arrayBuffer());
+  await saveFile(`welcome/${name}`, data);
+  fileCache.set(name, data);
 }
 
 const isWelcome = (guild, m) => m.author.bot && m.author.id !== guild.client.user.id
@@ -134,7 +147,7 @@ export async function welcomeMessage(member) {
     embeds: swapStrings(t.embeds, fill),
     components: swapStrings(t.components ?? [], fill),
     files: (await Promise.all(t.files.map(async (name) => {
-      const data = await loadFile(`welcome/${name}`);
+      const data = await welcomeFile(name);
       return data && new AttachmentBuilder(data, { name });
     }))).filter(Boolean),
     allowedMentions: { users: [member.id] },
