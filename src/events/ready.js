@@ -5,6 +5,7 @@ import { cacheInvites, captureTemplate, welcomeChannel } from '../lib/welcome.js
 import { getSettings } from '../lib/settings.js';
 import { loadFile } from '../lib/db.js';
 import { config } from '../config.js';
+import { syncProfile } from '../lib/profile.js';
 
 export default {
   name: Events.ClientReady,
@@ -16,6 +17,7 @@ export default {
     await registerCommands(client).catch((err) => console.error('Registrazione comandi fallita:', err.message));
     if (!guild) return;
     await cacheInvites(guild).catch(() => {});
+    await syncProfile(client, guild).catch((err) => console.error('Profilo:', err.message));
 
     // Benvenuto: copiamo quello che c'è già in ・general (se manca, se mancano
     // le immagini o se era stato preso da un'altra chat).
