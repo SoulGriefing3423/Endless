@@ -1,6 +1,9 @@
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, PermissionFlagsBits,
+  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder,
+  MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits,
 } from 'discord.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { get, all, run } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { recordAction } from './security.js';
@@ -68,24 +71,29 @@ export function jailCard(row, user) {
 }
 
 // Pannello fisso nel canale prigione.
+// Pannello nel canale prigione: immagini nello stile della Guida Turistica
+// (assets/prigione) e i due pulsanti. Il nome dei file fa da "versione":
+// se cambia, il pannello vecchio viene sostituito.
+const ASSETS = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../assets/prigione');
+const PANEL_FILES = { cover: 'prigione-copertina-v1.png', info: 'prigione-spiegazione-v1.png' };
+
 export function jailPanel() {
-  const embed = new EmbedBuilder().setColor(0x2b2d31).setDescription([
-    `# ${e.hammer} **Benvenuto/a in prigione**`,
-    `${e.reply} Hai infranto il regolamento di Endless e per un po' resterai qui.`,
-    '',
-    `**__${e.rules} ・ COSA PUOI FARE__**`,
-    `・ Premi **Il mio ban** per vedere motivo, durata e il timer`,
-    `・ Pensi sia un errore? Premi **Fai appello** e lo staff valuterà il tuo caso`,
-    '',
-    `${e.timer} *Allo scadere del timer riavrai tutti i tuoi ruoli in automatico.*`,
-    `${e.sparkle} *Uscire e rientrare dal server non serve: il ban ti segue.*`,
-  ].join('\n'));
+  const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('jail:info').setLabel('Il mio ban').setStyle(ButtonStyle.Secondary).setEmoji({ id: '1205203177503461377', name: 'ES_Regole' }),
-    new ButtonBuilder().setCustomId('jail:appeal').setLabel('Fai appello').setStyle(ButtonStyle.Primary).setEmoji({ id: '1205204438692667433', name: 'ES_Transfer' }),
+    new ButtonBuilder().setCustomId('jail:info').setLabel('Il mio ban').setStyle(ButtonStyle.Secondary).setEmoji('📋'),
+    new ButtonBuilder().setCustomId('jail:appeal').setLabel('Fai appello').setStyle(ButtonStyle.Primary).setEmoji('✉️'),
   );
-  return { embeds: [embed], components: [row] };
+  return {
+    components: [gallery(PANEL_FILES.cover), gallery(PANEL_FILES.info), row],
+    files: [
+      new AttachmentBuilder(path.join(ASSETS, 'copertina.png'), { name: PANEL_FILES.cover }),
+      new AttachmentBuilder(path.join(ASSETS, 'spiegazione.png'), { name: PANEL_FILES.info }),
+    ],
+    flags: MessageFlags.IsComponentsV2,
+  };
 }
+
+const isCurrentPanel = (message) => message.attachments.some((a) => a.name === PANEL_FILES.cover);
 
 // ─── Azioni ───────────────────────────────────────────────────────────────
 
@@ -194,7 +202,11 @@ export async function setupJail(guild) {
 
   // Pannello: lo aggiorniamo se c'è già, altrimenti lo pubblichiamo.
   const old = cfg().panelMessageId && (await channel.messages.fetch(cfg().panelMessageId).catch(() => null));
-  const panel = old ? await old.edit(jailPanel()) : await channel.send(jailPanel());
+  let panel = old;
+  if (!old || !isCurrentPanel(old)) {
+    await old?.delete().catch(() => {});
+    panel = await channel.send(jailPanel());
+  }
   updateSettings('jail', (v) => { v.panelMessageId = panel.id; v.role = role.id; v.channel = channel.id; });
   return { changed, role, channel, visible };
 }
