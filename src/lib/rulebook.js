@@ -9,21 +9,22 @@ import {
 } from 'discord.js';
 import { createHash } from 'node:crypto';
 import { CATEGORIES, RECIDIVA_GIORNI, stepText } from './rules.js';
-import { rulesHeader } from './cards.js';
+import { rulesDivider, rulesHeader } from './cards.js';
 import { getSettings, updateSettings } from './settings.js';
-import { loadFile, saveFile } from './db.js';
+import { listFiles, loadFile, saveFile } from './db.js';
 import { logChannel } from './security.js';
 
-const LAYOUT = 'v1'; // cambiarlo ripubblica tutto
+const LAYOUT = 'v2'; // cambiarlo ripubblica tutto
 const COLORS = [0x5865f2, 0x1fbf8f, 0xf29b30, 0xf0507a, 0x8b5cf6, 0x3a3f5c];
 const ORDINALS = ['1ª', '2ª', '3ª', '4ª', '5ª'];
 
-export function categoryContainer(cat, i) {
-  const box = new ContainerBuilder().setAccentColor(COLORS[i % COLORS.length])
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.emoji} ${i + 1} · ${cat.name}`));
-  for (const r of cat.rules) {
+// heading = false quando sopra c'è già la striscia disegnata col titolo.
+export function categoryContainer(cat, i, heading = true) {
+  const box = new ContainerBuilder().setAccentColor(COLORS[i % COLORS.length]);
+  if (heading) box.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.emoji} ${i + 1} · ${cat.name}`));
+  for (const [n, r] of cat.rules.entries()) {
     const steps = r.steps.map((s, n) => `${ORDINALS[n] ?? `${n + 1}ª`} ${stepText(s)}`).join('  →  ');
-    box.addSeparatorComponents(new SeparatorBuilder().setDivider(true));
+    if (heading || n > 0) box.addSeparatorComponents(new SeparatorBuilder().setDivider(true));
     box.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${r.code} · ${r.title}**\n${r.text}\n-# ${steps}`));
   }
   return box;
@@ -44,34 +45,84 @@ export function rulesMenu(selected = null) {
   return { components: [body, new ActionRowBuilder().addComponents(select)], flags: MessageFlags.IsComponentsV2 };
 }
 
+const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
+
+function backRow(back) {
+  const button = new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(back.url).setLabel(back.label ?? 'Torna alla Guida Turistica');
+  button.setEmoji(back.emoji ?? '🔙');
+  return new ActionRowBuilder().addComponents(button);
+}
+
+// Intestazione, poi per ogni categoria: striscia disegnata + riquadro con le
+// regole. Il pulsante per tornare alla Guida sta in cima e in fondo, così il
+// thread funziona come un menu: entri, leggi, torni indietro.
 async function buildMessages(guild, back) {
   const header = await rulesHeader(guild.iconURL({ extension: 'png', size: 256 }),
     CATEGORIES.map((c) => ({ name: c.name, count: c.rules.length, first: c.rules[0].code })), RECIDIVA_GIORNI);
   const msgs = [{
-    components: [new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://regolamento.png')), intro()],
+    components: [gallery('regolamento.png'), intro()],
     files: [new AttachmentBuilder(header, { name: 'regolamento.png' })],
   }];
-  CATEGORIES.forEach((cat, i) => msgs.push({ components: [categoryContainer(cat, i)] }));
+  CATEGORIES.forEach((cat, i) => {
+    const name = `regole-${i + 1}.png`;
+    const sub = `${cat.rules.length} regole · da ${cat.rules[0].code} a ${cat.rules.at(-1).code}`;
+    msgs.push({
+      components: [gallery(name), categoryContainer(cat, i, false)],
+      files: [new AttachmentBuilder(rulesDivider(i, cat.name, sub), { name })],
+    });
+  });
   if (back) {
-    const button = new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(back.url).setLabel(back.label ?? 'Torna alla Guida Turistica');
-    if (back.emoji) button.setEmoji(back.emoji);
-    msgs[msgs.length - 1].components.push(new ActionRowBuilder().addComponents(button));
+    msgs[0].components.push(backRow(back));
+    msgs[msgs.length - 1].components.push(backRow(back));
   }
   return msgs.map((m) => ({ ...m, flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }));
 }
 
-// Il pulsante "torna alla Guida Turistica" dei messaggi di prima.
-function findBackButton(messages) {
-  const links = [];
-  for (const m of messages.values()) {
-    const walk = (list) => list?.forEach((c) => {
-      const d = c.data ?? c;
-      if (d.type === 2 && d.url) links.push({ url: d.url, label: d.label ?? null, emoji: d.emoji?.id ? { id: d.emoji.id, name: d.emoji.name, animated: d.emoji.animated } : d.emoji?.name ?? null });
-      walk(c.components);
-    });
-    walk(m.components);
+// Il link "torna alla Guida Turistica" dei messaggi di prima: può essere un
+// pulsante oppure scritto nel testo, tipo [Torna alla guida](https://discord.com/channels/…).
+const CHANNEL_LINK = /https?:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/channels\/\d+\/\d+(?:\/\d+)?/;
+function linksIn(snap) {
+  const found = [];
+  const walk = (v) => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (v && typeof v === 'object') {
+      if (v.type === 2 && v.url) found.push({ url: v.url, label: v.label ?? null, emoji: v.emoji?.id ? { id: v.emoji.id, name: v.emoji.name, animated: v.emoji.animated } : v.emoji?.name ?? null });
+      return Object.values(v).forEach(walk);
+    }
+    if (typeof v !== 'string') return;
+    for (const m of v.matchAll(new RegExp(`\\[([^\\]]+)\\]\\(<?(${CHANNEL_LINK.source})>?\\)`, 'g'))) found.push({ url: m[2], label: m[1].replace(/[*_~`]/g, '').trim(), emoji: null });
+    for (const m of v.matchAll(new RegExp(CHANNEL_LINK.source, 'g'))) found.push({ url: m[0], label: null, emoji: null });
+  };
+  walk({ content: snap.content, embeds: snap.embeds, components: snap.components });
+  return found;
+}
+
+export function findBackLink(snaps, threadId) {
+  const links = snaps.flatMap(linksIn).filter((l) => !threadId || !l.url.match(/\d+/g).includes(threadId));
+  const back = links.find((l) => /guida|torna|indietro|back/i.test(l.label ?? '')) ?? links.find((l) => CHANNEL_LINK.test(l.url));
+  if (!back) return null;
+  // il testo del pulsante: quello di prima, senza emoji in testa (l'emoji va a parte)
+  let label = back.label?.replace(/^(?:<a?:\w+:\d+>|\p{Extended_Pictographic}\uFE0F?|\s)+/u, '').trim() || null;
+  if (label && label.length > 80) label = label.slice(0, 80);
+  if (!label || !/[a-z]/i.test(label)) label = 'Torna alla Guida Turistica';
+  return { url: back.url, label, emoji: back.emoji ?? null };
+}
+
+// Dove riportare: il link di prima (nei messaggi del thread o nelle copie di
+// sicurezza), altrimenti il messaggio da cui è nato il thread nella Guida.
+async function resolveBack(guild, thread, messages) {
+  const fromThread = findBackLink([...messages.values()].map(snapshot), thread.id);
+  if (fromThread) return { ...fromThread, from: 'thread' };
+  for (const f of (await listFiles('backup/regolamento-').catch(() => [])).reverse()) {
+    try {
+      const old = findBackLink(JSON.parse((await loadFile(f.name)).toString()), thread.id);
+      if (old) return { ...old, from: 'copia di sicurezza' };
+    } catch { /* copia illeggibile: avanti */ }
   }
-  return links.find((l) => /guida|torna|indietro|back/i.test(l.label ?? '')) ?? links.find((l) => l.url.includes('discord.com/channels')) ?? null;
+  const starter = await thread.fetchStarterMessage().catch(() => null);
+  if (starter) return { url: starter.url, label: 'Torna alla Guida Turistica', emoji: null, from: 'messaggio della Guida' };
+  if (thread.parentId) return { url: `https://discord.com/channels/${guild.id}/${thread.parentId}`, label: 'Torna alla Guida Turistica', emoji: null, from: 'canale della Guida' };
+  return null;
 }
 
 const versionOf = (back) => createHash('sha1').update(JSON.stringify(CATEGORIES) + RECIDIVA_GIORNI + LAYOUT + JSON.stringify(back ?? null)).digest('hex');
@@ -94,12 +145,17 @@ export async function publishRules(guild) {
   if (thread.archived) await thread.setArchived(false, 'Aggiornamento regolamento').catch(() => {});
   const messages = await thread.messages.fetch({ limit: 100 });
   const mine = new Set(getSettings('rules').messages);
-  let back = meta?.back ?? null;
   const notes = [];
+  // Il link per tornare alla Guida si cerca prima di cancellare qualcosa.
+  let back = meta?.back ?? null;
+  let backFrom = meta?.backFrom ?? null;
+  if (!back || /Guida$/.test(backFrom ?? '')) {
+    const found = await resolveBack(guild, thread, messages);
+    if (found) ({ from: backFrom, ...back } = found);
+  }
 
-  // Prima volta: copia di sicurezza, pulsante "indietro" e via le regole vecchie.
+  // Prima volta: copia di sicurezza e via le regole vecchie.
   if (!meta) {
-    back = findBackButton(messages);
     const backup = JSON.stringify(messages.map(snapshot), null, 1);
     await saveFile(`backup/regolamento-${Date.now()}.json`, Buffer.from(backup));
     await logChannel(guild)?.send({
@@ -126,6 +182,6 @@ export async function publishRules(guild) {
     for (const p of payloads) ids.push((await thread.send(p)).id);
   }
   updateSettings('rules', (v) => { v.messages = ids; });
-  await saveFile('meta/regolamento', Buffer.from(JSON.stringify({ version: versionOf(back), back })));
-  return { published: ids.length, back, notes };
+  await saveFile('meta/regolamento', Buffer.from(JSON.stringify({ version: versionOf(back), back, backFrom })));
+  return { published: ids.length, back, backFrom, notes };
 }

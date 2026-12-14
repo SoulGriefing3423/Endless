@@ -39,7 +39,7 @@ export default {
 
     // Regolamento nel suo thread (solo se è cambiato).
     await publishRules(guild)
-      .then((r) => console.log(r.skipped ? `📜 Regolamento: ${r.skipped}` : `📜 Regolamento pubblicato (${r.published} messaggi, pulsante indietro: ${r.back ? r.back.url : 'non trovato'})${r.notes.length ? ` ・ ${r.notes.join(' ・ ')}` : ''}`))
+      .then((r) => console.log(r.skipped ? `📜 Regolamento: ${r.skipped}` : `📜 Regolamento pubblicato (${r.published} messaggi, pulsante indietro: ${r.back ? `${r.back.url} (da ${r.backFrom})` : 'non trovato'})${r.notes.length ? ` ・ ${r.notes.join(' ・ ')}` : ''}`))
       .catch((err) => console.error('Regolamento:', err.message));
   },
 };

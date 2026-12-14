@@ -256,3 +256,51 @@ export async function rulesHeader(logoSrc, categories, recidivaGiorni) {
   });
   return c.toBuffer('image/png');
 }
+
+// ─── Striscia di separazione tra un blocco di regole e l'altro ────────────
+// Immagine lunga e bassa: numero, nome della categoria e una linea di luce.
+export const CATEGORY_COLORS = [['#6f7bff', '#4752e0'], ['#2fd5a0', '#159b74'], ['#ffb547', '#e2821b'], ['#ff6b8a', '#d9346a'], ['#a77bff', '#7344e0'], ['#8a90b8', '#3a3f5c']];
+
+export function rulesDivider(index, name, sub) {
+  const W = 1600, H = 260;
+  const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  const [c1, c2] = CATEGORY_COLORS[index % CATEGORY_COLORS.length];
+  ctx.fillStyle = '#07070b'; ctx.fillRect(0, 0, W, H);
+  // alone del colore della categoria, a sinistra
+  const halo = ctx.createRadialGradient(170, H / 2, 10, 170, H / 2, 700);
+  halo.addColorStop(0, `${c1}55`); halo.addColorStop(1, `${c1}00`);
+  ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = dim(0.05);
+  for (let i = 0; i < 160; i++) ctx.fillRect((i * 9301 + 49297) % W, (i * 233280 + 1234) % H, 2, 2);
+  // numero gigante sbiadito a destra
+  ctx.save(); ctx.font = '300px MontX'; ctx.textAlign = 'right'; ctx.fillStyle = dim(0.035); ctx.fillText(String(index + 1), W - 40, H + 40); ctx.restore();
+
+  // tessera col numero
+  const s = 150, x = 70, y = (H - s) / 2;
+  ctx.save(); ctx.shadowColor = c1; ctx.shadowBlur = 45;
+  rr(ctx, x, y, s, s, 40); const g = ctx.createLinearGradient(x, y, x + s, y + s); g.addColorStop(0, c1); g.addColorStop(1, c2); ctx.fillStyle = g; ctx.fill(); ctx.restore();
+  const shine = ctx.createLinearGradient(0, y, 0, y + s * 0.6); shine.addColorStop(0, dim(0.28)); shine.addColorStop(1, dim(0));
+  rr(ctx, x, y, s, s, 40); ctx.fillStyle = shine; ctx.fill();
+  rr(ctx, x + 1, y + 1, s - 2, s - 2, 39); ctx.strokeStyle = dim(0.35); ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = WHITE; ctx.font = '88px MontX'; ctx.textAlign = 'center'; ctx.fillText(String(index + 1), x + s / 2, y + s / 2 + 31); ctx.textAlign = 'left';
+
+  // titolo e sottotitolo
+  const tx = x + s + 50;
+  let size = 76;
+  do { ctx.font = `${size}px MontB`; size -= 2; } while (size > 44 && ctx.measureText(name).width > 760);
+  ctx.fillStyle = WHITE; ctx.fillText(fit(ctx, name, 760), tx, H / 2 + 8);
+  const tw = Math.min(ctx.measureText(name).width, 760);
+  ctx.fillStyle = dim(0.55); ctx.font = '30px InterM'; ctx.fillText(sub, tx, H / 2 + 56);
+
+  // linea di luce che parte dal titolo e sfuma verso destra
+  const lx = tx + tw + 50, ly = H / 2 - 18;
+  if (lx < W - 120) {
+    const line = ctx.createLinearGradient(lx, 0, W - 40, 0);
+    line.addColorStop(0, c1); line.addColorStop(1, `${c1}00`);
+    ctx.save(); ctx.shadowColor = c1; ctx.shadowBlur = 24; ctx.fillStyle = line;
+    rr(ctx, lx, ly - 3, W - 40 - lx, 6, 3); ctx.fill(); ctx.restore();
+    ctx.fillStyle = WHITE; ctx.save(); ctx.shadowColor = c1; ctx.shadowBlur = 20;
+    ctx.beginPath(); ctx.arc(lx, ly, 9, 0, 7); ctx.fill(); ctx.restore();
+  }
+  return c.toBuffer('image/png');
+}
