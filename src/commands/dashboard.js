@@ -1,6 +1,8 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import {
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, MessageFlags, PermissionFlagsBits,
+  SectionBuilder, SlashCommandBuilder, TextDisplayBuilder, ThumbnailBuilder,
+} from 'discord.js';
 import { createLoginLink } from '../dashboard/server.js';
-import { e } from '../lib/theme.js';
 
 export default {
   data: new SlashCommandBuilder()
@@ -9,14 +11,21 @@ export default {
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   async execute(interaction) {
     const link = createLoginLink(interaction.user.id);
-    return interaction.reply({
-      embeds: [new EmbedBuilder().setColor(0x5a63e1).setDescription([
-        `# ${e.endless} **Dashboard di Endless**`,
-        `${e.reply} Il link è **solo tuo**, vale 10 minuti e si usa una volta.`,
-        `${e.reply} Dopo resti dentro per 7 giorni. Non condividerlo con nessuno.`,
-      ].join('\n'))],
-      components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Apri la dashboard').setURL(link))],
-      flags: MessageFlags.Ephemeral,
-    });
+    const text = new TextDisplayBuilder().setContent([
+      '### La tua dashboard',
+      'Sicurezza, prigione, benvenuti e casi in un unico posto.',
+      '-# Il link è solo tuo e vale 10 minuti. Dopo resti dentro per 7 giorni.',
+    ].join('\n'));
+    const icon = interaction.guild.iconURL({ size: 256 });
+    const top = icon
+      ? new SectionBuilder().addTextDisplayComponents(text).setThumbnailAccessory(new ThumbnailBuilder().setURL(icon))
+      : text;
+    const box = new ContainerBuilder().setAccentColor(0x5865f2);
+    if (icon) box.addSectionComponents(top);
+    else box.addTextDisplayComponents(top);
+    box.addActionRowComponents(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Apri la dashboard').setURL(link),
+    ));
+    return interaction.reply({ components: [box], flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2 });
   },
 };

@@ -9,7 +9,7 @@ import { ChannelType, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import { all, get, run } from '../lib/db.js';
 import { DEFAULTS, getSettings, updateSettings } from '../lib/settings.js';
 import { listJail, release, setupJail } from '../lib/jail.js';
-import { captureTemplate } from '../lib/welcome.js';
+import { captureTemplate, welcomeChannel } from '../lib/welcome.js';
 import { logChannel } from '../lib/security.js';
 import { config } from '../config.js';
 import { e } from '../lib/theme.js';
@@ -37,6 +37,46 @@ export function createLoginLink(userId) {
   const token = randomBytes(24).toString('base64url');
   loginTokens.set(token, { userId, expires: Date.now() + 10 * 60_000 });
   return `${dashboardUrl()}/login?t=${token}`;
+}
+
+// Accesso con Discord (OAuth2): serve DISCORD_CLIENT_SECRET su Render e
+// <indirizzo>/auth/callback tra i Redirects del Developer Portal.
+export const oauthReady = () => Boolean(process.env.DISCORD_CLIENT_SECRET && config.clientId);
+const oauthStates = new Map(); // state → scadenza
+const redirectUri = () => `${dashboardUrl()}/auth/callback`;
+
+async function oauthUser(code) {
+  const token = await fetch('https://discord.com/api/oauth2/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: config.clientId, client_secret: process.env.DISCORD_CLIENT_SECRET, grant_type: 'authorization_code', code, redirect_uri: redirectUri() }),
+  }).then((r) => r.json());
+  if (!token.access_token) throw new Error(token.error_description ?? token.error ?? 'accesso rifiutato');
+  const user = await fetch('https://discord.com/api/users/@me', { headers: { Authorization: `Bearer ${token.access_token}` } }).then((r) => r.json());
+  if (!user.id) throw new Error('utente non trovato');
+  return user.id;
+}
+
+async function startSession(res, userId) {
+  const id = randomBytes(32).toString('base64url');
+  await run('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)', id, userId, Date.now(), Date.now() + SESSION_DAYS * 86_400_000);
+  const secure = dashboardUrl().startsWith('https') ? '; Secure' : '';
+  return send(res, 302, '', { Location: '/', 'Set-Cookie': `endless_session=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}` });
+}
+
+// Link "Entra nel server": l'indirizzo personalizzato se c'è, altrimenti un
+// invito permanente creato una volta dal bot (Discord riusa quello esistente).
+let inviteUrl = null;
+async function serverInvite(guild) {
+  if (!guild) return null;
+  if (guild.vanityURLCode) return `https://discord.gg/${guild.vanityURLCode}`;
+  if (!inviteUrl) {
+    try {
+      const channel = welcomeChannel(guild) ?? guild.systemChannel;
+      inviteUrl = (await channel?.createInvite({ maxAge: 0, unique: false, reason: 'Pulsante "Entra nel server" della dashboard' }))?.url ?? null;
+    } catch { /* senza permesso di creare inviti usiamo il link al server */ }
+  }
+  return inviteUrl ?? `https://discord.com/channels/${config.guildId}`;
 }
 
 function cookies(req) {
@@ -171,11 +211,37 @@ export function startDashboard(client) {
       if (url.pathname === '/login') {
         const t = loginTokens.get(url.searchParams.get('t') ?? '');
         loginTokens.delete(url.searchParams.get('t') ?? '');
-        if (!t || t.expires < Date.now()) return send(res, 401, 'Link scaduto o già usato: scrivi di nuovo /dashboard su Discord.');
-        const id = randomBytes(32).toString('base64url');
-        await run('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)', id, t.userId, Date.now(), Date.now() + SESSION_DAYS * 86_400_000);
-        const secure = dashboardUrl().startsWith('https') ? '; Secure' : '';
-        return send(res, 302, '', { Location: '/', 'Set-Cookie': `endless_session=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}` });
+        if (!t || t.expires < Date.now()) return send(res, 302, '', { Location: '/?errore=link' });
+        return startSession(res, t.userId);
+      }
+
+      // "Continua con Discord"
+      if (url.pathname === '/auth/discord') {
+        if (!oauthReady()) return send(res, 302, '', { Location: '/?errore=oauth' });
+        const state = randomBytes(16).toString('base64url');
+        oauthStates.set(state, Date.now() + 10 * 60_000);
+        const q = new URLSearchParams({ client_id: config.clientId, redirect_uri: redirectUri(), response_type: 'code', scope: 'identify', state, prompt: 'none' });
+        return send(res, 302, '', { Location: `https://discord.com/oauth2/authorize?${q}`, 'Set-Cookie': `endless_oauth=${state}; HttpOnly; SameSite=Lax; Path=/auth; Max-Age=600` });
+      }
+      if (url.pathname === '/auth/callback') {
+        const state = url.searchParams.get('state') ?? '';
+        const valid = (oauthStates.get(state) ?? 0) > Date.now() && cookies(req).endless_oauth === state;
+        oauthStates.delete(state);
+        const code = url.searchParams.get('code');
+        if (!valid || !code) return send(res, 302, '', { Location: '/?errore=annullato' });
+        try {
+          return await startSession(res, await oauthUser(code));
+        } catch (err) {
+          console.error('Accesso Discord:', err.message);
+          return send(res, 302, '', { Location: '/?errore=discord' });
+        }
+      }
+
+      // Info pubbliche per la pagina di accesso (nome, icona, invito).
+      if (url.pathname === '/public') {
+        const guild = client.guilds.cache.get(config.guildId);
+        const invite = await serverInvite(guild);
+        return send(res, 200, { name: guild?.name ?? 'Endless', icon: guild?.iconURL({ size: 256 }) ?? null, oauth: oauthReady(), invite }, { 'Cache-Control': 'no-store' });
       }
 
       if (url.pathname.startsWith('/api/')) return await api(req, res, url, client);

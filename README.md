@@ -136,6 +136,9 @@ src/
 
 ## 🌐 Dashboard
 - Scrivi `/dashboard` su Discord: ricevi un link personale (vale 10 minuti, poi resti dentro 7 giorni).
+- Oppure apri il sito e premi **Continua con Discord**. Per attivarlo: Developer Portal → OAuth2 → copia il
+  *Client Secret* e aggiungi `<indirizzo>/auth/callback` tra i *Redirects*; su Render aggiungi la variabile
+  `DISCORD_CLIENT_SECRET`. Senza, il pulsante dice di usare `/dashboard`.
 - Ci sono Panoramica, Sicurezza, Prigione (detenuti con timer, libera, sistema permessi), Benvenuti e Casi.
 - La sicurezza la può cambiare solo il proprietario (o chi è in whitelist); il resto chi ha "Gestire server".
 - Su Codespaces l'indirizzo è calcolato da solo; altrove si imposta `DASHBOARD_URL` (porta `DASHBOARD_PORT`, predefinita 3000).

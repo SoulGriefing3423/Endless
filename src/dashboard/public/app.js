@@ -138,6 +138,9 @@ function card(section, { title, desc, fields, ownerOnly }) {
 // ─── Pagine ───────────────────────────────────────────────────────────────
 
 const ICONS = {
+  lock: "<rect x=\"5\" y=\"11\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M8 11V7a4 4 0 0 1 8 0v4\"/>",
+  check: "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m8.5 12 2.5 2.5 4.5-5\"/>",
+  discord: "<path fill=\"currentColor\" stroke=\"none\" d=\"M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.74 19.74 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.1 13.1 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .078-.011c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.099.246.198.373.292a.077.077 0 0 1-.006.127 12.3 12.3 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.363 1.225 1.993a.076.076 0 0 0 .084.029 19.84 19.84 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z\"/>",
   logout: "<path d=\"M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3\"/><path d=\"M10 17l-5-5 5-5M5 12h11\"/>",
   home: "<path d=\"M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z\"/>",
   security: "<path d=\"M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z\"/><path d=\"m9 12 2 2 4-4\"/>",
@@ -358,24 +361,58 @@ $('#save').addEventListener('click', async () => {
 $('#discard').addEventListener('click', () => { state.draft = structuredClone(state.saved); refreshSavebar(); go(state.page); });
 window.addEventListener('beforeunload', (ev) => { if (dirtyKeys().length) ev.preventDefault(); });
 
+// Le icone scritte nella pagina (data-icon="...").
+function hydrateIcons(root = document) {
+  for (const el of root.querySelectorAll('[data-icon]')) el.replaceWith(icon(el.dataset.icon));
+}
+
+const LOGIN_ERRORS = {
+  link: 'Il link è scaduto o è già stato usato: scrivi di nuovo /dashboard su Discord.',
+  annullato: 'Accesso annullato. Riprova quando vuoi.',
+  discord: 'Discord non ha risposto: riprova tra poco.',
+  oauth: 'L\'accesso con Discord non è ancora attivo: per ora scrivi /dashboard su Discord e premi “Apri la dashboard”.',
+};
+
+async function showGate(message) {
+  const info = await fetch('/public').then((r) => r.json()).catch(() => ({}));
+  if (info.icon) $('#gate-icon').src = info.icon;
+  if (info.invite) for (const a of document.querySelectorAll('.join')) a.href = info.invite;
+  if (!info.oauth) {
+    $('#gate-login').removeAttribute('href');
+    $('#gate-login').classList.add('soft');
+    $('#gate-login').lastChild.textContent = 'Scrivi /dashboard su Discord';
+  }
+  if (message) $('#gate-msg').replaceChildren(message);
+  document.body.classList.add('gated');
+  $('#gate').hidden = false;
+}
+
 async function start() {
+  hydrateIcons();
+  const params = new URLSearchParams(location.search);
+  const error = LOGIN_ERRORS[params.get('errore')];
+  if (params.has('errore')) history.replaceState(null, '', location.pathname + location.hash);
   try {
     const me = await api('/me');
     state.me = me.user;
     state.level = me.level;
     [state.guild] = await Promise.all([api('/guild'), loadSettings()]);
   } catch (err) {
-    $('#gate').hidden = false;
-    if (err.status === 403) $('#gate-msg').textContent = err.message;
-    return;
+    return showGate(err.status === 403 ? 'Il tuo account non ha i permessi dello staff (serve “Gestire server”).' : error);
   }
 
+  fetch('/public').then((r) => r.json()).then((info) => { for (const a of document.querySelectorAll('.join')) a.href = info.invite; }).catch(() => {});
+  if (state.guild.icon) document.querySelector('.brand img').src = state.guild.icon;
+  $('#app').hidden = false;
   $('#nav').replaceChildren(...Object.entries(PAGES).map(([id, p]) =>
-    h('button', { dataset: { page: id }, onclick: () => go(id) }, icon(p.icon), h('span', {}, p.title))));
+    h('button', { dataset: { page: id }, onclick: () => go(id) }, h('span', {}, p.title))));
   $('#me').replaceChildren(
-    h('img', { src: state.me.avatar ?? 'logo.png', alt: '' }),
-    h('div', {}, h('b', {}, state.me.name), h('small', {}, state.level === 'owner' ? 'Proprietario' : 'Staff')),
+    h('img', { src: state.me.avatar ?? 'logo.png', alt: '', title: `${state.me.name} ・ ${state.level === 'owner' ? 'Proprietario' : 'Staff'}` }),
     h('button', { title: 'Esci', onclick: async () => { await api('/logout', { method: 'POST' }).catch(() => {}); location.reload(); } }, icon('logout')));
+  window.addEventListener('hashchange', () => {
+    const next = location.hash.slice(1);
+    if (PAGES[next] && next !== state.page) go(next);
+  });
   const page = location.hash.slice(1);
   go(PAGES[page] ? page : 'home');
 }
