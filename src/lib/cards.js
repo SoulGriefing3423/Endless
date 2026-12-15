@@ -454,3 +454,163 @@ export function colorDot(hex) {
   ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 6, 0, 7); ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(128,132,142,0.55)'; ctx.stroke();
   return c.toBuffer('image/png');
 }
+
+// ─── Classifica settimanale ───────────────────────────────────────────────
+// Le tre immagini di sempre (copertina, premi, podio), in verticale 4:5,
+// rifatte nello stile scuro: trofeo e medaglie disegnati, avatar veri.
+const GOLD = ['#ffe08a', '#e09a1f'], SILVER = ['#eef1f7', '#9aa3b5'], BRONZE = ['#f2b48a', '#b0643a'];
+export const PODIUM_COLORS = [GOLD, SILVER, BRONZE];
+
+function trophy(ctx, x, y, s, logo = null) {
+  // x, y = centro; s = altezza
+  ctx.save(); ctx.translate(x, y); const k = s / 100;
+  const g = ctx.createLinearGradient(-40 * k, -50 * k, 40 * k, 40 * k); g.addColorStop(0, GOLD[0]); g.addColorStop(1, GOLD[1]);
+  ctx.shadowColor = 'rgba(255,190,60,0.55)'; ctx.shadowBlur = 40 * k;
+  ctx.fillStyle = g; ctx.strokeStyle = g; ctx.lineWidth = 7 * k;
+  // manici
+  ctx.beginPath(); ctx.arc(-30 * k, -26 * k, 14 * k, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke();
+  ctx.beginPath(); ctx.arc(30 * k, -26 * k, 14 * k, -Math.PI * 0.5, Math.PI * 0.5); ctx.stroke();
+  // coppa
+  ctx.beginPath(); ctx.moveTo(-34 * k, -48 * k); ctx.lineTo(34 * k, -48 * k); ctx.quadraticCurveTo(34 * k, 6 * k, 0, 10 * k); ctx.quadraticCurveTo(-34 * k, 6 * k, -34 * k, -48 * k); ctx.fill();
+  ctx.shadowBlur = 0;
+  // gambo e base
+  ctx.fillRect(-6 * k, 8 * k, 12 * k, 18 * k);
+  rr(ctx, -22 * k, 24 * k, 44 * k, 10 * k, 4 * k); ctx.fill();
+  rr(ctx, -30 * k, 34 * k, 60 * k, 16 * k, 5 * k); ctx.fillStyle = '#2b2f45'; ctx.fill();
+  rr(ctx, -12 * k, 38 * k, 24 * k, 7 * k, 2 * k); ctx.fillStyle = GOLD[0]; ctx.fill();
+  // riflesso
+  ctx.beginPath(); ctx.moveTo(-24 * k, -42 * k); ctx.quadraticCurveTo(-24 * k, -6 * k, -6 * k, 2 * k); ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 4 * k; ctx.stroke();
+  if (logo) { ctx.save(); ctx.beginPath(); ctx.arc(0, -22 * k, 15 * k, 0, 7); ctx.clip(); ctx.drawImage(logo, -15 * k, -37 * k, 30 * k, 30 * k); ctx.restore(); }
+  ctx.restore();
+}
+
+function medal(ctx, x, y, s, n) {
+  const [c1, c2] = PODIUM_COLORS[n - 1]; const k = s / 100;
+  ctx.save(); ctx.translate(x, y);
+  // nastro
+  ctx.fillStyle = '#5865f2'; ctx.beginPath(); ctx.moveTo(-26 * k, -50 * k); ctx.lineTo(-6 * k, -50 * k); ctx.lineTo(8 * k, -8 * k); ctx.lineTo(-10 * k, -8 * k); ctx.fill();
+  ctx.fillStyle = '#ff6b8a'; ctx.beginPath(); ctx.moveTo(26 * k, -50 * k); ctx.lineTo(6 * k, -50 * k); ctx.lineTo(-8 * k, -8 * k); ctx.lineTo(10 * k, -8 * k); ctx.fill();
+  // disco
+  const g = ctx.createLinearGradient(-30 * k, -10 * k, 30 * k, 50 * k); g.addColorStop(0, c1); g.addColorStop(1, c2);
+  ctx.shadowColor = c2; ctx.shadowBlur = 24 * k; ctx.beginPath(); ctx.arc(0, 18 * k, 30 * k, 0, 7); ctx.fillStyle = g; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.beginPath(); ctx.arc(0, 18 * k, 22 * k, 0, 7); ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 3 * k; ctx.stroke();
+  ctx.fillStyle = 'rgba(30,24,20,0.75)'; ctx.font = `${30 * k}px MontX`; ctx.textAlign = 'center'; ctx.fillText(String(n), 0, 29 * k); ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+const W4 = 864, H4 = 1080;
+function weeklyBase(ctx) {
+  background(ctx, W4, H4, { grid: true, beam: false, tint: '139,92,246' });
+  // fasce viola come le grafiche di prima, in versione scura e sfumata
+  ctx.save(); ctx.globalAlpha = 0.5; ctx.filter = 'blur(2px)';
+  let g = ctx.createLinearGradient(0, 0, W4, 300); g.addColorStop(0, '#7c4dff'); g.addColorStop(1, '#4752e0');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W4, 0); ctx.lineTo(W4, 90); ctx.bezierCurveTo(W4 * 0.7, 300, W4 * 0.35, 200, 0, 330); ctx.fill();
+  g = ctx.createLinearGradient(W4 - 300, H4 - 200, W4, H4); g.addColorStop(0, '#7c4dff'); g.addColorStop(1, '#4752e0');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(W4 + 20, H4 + 40, 230, 200, 0, 0, 7); ctx.fill();
+  ctx.restore();
+  const fade = ctx.createLinearGradient(0, 0, 0, 420); fade.addColorStop(0, 'rgba(7,7,11,0)'); fade.addColorStop(1, 'rgba(7,7,11,0.35)');
+  ctx.fillStyle = fade; ctx.fillRect(0, 0, W4, 420);
+}
+
+function tile(ctx, x, y, s, [c1, c2], r = 40) {
+  ctx.save(); ctx.shadowColor = c2; ctx.shadowBlur = 40;
+  rr(ctx, x, y, s, s, r); const g = ctx.createLinearGradient(x, y, x + s, y + s); g.addColorStop(0, c1); g.addColorStop(1, c2); ctx.fillStyle = g; ctx.fill(); ctx.restore();
+  const gl = ctx.createLinearGradient(0, y, 0, y + s * 0.6); gl.addColorStop(0, dim(0.3)); gl.addColorStop(1, dim(0));
+  rr(ctx, x, y, s, s, r); ctx.fillStyle = gl; ctx.fill();
+  rr(ctx, x + 1, y + 1, s - 2, s - 2, r - 1); ctx.strokeStyle = dim(0.35); ctx.lineWidth = 2; ctx.stroke();
+}
+
+// 1. Copertina: logo, "Classifica." e la settimana.
+export async function weeklyCover({ logo, week }) {
+  const c = createCanvas(W4, H4); const ctx = c.getContext('2d');
+  weeklyBase(ctx);
+  const img = await image(logo);
+  if (img) {
+    ctx.save(); ctx.shadowColor = '#7c4dff'; ctx.shadowBlur = 80; rr(ctx, W4 / 2 - 110, 120, 220, 220, 60); ctx.fillStyle = '#111'; ctx.fill(); ctx.restore();
+    ctx.save(); rr(ctx, W4 / 2 - 110, 120, 220, 220, 60); ctx.clip(); ctx.drawImage(img, W4 / 2 - 110, 120, 220, 220); ctx.restore();
+  }
+  ctx.textAlign = 'center';
+  ctx.font = '26px InterS'; const kicker = `Endless  —  ${week}`; const pw = ctx.measureText(kicker).width + 70;
+  rr(ctx, W4 / 2 - pw / 2, 400, pw, 50, 25); ctx.fillStyle = dim(0.07); ctx.fill();
+  ctx.fillStyle = '#ffc94d'; ctx.beginPath(); ctx.arc(W4 / 2 - pw / 2 + 28, 425, 7, 0, 7); ctx.fill();
+  ctx.fillStyle = dim(0.8); ctx.fillText(kicker, W4 / 2 + 10, 434);
+  ctx.fillStyle = WHITE; ctx.font = '118px MontB'; ctx.fillText('Classifica.', W4 / 2, 580);
+  ctx.fillStyle = dim(0.55); ctx.font = '32px Inter'; ctx.fillText('I più attivi della settimana', W4 / 2, 640);
+  ctx.textAlign = 'left';
+  // trofeo | freccia | punto interrogativo, come nella grafica di prima
+  const s = 210, y = 730;
+  tile(ctx, 150, y, s, ['#3b2f6b', '#1c1838']); trophy(ctx, 150 + s / 2, y + s / 2 + 6, 150);
+  tile(ctx, W4 - 150 - s, y, s, ['#a77bff', '#7344e0']);
+  ctx.fillStyle = WHITE; ctx.font = '150px MontX'; ctx.textAlign = 'center'; ctx.fillText('?', W4 - 150 - s / 2, y + s / 2 + 54); ctx.textAlign = 'left';
+  ctx.strokeStyle = dim(0.35); ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(W4 / 2, y + 20); ctx.lineTo(W4 / 2, y + 130); ctx.stroke();
+  ctx.save(); ctx.shadowColor = '#7c4dff'; ctx.shadowBlur = 30; ctx.beginPath(); ctx.arc(W4 / 2, y + 200, 34, 0, 7); ctx.fillStyle = '#7c4dff'; ctx.fill(); ctx.restore();
+  ctx.strokeStyle = WHITE; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(W4 / 2, y + 184); ctx.lineTo(W4 / 2, y + 214); ctx.moveTo(W4 / 2 - 13, y + 202); ctx.lineTo(W4 / 2, y + 215); ctx.lineTo(W4 / 2 + 13, y + 202); ctx.stroke();
+  return c.toBuffer('image/png');
+}
+
+// 2. Premi: i tre ruoli con le stelle, come controllare il rank, quando esce.
+// prizes: [{ role, stars, perk }]
+export async function weeklyPrizes({ prizes, rankCommand = '/rank', channel = '# comandi', day = 'Domenica', hour = '12:00' }) {
+  const c = createCanvas(W4, H4); const ctx = c.getContext('2d');
+  weeklyBase(ctx);
+  glass(ctx, 60, 70, W4 - 120, 520, 44);
+  ctx.textAlign = 'center'; ctx.fillStyle = WHITE; ctx.font = '50px MontB'; ctx.fillText('Premi della settimana', W4 / 2, 160); ctx.textAlign = 'left';
+  const rowY = [200, 330, 450];
+  prizes.slice(0, 3).forEach((p, i) => {
+    const big = i === 0, x = 100, y = rowY[i], w = W4 - 200, h = big ? 112 : 100;
+    rr(ctx, x, y, w, h, h / 2); ctx.fillStyle = dim(big ? 0.09 : 0.06); ctx.fill();
+    rr(ctx, x + 0.75, y + 0.75, w - 1.5, h - 1.5, h / 2); ctx.strokeStyle = dim(0.1); ctx.lineWidth = 1.5; ctx.stroke();
+    if (big) trophy(ctx, x + 62, y + h / 2 + 4, 84); else medal(ctx, x + 58, y + h / 2 + 2, 74, i + 1);
+    let size = big ? 38 : 34;
+    do { ctx.font = `${size}px MontB`; size -= 1; } while (size > 22 && ctx.measureText(p.role).width > w - 330);
+    ctx.fillStyle = WHITE; ctx.fillText(fit(ctx, p.role, w - 320), x + 120, y + h / 2 - 2);
+    ctx.fillStyle = dim(0.55); ctx.font = '22px InterM'; ctx.fillText(fit(ctx, p.perk, w - 320), x + 120, y + h / 2 + 30);
+    pill(ctx, `+${Number(p.stars).toLocaleString('it-IT')} ★`, x + w - 24, y + (h - 46) / 2, { align: 'right', color: '#ffd46b', bg: 'rgba(255,200,80,0.14)', font: '24px InterS' });
+  });
+  glass(ctx, 60, 620, W4 - 120, 190, 44);
+  ctx.textAlign = 'center'; ctx.fillStyle = WHITE; ctx.font = '40px MontB'; ctx.fillText('Controlla il tuo rank!', W4 / 2, 690); ctx.textAlign = 'left';
+  ctx.font = '30px InterS'; const cw = ctx.measureText(rankCommand).width + 60;
+  const total = cw + 70 + 320, sx = (W4 - total) / 2;
+  rr(ctx, sx, 725, cw, 56, 28); ctx.fillStyle = 'rgba(124,77,255,0.25)'; ctx.fill(); ctx.fillStyle = '#c9b6ff'; ctx.fillText(rankCommand, sx + 30, 763);
+  ctx.save(); ctx.beginPath(); ctx.arc(sx + cw + 35, 753, 22, 0, 7); ctx.fillStyle = '#7c4dff'; ctx.fill(); ctx.strokeStyle = WHITE; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(sx + cw + 25, 753); ctx.lineTo(sx + cw + 45, 753); ctx.moveTo(sx + cw + 37, 745); ctx.lineTo(sx + cw + 45, 753); ctx.lineTo(sx + cw + 37, 761); ctx.stroke(); ctx.restore();
+  rr(ctx, sx + cw + 70, 725, 320, 56, 16); ctx.fillStyle = '#5865f2'; ctx.fill();
+  ctx.fillStyle = WHITE; ctx.font = '26px InterS'; ctx.fillText(fit(ctx, channel, 270), sx + cw + 100, 762);
+  ctx.textAlign = 'center'; ctx.fillStyle = dim(0.7); ctx.font = '40px MontB'; ctx.fillText(`Classifica ogni ${day}!`, W4 / 2, 900);
+  ctx.fillStyle = WHITE; ctx.font = '78px MontX'; ctx.fillText(`Ore ${hour}`, W4 / 2, 990); ctx.textAlign = 'left';
+  return c.toBuffer('image/png');
+}
+
+// 3. Podio: trofeo con il logo e i primi tre (avatar, nome, XP).
+// top: [{ name, avatar, xp }]
+export async function weeklyPodium({ logo, top }) {
+  const c = createCanvas(W4, H4); const ctx = c.getContext('2d');
+  weeklyBase(ctx);
+  const halo = ctx.createRadialGradient(W4 / 2, 200, 10, W4 / 2, 200, 300); halo.addColorStop(0, 'rgba(255,200,80,0.28)'); halo.addColorStop(1, 'rgba(255,200,80,0)');
+  ctx.fillStyle = halo; ctx.fillRect(0, 0, W4, 480);
+  trophy(ctx, W4 / 2, 210, 300, await image(logo));
+  glass(ctx, 50, 380, W4 - 100, 640, 48);
+  const rows = [{ y: 410, h: 210 }, { y: 640, h: 170 }, { y: 830, h: 170 }];
+  for (let i = 0; i < 3; i++) {
+    const p = top[i]; const { y, h } = rows[i]; const x = 80, w = W4 - 160;
+    rr(ctx, x, y, w, h, 36); ctx.fillStyle = dim(i === 0 ? 0.08 : 0.05); ctx.fill();
+    if (i === 0) { rr(ctx, x + 1, y + 1, w - 2, h - 2, 35); ctx.strokeStyle = 'rgba(255,210,110,0.4)'; ctx.lineWidth = 2; ctx.stroke(); }
+    if (i === 0) trophy(ctx, x + 90, y + h / 2 + 6, 140); else medal(ctx, x + 82, y + h / 2 + 4, 118, i + 1);
+    const av = p ? await image(p.avatar) : null, as = i === 0 ? 112 : 92, ax = x + 175, ay = y + (h - as) / 2;
+    ctx.save(); ctx.beginPath(); ctx.arc(ax + as / 2, ay + as / 2, as / 2, 0, 7);
+    if (av) { ctx.clip(); ctx.drawImage(av, ax, ay, as, as); } else { ctx.fillStyle = dim(0.08); ctx.fill(); }
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(ax + as / 2, ay + as / 2, as / 2 + 3, 0, 7); ctx.strokeStyle = PODIUM_COLORS[i][0]; ctx.lineWidth = 4; ctx.stroke();
+    const tx = ax + as + 28, tw = x + w - tx - 30;
+    if (p) {
+      let size = i === 0 ? 50 : 42;
+      do { ctx.font = `${size}px MontB`; size -= 1; } while (size > 26 && ctx.measureText(p.name).width > tw);
+      ctx.fillStyle = WHITE; ctx.fillText(fit(ctx, p.name, tw), tx, y + h / 2 + 2);
+      ctx.fillStyle = PODIUM_COLORS[i][0]; ctx.font = `${i === 0 ? 28 : 25}px InterS`;
+      ctx.fillText(`${Number(p.xp).toLocaleString('it-IT')} XP questa settimana`, tx, y + h / 2 + 42);
+    } else {
+      ctx.fillStyle = dim(0.35); ctx.font = '36px MontB'; ctx.fillText('Posto libero', tx, y + h / 2 + 12);
+    }
+  }
+  return c.toBuffer('image/png');
+}

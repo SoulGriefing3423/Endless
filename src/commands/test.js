@@ -9,6 +9,7 @@ import { clearTestJail, isOwner, isTester, testJailRow } from '../lib/testmode.j
 import { fail } from '../lib/commandUtils.js';
 import { tag } from '../lib/banners.js';
 import { e } from '../lib/theme.js';
+import { runWeekly } from '../lib/weekly.js';
 
 const reply = (i, text) => {
   const payload = { embeds: [tag(new EmbedBuilder(), 'test').setColor(0x8a90b8).setDescription(text)], flags: MessageFlags.Ephemeral };
@@ -29,6 +30,8 @@ export default {
       .addIntegerOption((o) => o.setName('serie').setDescription('Giorni di fila già fatti').setRequired(true).setMinValue(0).setMaxValue(365)))
     .addSubcommand((s) => s.setName('prigione').setDescription('Il pannello della prigione: puoi premere tutto con un ban finto'))
     .addSubcommand((s) => s.setName('colori').setDescription('Ripubblica il pannello del canale colori'))
+    .addSubcommand((s) => s.setName('classifica').setDescription('La classifica settimanale: anteprima solo per te, o pubblicala adesso')
+      .addBooleanOption((o) => o.setName('pubblica').setDescription('Pubblica davvero: ruoli, stelle e XP della settimana azzerati (di base no)')))
     .addSubcommand((s) => s.setName('reset').setDescription('Ti rimette a zero: livello, stelle, giornaliero e ban finto'))
     .addSubcommand((s) => s.setName('accesso').setDescription('Dai o togli la modalità test a qualcuno (solo owner)')
       .addUserOption((o) => o.setName('utente').setDescription('Chi').setRequired(true))
@@ -75,6 +78,19 @@ export default {
       await saveFile('meta/colori', Buffer.from('null'));
       const r = await publishColors(i.guild);
       return reply(i, r.skipped ? `${e.attenzione} ${r.skipped}` : `${e.spunta} Pannello colori pubblicato in **#${r.channel}** (${r.published} messaggi).`);
+    }
+    if (sub === 'classifica') {
+      if (i.options.getBoolean('pubblica') && !isOwner(i.member)) return reply(i, `${e.croce} Pubblicarla davvero può farlo solo l'owner.`);
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
+      if (!i.options.getBoolean('pubblica')) {
+        const r = await runWeekly(i.guild, { preview: true });
+        if (r.empty) return reply(i, `${e.info} Nessuno ha ancora XP questa settimana: l'anteprima è vuota.`);
+        const { flags, ...rest } = r.payload;
+        return i.editReply({ ...rest, flags, allowedMentions: { parse: [] } });
+      }
+      const r = await runWeekly(i.guild);
+      return reply(i, r.empty ? `${e.info} Nessuno aveva XP questa settimana: niente post, si riparte da adesso.`
+        : `${e.spunta} Classifica ${r.posted ? `pubblicata in **#${r.channel}**` : '**non pubblicata** (canale classifica non trovato)'}: ${r.top.join(', ')}. XP della settimana azzerati.`);
     }
     if (sub === 'reset') {
       await i.deferReply({ flags: MessageFlags.Ephemeral });

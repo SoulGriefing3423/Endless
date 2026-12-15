@@ -13,6 +13,7 @@ import { colorDot } from './cards.js';
 import { ensureEmojis } from './emojis.js';
 import { loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
+import { findText } from './channels.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../assets/colori');
 const LAYOUT = 'v1';
@@ -53,7 +54,15 @@ async function colorEmojis(client, guild) {
   return (await ensureEmojis(client, list)).emojis;
 }
 
-function buildMessages(guild, emojis) {
+// Il "torna alla Guida Turistica": lo stesso link del regolamento, se no il canale della guida.
+export async function guideLink(guild) {
+  const back = JSON.parse((await loadFile('meta/regolamento'))?.toString() ?? 'null')?.back;
+  if (back?.url) return { url: back.url, emoji: back.emoji ?? null };
+  const guida = findText(guild, (n) => /・guida$/i.test(n)) ?? findText(guild, 'guida');
+  return guida ? { url: `https://discord.com/channels/${guild.id}/${guida.id}`, emoji: null } : null;
+}
+
+function buildMessages(guild, emojis, back) {
   return FAMILIES.map((f, n) => {
     const roles = familyRoles(guild, f);
     const name = `${f.key}.png`;
@@ -70,6 +79,7 @@ function buildMessages(guild, emojis) {
     if (n === FAMILIES.length - 1) {
       components.push(new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('colori:clear').setLabel('Togli il colore').setStyle(ButtonStyle.Secondary).setEmoji('✖️'),
+        ...(back ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(back.url).setLabel('Torna alla Guida Turistica').setEmoji(back.emoji ?? '🔙')] : []),
       ));
     } else {
       // il divisore vuoto stacca una famiglia dall'altra, come nel canale di prima
@@ -80,11 +90,11 @@ function buildMessages(guild, emojis) {
   });
 }
 
-function versionOf(guild, emojis) {
+function versionOf(guild, emojis, back) {
   const roles = allColorRoles(guild).map((r) => `${r.id}:${r.color}`).join();
   const imgs = FAMILIES.map((f) => createHash('sha1').update(file(`${f.key}.png`)).digest('hex')).join();
   const ems = Object.values(emojis).map((x) => x.emoji.id).join();
-  return createHash('sha1').update(LAYOUT + roles + imgs + ems).digest('hex');
+  return createHash('sha1').update(LAYOUT + roles + imgs + ems + (back?.url ?? '')).digest('hex');
 }
 
 export async function publishColors(guild) {
@@ -92,11 +102,12 @@ export async function publishColors(guild) {
   if (!channel) return { skipped: 'non trovo la copia del canale colori (servono due canali "colori", o impostalo nelle impostazioni)' };
   if (!allColorRoles(guild).length) return { skipped: 'non trovo i ruoli dei colori' };
   const emojis = await colorEmojis(guild.client, guild);
-  const version = versionOf(guild, emojis);
+  const back = await guideLink(guild);
+  const version = versionOf(guild, emojis, back);
   const meta = JSON.parse((await loadFile('meta/colori'))?.toString() ?? 'null');
   if (meta?.version === version && meta.channel === channel.id) return { skipped: 'già aggiornato', channel: channel.name };
 
-  const payloads = buildMessages(guild, emojis);
+  const payloads = buildMessages(guild, emojis, back);
   const ids = getSettings('colors').messages;
   const existing = meta?.channel === channel.id
     ? (await Promise.all(ids.map((id) => channel.messages.fetch(id).catch(() => null)))).filter(Boolean)

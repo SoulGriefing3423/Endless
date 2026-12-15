@@ -13,6 +13,7 @@ import { publishColors } from '../lib/colors.js';
 import { publishRules } from '../lib/rulebook.js';
 import { loadOpenTickets, publishTicketPanel, startTicketTimer } from '../lib/tickets.js';
 import { publishDescription, publishRequirements, startPartnerTimer } from '../lib/partners.js';
+import { startWeeklyTimer } from '../lib/weekly.js';
 
 export default {
   name: Events.ClientReady,
@@ -23,6 +24,7 @@ export default {
     startVoiceXp(client, config.guildId);
     startTicketTimer(client, config.guildId);
     startPartnerTimer(client, config.guildId);
+    startWeeklyTimer(client, config.guildId);
     await loadOpenTickets().then((n) => n && console.log(`🎫 Ticket aperti: ${n}`)).catch((err) => console.error('Ticket:', err.message));
     const guild = client.guilds.cache.get(config.guildId);
     await registerCommands(client).catch((err) => console.error('Registrazione comandi fallita:', err.message));
@@ -39,9 +41,6 @@ export default {
     await setupMedia(guild)
       .then((r) => console.log(r.skipped ? `📷 Media: ${r.skipped}` : `📷 Media dal ruolo ${r.role}: ${r.changed} canali aggiornati`))
       .catch((err) => console.error('Media:', err.message));
-    await publishColors(guild)
-      .then((r) => console.log(r.skipped ? `🎨 Colori: ${r.skipped}` : `🎨 Colori pubblicati in #${r.channel} (${r.published} messaggi)`))
-      .catch((err) => console.error('Colori:', err.message));
 
     // Partnership e ticket: la prima volta i canali vengono clonati e i
     // vecchi vanno in archivio (privati). Prima i requisiti, che citano il
@@ -78,5 +77,10 @@ export default {
     await publishRules(guild)
       .then((r) => console.log(r.skipped ? `📜 Regolamento: ${r.skipped}` : `📜 Regolamento pubblicato (${r.published} messaggi, pulsante indietro: ${r.back ? `${r.back.url} (da ${r.backFrom})` : 'non trovato'})${r.notes.length ? ` ・ ${r.notes.join(' ・ ')}` : ''}`))
       .catch((err) => console.error('Regolamento:', err.message));
+
+    // Colori dopo il regolamento: il "torna alla Guida" usa lo stesso link.
+    await publishColors(guild)
+      .then((r) => console.log(r.skipped ? `🎨 Colori: ${r.skipped}` : `🎨 Colori pubblicati in #${r.channel} (${r.published} messaggi)`))
+      .catch((err) => console.error('Colori:', err.message));
   },
 };

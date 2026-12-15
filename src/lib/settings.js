@@ -129,6 +129,23 @@ export const DEFAULTS = {
     blacklist: [], // server con cui non si fa partnership
   },
 
+  // Classifica settimanale: domenica alle 12 (ora italiana) in "・classifica".
+  weekly: {
+    enabled: true,
+    channel: null,
+    day: 0, // 0 = domenica
+    hour: 12,
+    firstRole: null, // se vuoto: "Member Of The Week"
+    secondRole: null, // se vuoto: "Argento della Settimana" (creato dal bot)
+    thirdRole: null, // se vuoto: "Bronzo della Settimana" (creato dal bot)
+    prize1: 2500, // stelle
+    prize2: 1500,
+    prize3: 1000,
+    boost1: 50, // % di XP in più per la settimana
+    boost2: 25,
+    boost3: 10,
+  },
+
   // Modalità test: l'owner del server e chi aggiunge con /test accesso.
   test: { users: [] },
 
