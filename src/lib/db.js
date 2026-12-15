@@ -61,6 +61,9 @@ const SCHEMA = (pg) => {
     days TEXT, frozen TEXT, freezes INTEGER NOT NULL DEFAULT 0, total_days INTEGER NOT NULL DEFAULT 0,
     messages ${big} NOT NULL DEFAULT 0, dm_off INTEGER NOT NULL DEFAULT 0, reminded_day TEXT, lost INTEGER NOT NULL DEFAULT 0, lost_day TEXT
   );
+  -- Vocali temporanee: chi è il proprietario e dov'è il pannello; preferenze per la prossima volta.
+  CREATE TABLE IF NOT EXISTS temp_voice (channel_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, hub_id TEXT, panel_id TEXT, created_at ${big} NOT NULL);
+  CREATE TABLE IF NOT EXISTS voice_prefs (user_id TEXT PRIMARY KEY, name TEXT, locked INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0);
   -- Ticket: uno per canale. answers = risposte del modulo (JSON).
   CREATE TABLE IF NOT EXISTS tickets (
     id ${id}, number INTEGER NOT NULL, channel_id TEXT, user_id TEXT NOT NULL, type TEXT NOT NULL,

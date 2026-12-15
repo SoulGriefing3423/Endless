@@ -70,6 +70,13 @@ export const DEFAULTS = {
     thread: '1205202446104928267', // thread del regolamento (Guida Turistica)
     messages: [], // messaggi del regolamento pubblicati dal bot
   },
+  // Vocali temporanee: entri in "🔊・Crea una Max N" e ti crea una vocale in "Temp vc".
+  tempVoice: {
+    enabled: true,
+    category: null, // se vuoto: la categoria "Temp vc"
+    hubs: [], // se vuoto: le vocali "Crea una…" in "Joina per Creare"
+  },
+
   // Regolamento dello staff in "📰・regolamento-staff" (la prima volta il canale viene clonato).
   staffRules: {
     channel: null,

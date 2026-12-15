@@ -16,6 +16,7 @@ import { loadOpenTickets, publishTicketPanel, startTicketTimer } from '../lib/ti
 import { publishDescription, publishRequirements, startPartnerTimer } from '../lib/partners.js';
 import { startWeeklyTimer } from '../lib/weekly.js';
 import { startStreakTimer } from '../lib/streak.js';
+import { startTempVoice } from '../lib/tempvoice.js';
 import { publishAccountPanel } from '../lib/account.js';
 
 export default {
@@ -29,6 +30,8 @@ export default {
     startPartnerTimer(client, config.guildId);
     startWeeklyTimer(client, config.guildId);
     startStreakTimer(client, config.guildId);
+    const vcGuild = client.guilds.cache.get(config.guildId);
+    if (vcGuild) await startTempVoice(vcGuild).then((r) => console.log(`🔊 Vocali temporanee: ${r.hubs} canali "crea", ${r.active} attive${r.created ? `, ${r.created} create adesso` : ''}`)).catch((err) => console.error('Vocali temporanee:', err.message));
     await loadOpenTickets().then((n) => n && console.log(`🎫 Ticket aperti: ${n}`)).catch((err) => console.error('Ticket:', err.message));
     const guild = client.guilds.cache.get(config.guildId);
     await registerCommands(client).catch((err) => console.error('Registrazione comandi fallita:', err.message));

@@ -43,6 +43,7 @@ export const TOPICS = {
   partner: { title: 'Partnership', icon: 'link', colors: GREEN },
   'partner-rimossa': { title: 'Partnership tolta', icon: 'link', colors: RED },
   streak: { title: 'Streak', icon: 'flame', colors: FIRE },
+  vocale: { title: 'Vocale temporanea', icon: 'mic', colors: BLUE },
   account: { title: 'Il mio account', icon: 'card', colors: BLUE },
 };
 
