@@ -4,6 +4,7 @@ import { getRule, searchRules, stepText, RECIDIVA_GIORNI } from '../lib/rules.js
 import { sanction } from '../lib/sanction.js';
 import { fail } from '../lib/commandUtils.js';
 import { e } from '../lib/theme.js';
+import { tag } from '../lib/banners.js';
 
 const COLORS = { warn: 0xf9c23c, mute: 0xf28b2c, ban: 0xe4293e };
 
@@ -44,7 +45,7 @@ export default {
     if (expires) lines.push(`${e.timer} Fine: <t:${Math.floor(expires / 1000)}:R>`);
     lines.push(`${e.arrow} La prossima volta: **${stepText(next)}**`);
     return interaction.editReply({
-      embeds: [new EmbedBuilder().setColor(COLORS[step.type]).setDescription(lines.join('\n')).setFooter({ text: `Endless ・ Caso #${caseId}` }).setTimestamp()],
+      embeds: [tag(new EmbedBuilder(), step.type).setColor(COLORS[step.type]).setDescription(lines.join('\n')).setFooter({ text: `Endless ・ Caso #${caseId}` }).setTimestamp()],
       allowedMentions: { parse: [] },
     });
   },

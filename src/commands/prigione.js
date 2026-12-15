@@ -3,6 +3,7 @@ import { appealChannel, durationText, listJail, setupJail } from '../lib/jail.js
 import { updateSettings } from '../lib/settings.js';
 import { fail, ok } from '../lib/commandUtils.js';
 import { embed, e } from '../lib/theme.js';
+import { tag } from '../lib/banners.js';
 
 export default {
   data: new SlashCommandBuilder()
@@ -22,7 +23,7 @@ export default {
       const rows = await listJail();
       const lines = rows.slice(0, 25).map((r) => `・ <@${r.user_id}> ・ ${durationText(r)}\n${e.reply} ${r.reason ?? 'Nessun motivo'}${r.appeal_status === 'pending' ? ` ・ ${e.transfer} appello in attesa` : ''}`);
       return interaction.reply({
-        embeds: [embed().setDescription(`# ${e.hammer} **Prigione**\n${e.reply} ${rows.length} detenut${rows.length === 1 ? 'o/a' : 'i'}\n\n${lines.join('\n') || '*Vuota, tutti bravi!*'}`)],
+        embeds: [tag(embed(), 'prigione').setDescription(`# ${e.hammer} **Prigione**\n${e.reply} ${rows.length} detenut${rows.length === 1 ? 'o/a' : 'i'}\n\n${lines.join('\n') || '*Vuota, tutti bravi!*'}`)],
         flags: MessageFlags.Ephemeral,
       });
     }

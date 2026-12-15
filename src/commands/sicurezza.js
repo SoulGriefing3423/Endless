@@ -3,6 +3,7 @@ import { getSettings, updateSettings } from '../lib/settings.js';
 import { isLocked, logChannel, quarantineRole } from '../lib/security.js';
 import { fail, ok } from '../lib/commandUtils.js';
 import { e } from '../lib/theme.js';
+import { tag } from '../lib/banners.js';
 
 const SYSTEMS = [
   { name: 'Anti-nuke', value: 'antinuke' },
@@ -17,7 +18,7 @@ async function statusEmbed(guild) {
   const log = logChannel(guild);
   const qr = quarantineRole(guild);
   const n = s.antinuke.limits;
-  return new EmbedBuilder()
+  return tag(new EmbedBuilder(), 'sicurezza')
     .setColor(0x2b2d31)
     .setDescription([
       `# ${e.mod} Sicurezza di Endless`,

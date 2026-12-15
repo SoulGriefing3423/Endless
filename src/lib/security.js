@@ -1,4 +1,5 @@
 import { ChannelType, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
+import { tag } from './banners.js';
 import { get, all, run } from './db.js';
 import { getSettings } from './settings.js';
 import { e, theme } from './theme.js';
@@ -54,21 +55,21 @@ export async function addCase(type, userId, modId, reason = null, duration = nul
 }
 
 const TYPE = {
-  ban: { label: 'Utente bannato', emoji: e.hammer, color: 0xe4293e },
-  unban: { label: 'Ban rimosso', emoji: e.unban, color: 0x21eb59 },
-  kick: { label: 'Utente espulso', emoji: e.hammer, color: 0xf98d1f },
-  timeout: { label: 'Utente mutato', emoji: e.mute, color: 0xf9c23c },
-  untimeout: { label: 'Mute rimosso', emoji: e.mute, color: 0x21eb59 },
-  warn: { label: 'Avvertimento', emoji: e.rules, color: 0xf9c23c },
-  quarantine: { label: 'Utente in quarantena', emoji: e.mod, color: 0xf92f60 },
-  unquarantine: { label: 'Quarantena rimossa', emoji: e.verified, color: 0x21eb59 },
-  lockdown: { label: 'Server in lockdown', emoji: e.timer, color: 0xe4293e },
-  unlock: { label: 'Lockdown terminato', emoji: e.verified, color: 0x21eb59 },
-  antinuke: { label: 'Anti-nuke', emoji: e.mod, color: 0xe4293e },
-  antiraid: { label: 'Anti-raid', emoji: e.mod, color: 0xe4293e },
-  antispam: { label: 'Anti-spam', emoji: e.mute, color: 0xf9c23c },
-  clear: { label: 'Messaggi eliminati', emoji: e.chat, color: theme.colors.primary },
-  info: { label: 'Sicurezza', emoji: e.verified, color: theme.colors.primary },
+  ban: { label: 'Utente bannato', emoji: e.hammer, color: 0xe4293e, banner: 'ban' },
+  unban: { label: 'Ban rimosso', emoji: e.unban, color: 0x21eb59, banner: 'revoca' },
+  kick: { label: 'Utente espulso', emoji: e.hammer, color: 0xf98d1f, banner: 'kick' },
+  timeout: { label: 'Utente mutato', emoji: e.mute, color: 0xf9c23c, banner: 'mute' },
+  untimeout: { label: 'Mute rimosso', emoji: e.mute, color: 0x21eb59, banner: 'revoca' },
+  warn: { label: 'Avvertimento', emoji: e.rules, color: 0xf9c23c, banner: 'warn' },
+  quarantine: { label: 'Utente in quarantena', emoji: e.mod, color: 0xf92f60, banner: 'allarme' },
+  unquarantine: { label: 'Quarantena rimossa', emoji: e.verified, color: 0x21eb59, banner: 'revoca' },
+  lockdown: { label: 'Server in lockdown', emoji: e.timer, color: 0xe4293e, banner: 'allarme' },
+  unlock: { label: 'Lockdown terminato', emoji: e.verified, color: 0x21eb59, banner: 'sicurezza' },
+  antinuke: { label: 'Anti-nuke', emoji: e.mod, color: 0xe4293e, banner: 'allarme' },
+  antiraid: { label: 'Anti-raid', emoji: e.mod, color: 0xe4293e, banner: 'allarme' },
+  antispam: { label: 'Anti-spam', emoji: e.mute, color: 0xf9c23c, banner: 'sicurezza' },
+  clear: { label: 'Messaggi eliminati', emoji: e.chat, color: theme.colors.primary, banner: 'pulizia' },
+  info: { label: 'Sicurezza', emoji: e.verified, color: theme.colors.primary, banner: 'sicurezza' },
 };
 
 const fmtDuration = (ms) => {
@@ -95,7 +96,7 @@ export function caseEmbed({ type, user, mod, reason, duration, caseId, rule, ext
   if (duration) lines.push(`${e.timer} Durata: **${fmtDuration(duration)}**`);
   if (reason) lines.push(`${e.reply} Motivo: ${reason}`);
   lines.push(...extra);
-  return new EmbedBuilder()
+  return tag(new EmbedBuilder(), t.banner)
     .setColor(t.color)
     .setDescription(lines.join('\n'))
     .setFooter({ text: caseId ? `Endless ・ Caso #${caseId}` : 'Endless ・ Sicurezza' })
@@ -118,7 +119,7 @@ export async function recordAction(guild, { type, user, mod, reason, duration, d
     if (rule) lines.push(`${e.rules} Regola infranta: **${rule.code} · ${rule.title}**`);
     if (duration) lines.push(`${e.timer} Durata: **${fmtDuration(duration)}**`);
     if (reason) lines.push(`${e.reply} Motivo: ${reason}`);
-    await user.send({ embeds: [new EmbedBuilder().setColor(t.color).setDescription(lines.join('\n'))] }).catch(() => {});
+    await user.send({ embeds: [tag(new EmbedBuilder(), t.banner).setColor(t.color).setDescription(lines.join('\n'))] }).catch(() => {});
   }
   await sendLog(guild, { type, user, mod: mod ?? guild.client.user, reason, duration, caseId, extra, rule });
   return caseId;

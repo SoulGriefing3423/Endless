@@ -1,5 +1,6 @@
 import { EmbedBuilder, MessageFlags } from 'discord.js';
 import { e } from './theme.js';
+import { tag } from './banners.js';
 
 export const DURATIONS = [
   { name: '1 minuto', value: 60_000 },
@@ -16,7 +17,7 @@ export const DURATIONS = [
 
 export function fail(interaction, text) {
   const payload = {
-    embeds: [new EmbedBuilder().setColor(0xe4293e).setDescription(`${e.mod} ${text}`)],
+    embeds: [tag(new EmbedBuilder(), 'errore').setColor(0xe4293e).setDescription(`${e.mod} ${text}`)],
     flags: MessageFlags.Ephemeral,
   };
   return interaction.deferred || interaction.replied ? interaction.editReply(payload) : interaction.reply(payload);

@@ -3,6 +3,9 @@ import { config } from './config.js';
 import { loadModules } from './lib/loader.js';
 import { startDashboard } from './dashboard/server.js';
 import { loadSettings } from './lib/settings.js';
+import { installBanners } from './lib/banners.js';
+
+installBanners();
 
 await loadSettings();
 

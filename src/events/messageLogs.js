@@ -2,6 +2,7 @@ import { EmbedBuilder, Events } from 'discord.js';
 import { getSettings } from '../lib/settings.js';
 import { logChannel } from '../lib/security.js';
 import { e } from '../lib/theme.js';
+import { tag } from '../lib/banners.js';
 
 const cut = (text, n = 1000) => (text.length > n ? text.slice(0, n) + '…' : text);
 
@@ -21,7 +22,7 @@ export default {
     ];
     if (message.attachments.size) lines.push(`${e.reply} Allegati: ${message.attachments.map((a) => a.name).join(', ')}`);
     await channel
-      .send({ embeds: [new EmbedBuilder().setColor(0x2b2d31).setDescription(lines.join('\n')).setTimestamp()], allowedMentions: { parse: [] } })
+      .send({ embeds: [tag(new EmbedBuilder(), 'log').setColor(0x2b2d31).setDescription(lines.join('\n')).setTimestamp()], allowedMentions: { parse: [] } })
       .catch(() => {});
   },
 };

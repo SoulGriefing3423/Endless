@@ -4,6 +4,7 @@ import { caseEmbed, checkHierarchy, recordAction } from '../lib/security.js';
 import { fail, ok } from '../lib/commandUtils.js';
 import { e } from '../lib/theme.js';
 import { getRule, searchRules } from '../lib/rules.js';
+import { tag } from '../lib/banners.js';
 
 export default {
   data: new SlashCommandBuilder()
@@ -58,7 +59,7 @@ export default {
         const off = r.type === 'warn' && !r.active ? ' ~~annullato~~' : '';
         lines.push(`\`#${r.id}\` **${r.type}**${off} ・ ${when} ・ <@${r.mod_id}>`, `${e.reply} ${r.reason ?? '—'}`);
       }
-      return interaction.reply({ embeds: [new EmbedBuilder().setColor(0x2b2d31).setThumbnail(user.displayAvatarURL()).setDescription(lines.join('\n'))], flags: MessageFlags.Ephemeral });
+      return interaction.reply({ embeds: [tag(new EmbedBuilder(), 'warn').setColor(0x2b2d31).setThumbnail(user.displayAvatarURL()).setDescription(lines.join('\n'))], flags: MessageFlags.Ephemeral });
     }
 
     const id = interaction.options.getInteger('caso', true);

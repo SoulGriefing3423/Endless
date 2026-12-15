@@ -6,6 +6,7 @@ import { getSettings } from '../lib/settings.js';
 import { loadFile } from '../lib/db.js';
 import { config } from '../config.js';
 import { syncProfile } from '../lib/profile.js';
+import { setBannerLogo } from '../lib/banners.js';
 import { publishRules } from '../lib/rulebook.js';
 
 export default {
@@ -19,6 +20,7 @@ export default {
     if (!guild) return;
     await cacheInvites(guild).catch(() => {});
     await syncProfile(client, guild).catch((err) => console.error('Profilo:', err.message));
+    await setBannerLogo(guild.iconURL({ extension: 'png', size: 256 })).catch(() => {});
 
     // Benvenuto: copiamo quello che c'è già in ・general (se manca, se mancano
     // le immagini o se era stato preso da un'altra chat).

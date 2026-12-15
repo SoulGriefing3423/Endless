@@ -13,6 +13,7 @@ import { rulesBanner, rulesHeader } from './cards.js';
 import { getSettings, updateSettings } from './settings.js';
 import { listFiles, loadFile, saveFile } from './db.js';
 import { logChannel } from './security.js';
+import { tag } from './banners.js';
 
 const LAYOUT = 'v4'; // cambiarlo ripubblica tutto
 const COLORS = [0x5865f2, 0x1fbf8f, 0xf29b30, 0xf0507a, 0x8b5cf6, 0x3a3f5c];
@@ -159,7 +160,7 @@ export async function publishRules(guild) {
     const backup = JSON.stringify(messages.map(snapshot), null, 1);
     await saveFile(`backup/regolamento-${Date.now()}.json`, Buffer.from(backup));
     await logChannel(guild)?.send({
-      embeds: [new EmbedBuilder().setColor(0x5865f2).setDescription(`📜 **Regolamento aggiornato** in ${thread}\nQui c'è la copia dei messaggi di prima, nel caso servisse.`)],
+      embeds: [tag(new EmbedBuilder(), 'regolamento').setColor(0x5865f2).setDescription(`**Regolamento aggiornato** 📜 in ${thread}\nQui c'è la copia dei messaggi di prima, nel caso servisse.`)],
       files: [new AttachmentBuilder(Buffer.from(backup), { name: 'regolamento-vecchio.json' })],
     }).catch(() => {});
     for (const m of messages.values()) {

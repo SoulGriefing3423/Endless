@@ -283,6 +283,33 @@ function topicIcon(ctx, kind, x, y, s) {
   } else if (kind === 'mic') {
     ctx.roundRect(-14, -44, 28, 52, 14); ctx.fill();
     ctx.beginPath(); ctx.moveTo(-28, -4); ctx.quadraticCurveTo(-28, 26, 0, 26); ctx.quadraticCurveTo(28, 26, 28, -4); ctx.moveTo(0, 26); ctx.lineTo(0, 42); ctx.moveTo(-14, 42); ctx.lineTo(14, 42); ctx.stroke();
+  } else if (kind === 'hammer') {
+    ctx.rotate(-Math.PI / 4); ctx.roundRect(-30, -40, 60, 26, 6); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(0, 44); ctx.lineWidth = 13; ctx.stroke();
+  } else if (kind === 'micoff') {
+    ctx.roundRect(-14, -44, 28, 52, 14); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-28, -4); ctx.quadraticCurveTo(-28, 26, 0, 26); ctx.quadraticCurveTo(28, 26, 28, -4); ctx.moveTo(0, 26); ctx.lineTo(0, 42); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-40, -40); ctx.lineTo(40, 40); ctx.strokeStyle = '#07070b'; ctx.lineWidth = 20; ctx.stroke();
+    ctx.strokeStyle = WHITE; ctx.lineWidth = 9; ctx.stroke();
+  } else if (kind === 'alert') {
+    ctx.moveTo(0, -42); ctx.lineTo(44, 36); ctx.lineTo(-44, 36); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(0, 10); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 24, 5, 0, 7); ctx.fill();
+  } else if (kind === 'check') {
+    ctx.arc(0, 0, 42, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(-5, 14); ctx.lineTo(20, -14); ctx.stroke();
+  } else if (kind === 'door') {
+    ctx.moveTo(6, -42); ctx.lineTo(-34, -42); ctx.lineTo(-34, 42); ctx.lineTo(6, 42); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(42, 0); ctx.moveTo(26, -16); ctx.lineTo(42, 0); ctx.lineTo(26, 16); ctx.stroke();
+  } else if (kind === 'mail') {
+    ctx.roundRect(-46, -32, 92, 64, 12); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-38, -22); ctx.lineTo(0, 8); ctx.lineTo(38, -22); ctx.stroke();
+  } else if (kind === 'lock') {
+    ctx.roundRect(-36, -8, 72, 52, 12); ctx.fill(); ctx.beginPath(); ctx.moveTo(-22, -8); ctx.lineTo(-22, -22); ctx.arc(0, -22, 22, Math.PI, 0); ctx.lineTo(22, -8); ctx.stroke();
+  } else if (kind === 'book') {
+    ctx.roundRect(-38, -42, 76, 84, 10); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-20, -16); ctx.lineTo(20, -16); ctx.moveTo(-20, 4); ctx.lineTo(12, 4); ctx.stroke();
+  } else if (kind === 'doc') {
+    ctx.moveTo(-32, -44); ctx.lineTo(14, -44); ctx.lineTo(34, -24); ctx.lineTo(34, 44); ctx.lineTo(-32, 44); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); for (const y of [-12, 6, 24]) { ctx.moveTo(-16, y); ctx.lineTo(18, y); } ctx.stroke();
+  } else if (kind === 'sparkle') {
+    ctx.moveTo(0, -46); ctx.quadraticCurveTo(6, -6, 46, 0); ctx.quadraticCurveTo(6, 6, 0, 46); ctx.quadraticCurveTo(-6, 6, -46, 0); ctx.quadraticCurveTo(-6, -6, 0, -46); ctx.fill();
   } else if (kind === 'shield') {
     ctx.moveTo(0, -44); ctx.lineTo(36, -30); ctx.lineTo(36, 0); ctx.quadraticCurveTo(34, 30, 0, 44); ctx.quadraticCurveTo(-34, 30, -36, 0); ctx.lineTo(-36, -30); ctx.closePath(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-3, 11); ctx.lineTo(16, -10); ctx.stroke();
@@ -290,10 +317,10 @@ function topicIcon(ctx, kind, x, y, s) {
   ctx.restore();
 }
 
-export function rulesBanner(index, name) {
+// Banner generico: { title, icon, colors: [c1, c2], number?, logo? (immagine già caricata) }
+export function banner({ title: name, icon, colors: [c1, c2], number = null, logo = null }) {
   const W = 1600, H = 200;
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
-  const [c1, c2] = CATEGORY_COLORS[index % CATEGORY_COLORS.length];
   ctx.fillStyle = '#07070b'; ctx.fillRect(0, 0, W, H);
   // fascia colorata in diagonale a sinistra e curva a destra, come i banner della Guida
   ctx.save();
@@ -312,7 +339,7 @@ export function rulesBanner(index, name) {
   ctx.fillStyle = dim(0.05);
   for (let i = 0; i < 140; i++) ctx.fillRect((i * 9301 + 49297) % W, (i * 233280 + 1234) % H, 2, 2);
   // numero grande sbiadito nella fascia di sinistra
-  ctx.fillStyle = dim(0.22); ctx.font = '210px MontX'; ctx.fillText(String(index + 1), 60, H + 22);
+  if (number !== null) { ctx.fillStyle = dim(0.22); ctx.font = '210px MontX'; ctx.fillText(String(number), 60, H + 22); }
 
   // al centro: icona dell'argomento + nome della sezione
   let size = 86;
@@ -324,8 +351,12 @@ export function rulesBanner(index, name) {
   const gloss = ctx.createLinearGradient(0, y, 0, y + s * 0.6); gloss.addColorStop(0, dim(0.3)); gloss.addColorStop(1, dim(0));
   rr(ctx, x, y, s, s, 36); ctx.fillStyle = gloss; ctx.fill();
   rr(ctx, x + 1, y + 1, s - 2, s - 2, 35); ctx.strokeStyle = dim(0.35); ctx.lineWidth = 2; ctx.stroke();
-  topicIcon(ctx, CATEGORY_ICONS[index % CATEGORY_ICONS.length], x + s / 2, y + s / 2, s * 0.62);
+  if (logo) { ctx.save(); rr(ctx, x + 6, y + 6, s - 12, s - 12, 30); ctx.clip(); ctx.drawImage(logo, x + 6, y + 6, s - 12, s - 12); ctx.restore(); }
+  else topicIcon(ctx, icon, x + s / 2, y + s / 2, s * 0.62);
   ctx.save(); ctx.shadowColor = `${c1}aa`; ctx.shadowBlur = 30;
   ctx.fillStyle = WHITE; ctx.fillText(label, x + s + gap, H / 2 + size * 0.36); ctx.restore();
   return c.toBuffer('image/png');
 }
+
+export const rulesBanner = (index, name) => banner({ title: name, icon: CATEGORY_ICONS[index % CATEGORY_ICONS.length], colors: CATEGORY_COLORS[index % CATEGORY_COLORS.length], number: index + 1 });
+export const loadLogo = image;

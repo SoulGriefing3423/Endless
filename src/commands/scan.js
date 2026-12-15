@@ -13,7 +13,7 @@ export default {
     const snapshot = await scanGuild(interaction.guild);
     const report = buildReport(snapshot);
     await interaction.editReply({
-      embeds: [embed().setTitle('🔍 Scansione completata').setDescription(
+      embeds: [embed().setTitle('Scansione completata 🔍').setDescription(
         `**${snapshot.bots.length}** bot esterni: ${snapshot.bots.map((b) => b.name).join(', ') || 'nessuno'}\n` +
         `**${snapshot.roles.length}** ruoli · **${snapshot.structure.reduce((n, g) => n + g.channels.length, 0)}** canali · **${snapshot.emojis.length}** emoji`,
       )],

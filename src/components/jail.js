@@ -8,6 +8,7 @@ import { appealWebhook, canJudge, durationText, getJail, jailCard, release } fro
 import { fail } from '../lib/commandUtils.js';
 import { e } from '../lib/theme.js';
 import { fmtMs, getRule } from '../lib/rules.js';
+import { tag } from '../lib/banners.js';
 
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const input = (id, label, style, { required = true, min, max, placeholder } = {}) => {
@@ -25,7 +26,7 @@ function appealEmbed(user, row, why, extra) {
   const rule = getRule(row.rule);
   const length = row.expires_at ? `Ban di **${fmtMs(row.expires_at - row.created_at)}**` : '**Ban permanente**';
   const end = row.expires_at ? ` · finisce ${ts(row.expires_at)}` : '';
-  return new EmbedBuilder()
+  return tag(new EmbedBuilder(), 'appelli')
     .setColor(0x5865f2)
     .setAuthor({ name: `Appello di ${user.displayName ?? user.username}`, iconURL: user.displayAvatarURL() })
     .setThumbnail(user.displayAvatarURL({ size: 256 }))
@@ -52,7 +53,7 @@ function closeAppeal(message, { accepted, judge, note }) {
   const embed = EmbedBuilder.from(message.embeds[0])
     .setColor(accepted ? 0x23a55a : 0xf23f43)
     .addFields({
-      name: accepted ? '✅ Appello accettato' : '❌ Appello rifiutato',
+      name: accepted ? 'Appello accettato ✅' : 'Appello rifiutato ❌',
       value: `Deciso da ${judge} · ${ts(Date.now())}${note ? `\n${quote(note).slice(0, 900)}` : ''}`,
     });
   return { embeds: [embed], components: [] };
@@ -103,7 +104,7 @@ const handlers = {
     const hook = await appealWebhook(i.guild);
     await hook.send({ embeds: [embed], components: [buttons], allowedMentions: { parse: [] } });
     await run('UPDATE jail SET appeal_status = ?, appeal_at = ? WHERE user_id = ?', 'pending', Date.now(), i.user.id);
-    return i.editReply({ embeds: [new EmbedBuilder().setColor(0x2b2d31).setDescription(`${e.verified} **Appello inviato!**\n${e.reply} Lo staff lo valuterà il prima possibile, riceverai la risposta in privato.`)] });
+    return i.editReply({ embeds: [tag(new EmbedBuilder(), 'appelli').setColor(0x2b2d31).setDescription(`${e.verified} **Appello inviato!**\n${e.reply} Lo staff lo valuterà il prima possibile, riceverai la risposta in privato.`)] });
   },
 
   async accept(i, [userId]) {
@@ -112,7 +113,7 @@ const handlers = {
     await i.deferUpdate();
     await release(i.guild, userId, { mod: i.user, reason: 'Appello accettato' });
     const user = await i.client.users.fetch(userId).catch(() => null);
-    await user?.send({ embeds: [new EmbedBuilder().setColor(0x21eb59).setDescription(`${e.verified} **Appello accettato!**\n${e.reply} Bentornato/a su **${i.guild.name}**, i tuoi ruoli sono stati ripristinati. 🤍`)] }).catch(() => {});
+    await user?.send({ embeds: [tag(new EmbedBuilder(), 'appelli').setColor(0x21eb59).setDescription(`${e.verified} **Appello accettato!**\n${e.reply} Bentornato/a su **${i.guild.name}**, i tuoi ruoli sono stati ripristinati. 🤍`)] }).catch(() => {});
     return i.editReply(closeAppeal(i.message, { accepted: true, judge: i.user }));
   },
 
@@ -129,8 +130,8 @@ const handlers = {
     await run('UPDATE jail SET appeal_status = ?, appeal_at = ? WHERE user_id = ?', 'rejected', Date.now(), userId);
     const hours = getSettings('jail').appealCooldownHours;
     const user = await i.client.users.fetch(userId).catch(() => null);
-    await user?.send({ embeds: [new EmbedBuilder().setColor(0xe4293e).setDescription([
-      `❌ **Appello rifiutato** su **${i.guild.name}**`,
+    await user?.send({ embeds: [tag(new EmbedBuilder(), 'appelli').setColor(0xe4293e).setDescription([
+      `**Appello rifiutato** ❌ su **${i.guild.name}**`,
       ...(note ? [`${e.reply} Motivo: ${note}`] : []),
       `${e.timer} Potrai riprovare ${ts(Date.now() + hours * 3_600_000)}.`,
     ].join('\n'))] }).catch(() => {});
