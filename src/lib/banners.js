@@ -34,6 +34,13 @@ export const TOPICS = {
   stelle: { title: 'Stelle', icon: 'star', colors: GOLD },
   colori: { title: 'Colori', icon: 'drop', colors: PURPLE },
   test: { title: 'Modalità test', icon: 'sparkle', colors: GREY },
+  ticket: { title: 'Ticket', icon: 'ticket', colors: ORANGE },
+  supporto: { title: 'Supporto', icon: 'chat', colors: BLUE },
+  segnalazione: { title: 'Segnalazione', icon: 'flag', colors: RED },
+  partnership: { title: 'Partnership', icon: 'link', colors: GREEN },
+  premi: { title: 'Premi', icon: 'gift', colors: GOLD },
+  partner: { title: 'Partnership', icon: 'link', colors: GREEN },
+  'partner-rimossa': { title: 'Partnership tolta', icon: 'link', colors: RED },
 };
 
 const PREFIX = 'attachment://banner-';
@@ -90,4 +97,10 @@ export function installBanners() {
     return original.call(this);
   };
   MessagePayload.prototype.__banners = true;
+}
+
+// Il banner come file, per i messaggi a componenti (lì il gancio non passa).
+export function bannerFile(topic) {
+  const t = TOPICS[topic] ? topic : 'endless';
+  return { attachment: render(t), name: `banner-${t}.png` };
 }

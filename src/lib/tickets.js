@@ -1,0 +1,564 @@
+// Ticket di Endless.
+// - Pannello con quattro pulsanti (Supporto, Segnalazione, Partnership, Premi):
+//   ognuno apre un modulo con le domande giuste, così lo staff sa già tutto.
+// - Ogni ticket è un canale privato nella sua categoria di sempre
+//   ("Tickets HELP", "Tickets partnership", "Tickets perks").
+// - Risposte automatiche: se la domanda è tra quelle frequenti, il bot
+//   risponde subito; nelle segnalazioni mostra i precedenti della persona.
+// - "Chiama lo staff" dopo un po' senza risposta, promemoria e chiusura da
+//   sola se l'utente sparisce, trascrizione online e voto alla fine.
+import {
+  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, ContainerBuilder, EmbedBuilder,
+  MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, OverwriteType, PermissionFlagsBits,
+  SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder, TextInputStyle,
+} from 'discord.js';
+import { createHash } from 'node:crypto';
+import { all, get, loadFile, run, saveFile } from './db.js';
+import { getSettings, updateSettings } from './settings.js';
+import { findText } from './channels.js';
+import { freshChannel } from './relocate.js';
+import { bannerFile, tag } from './banners.js';
+import { panelCover } from './cards.js';
+import { e } from './theme.js';
+import { logChannel } from './security.js';
+import { fetchAll, saveTranscript, transcriptHtml } from './transcript.js';
+import { colorsChannel } from './colors.js';
+import { jailChannel } from './jail.js';
+import { fmtMs } from './rules.js';
+
+const LAYOUT = 'v1';
+const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
+const quote = (text) => String(text).trim().split('\n').map((l) => `> ${l}`).join('\n');
+const HOUR = 3_600_000;
+
+// ─── Tipi di ticket ───────────────────────────────────────────────────────
+// category: come si chiama la categoria dove vanno i canali.
+// questions: il modulo che si apre (massimo 5 domande).
+export const TYPES = {
+  supporto: {
+    name: 'Supporto', icon: 'supporto', unicode: '🛟', topic: 'supporto', prefix: 'supporto', color: 0x5865f2, tile: ['#6f7bff', '#4752e0'], art: 'chat',
+    category: /tickets?\s*help/i, about: 'domande e problemi, con il server o con il bot', sub: 'Domande e problemi',
+    questions: [
+      { id: 'oggetto', label: 'Di cosa hai bisogno?', style: TextInputStyle.Short, max: 100, placeholder: 'Es. non riesco a mandare foto' },
+      { id: 'dettagli', label: 'Raccontaci meglio', style: TextInputStyle.Paragraph, max: 1500, required: false },
+    ],
+  },
+  segnalazione: {
+    name: 'Segnalazione', icon: 'attenzione', unicode: '🚩', topic: 'segnalazione', prefix: 'segnalazione', color: 0xd9346a, tile: ['#ff6b8a', '#d9346a'], art: 'flag',
+    category: /tickets?\s*help/i, about: 'qualcuno infrange il regolamento: porta le prove', sub: 'Qualcuno infrange le regole',
+    questions: [
+      { id: 'chi', label: 'Chi vuoi segnalare? (nome o ID)', style: TextInputStyle.Short, max: 100 },
+      { id: 'cosa', label: 'Cosa è successo?', style: TextInputStyle.Paragraph, max: 1500 },
+      { id: 'prove', label: 'Prove: link ai messaggi o alle immagini', style: TextInputStyle.Paragraph, max: 1000, required: false },
+    ],
+  },
+  partnership: {
+    name: 'Partnership', icon: 'partner', unicode: '🤝', topic: 'partnership', prefix: 'partner', color: 0x159b74, tile: ['#2fd5a0', '#159b74'], art: 'link',
+    category: /tickets?\s*partner/i, about: 'il bot controlla da solo il vostro invito', sub: 'Verifica automatica', partner: true,
+    questions: [
+      { id: 'invito', label: 'Invito del vostro server (permanente)', style: TextInputStyle.Short, max: 120, placeholder: 'https://discord.gg/...' },
+      { id: 'descrizione', label: 'Descrizione da pubblicare (con l\'invito)', style: TextInputStyle.Paragraph, max: 2000, placeholder: 'Incollate qui il testo del vostro server' },
+    ],
+  },
+  premi: {
+    name: 'Premi', icon: 'regalo', unicode: '🎁', topic: 'premi', prefix: 'premi', color: 0xe09a1f, tile: ['#ffdc73', '#e09a1f'], art: 'gift',
+    category: /tickets?\s*perk/i, about: 'riscatta un perk, un ruolo o un premio vinto', sub: 'Riscatta perk e ruoli',
+    questions: [
+      { id: 'premio', label: 'Cosa vuoi riscattare?', style: TextInputStyle.Short, max: 100 },
+      { id: 'dettagli', label: 'Dettagli (es. dove o quando l\'hai vinto)', style: TextInputStyle.Paragraph, max: 1000, required: false },
+    ],
+  },
+};
+export const typeOf = (key) => TYPES[key] ?? TYPES.supporto;
+
+// ─── Ruoli e canali ───────────────────────────────────────────────────────
+
+export function staffRoles(guild, type = null) {
+  const s = getSettings('tickets');
+  const ids = s.staffRoles.length ? s.staffRoles : guild.roles.cache.filter((r) => /staffer/i.test(r.name)).map((r) => r.id);
+  if (type && TYPES[type]?.partner) ids.push(...partnerManagerRoles(guild));
+  return [...new Set(ids)].filter((id) => guild.roles.cache.has(id));
+}
+
+export function partnerManagerRoles(guild) {
+  const ids = getSettings('partners').managerRoles;
+  return ids.length ? ids : guild.roles.cache.filter((r) => /partner\s*manager/i.test(r.name)).map((r) => r.id);
+}
+
+// Chi viene chiamato: i Partner Manager per le partnership, lo staff per il resto.
+export function pingRoles(guild, type) {
+  const managers = typeOf(type).partner ? partnerManagerRoles(guild).filter((id) => guild.roles.cache.has(id)) : [];
+  return managers.length ? managers : staffRoles(guild);
+}
+
+export function isStaff(member, type = null) {
+  if (!member?.guild) return false;
+  if (member.id === member.guild.ownerId || member.permissions?.has(PermissionFlagsBits.ManageMessages)) return true;
+  const roles = staffRoles(member.guild, type);
+  return member.roles.cache.some((r) => roles.includes(r.id));
+}
+
+export function ticketLogChannel(guild) {
+  const id = getSettings('tickets').logChannel;
+  if (id) return guild.channels.cache.get(id) ?? null;
+  return findText(guild, 'ticket-transcripts') ?? logChannel(guild);
+}
+
+const findPanelChannel = (guild) => findText(guild, (n) => /・ticket$/i.test(n) || n === 'ticket');
+
+export async function ticketPanelChannel(guild) {
+  const id = getSettings('tickets').panelChannel;
+  if (id) return { channel: guild.channels.cache.get(id) ?? null };
+  return freshChannel(guild, 'ticket', findPanelChannel);
+}
+
+async function categoryFor(guild, type) {
+  const t = typeOf(type);
+  const found = guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && t.category.test(c.name));
+  if (found) return found;
+  const other = guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && /^tickets?\b/i.test(c.name) && c.name.toLowerCase() !== 'ticket');
+  if (other) return other;
+  return guild.channels.create({
+    name: 'Tickets', type: ChannelType.GuildCategory, reason: 'Categoria per i ticket',
+    permissionOverwrites: [
+      { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+      ...staffRoles(guild).map((id) => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] })),
+    ],
+  });
+}
+
+// ─── Dati ─────────────────────────────────────────────────────────────────
+
+const openChannels = new Map(); // canale → id ticket (per i messaggi)
+export const getTicket = (id) => get('SELECT * FROM tickets WHERE id = ?', id);
+export const ticketByChannel = (channelId) => get("SELECT * FROM tickets WHERE channel_id = ? AND status = 'open'", channelId);
+export const isTicketChannel = (channelId) => openChannels.has(channelId);
+export const answersOf = (row) => JSON.parse(row.answers ?? '{}');
+
+export async function loadOpenTickets() {
+  openChannels.clear();
+  for (const t of await all("SELECT id, channel_id FROM tickets WHERE status = 'open'")) openChannels.set(t.channel_id, t.id);
+  return openChannels.size;
+}
+
+// ─── Risposte automatiche ─────────────────────────────────────────────────
+// Domande che arrivano spesso: il bot risponde subito, lo staff resta.
+const FAQ = [
+  { test: /\b(foto|immagin|media|gif|link|allegat|video)/i, text: () => `Foto, GIF, file e link si sbloccano al **livello ${getSettings('levels').mediaLevel}**. Il tuo livello lo vedi con \`/rank\`: si sale scrivendo e stando in vocale.` },
+  { test: /\b(livell|xp|rank|esperienza)/i, text: () => 'I livelli salgono scrivendo (conta un messaggio al minuto) e stando in vocale con altre persone. Con `/rank` vedi a che punto sei e il prossimo premio.' },
+  { test: /\b(color|colore|colori|nome colorato)/i, text: (g) => `Il colore del nome lo scegli dal menu nel canale ${g.colors ?? 'colori'}: puoi averne uno alla volta e cambiarlo quando vuoi.` },
+  { test: /\b(stell|giornalier|daily|monet|soldi|paga)/i, text: () => 'Le stelle le prendi ogni giorno con `/giornaliero` (con 7 giorni di fila valgono il doppio). `/stelle` mostra il saldo, `/paga` le regala a un amico.' },
+  { test: /\b(ban|bannat|prigion|appell|sbann)/i, text: (g) => `Se sei in prigione puoi fare appello dal pannello in ${g.jail ?? 'prigione'}: lo staff lo rivede e ti risponde in privato.` },
+  { test: /\b(regol|regolamento|sanzion|warn)/i, text: () => 'Il regolamento è nella Guida Turistica. Con `/regole` puoi cercare una regola e vedere che sanzione prevede.' },
+];
+
+export function faqFor(guild, text) {
+  const ctx = { colors: colorsChannel(guild)?.toString(), jail: jailChannel(guild)?.toString() };
+  return FAQ.filter((f) => f.test.test(text)).slice(0, 2).map((f) => f.text(ctx));
+}
+
+// Nelle segnalazioni: chi è la persona segnalata e quanti precedenti ha.
+async function reportedInfo(guild, who) {
+  const q = String(who ?? '').trim();
+  if (!q) return null;
+  const id = q.match(/\d{17,20}/)?.[0];
+  let member = id ? await guild.members.fetch(id).catch(() => null) : null;
+  if (!member) {
+    const name = q.replace(/^@/, '').toLowerCase();
+    member = guild.members.cache.find((m) => [m.user.username, m.displayName, m.user.globalName].some((n) => n?.toLowerCase() === name)) ?? null;
+    if (!member) member = (await guild.members.fetch({ query: name, limit: 1 }).catch(() => null))?.first() ?? null;
+  }
+  if (!member) return null;
+  const since = Date.now() - 90 * 86_400_000;
+  const rows = await all("SELECT type, created_at FROM cases WHERE user_id = ? AND type IN ('ban', 'kick', 'timeout', 'warn') AND created_at > ? ORDER BY created_at DESC", member.id, since);
+  return { member, count: rows.length, last: rows[0] ?? null };
+}
+
+// ─── Messaggio di apertura (si aggiorna quando cambia lo stato) ───────────
+
+function statusLine(row) {
+  if (row.claimed_by) return `${e.scudo} Preso in carico da <@${row.claimed_by}>`;
+  if (row.first_staff_at) return `${e.chat} Lo staff ha risposto`;
+  return `${e.timer} In attesa dello staff`;
+}
+
+export async function openingPayload(guild, row, { extra = null } = {}) {
+  const t = typeOf(row.type);
+  const answers = answersOf(row);
+  const container = new ContainerBuilder().setAccentColor(t.color)
+    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://banner-${t.topic}.png`)))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent([
+      `## ${e[t.icon]} Ticket #${row.number} · ${t.name}`,
+      t.partner
+        ? `Ciao <@${row.user_id}>, grazie per la richiesta. Il bot sta controllando il vostro invito qui sotto: poi arriva un Partner Manager.`
+        : `Ciao <@${row.user_id}>, grazie per averci scritto. Lo staff ti risponde qui: intanto puoi aggiungere dettagli o immagini.`,
+    ].join('\n')))
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
+
+  const lines = [`### ${e.appunti} Le tue risposte`];
+  for (const q of t.questions) {
+    const v = answers[q.id];
+    if (!v) continue;
+    lines.push(`**${q.label}**`, quote(q.id === 'descrizione' && v.length > 400 ? `${v.slice(0, 400)}…` : v));
+  }
+  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n').slice(0, 3800)));
+  if (extra) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(extra));
+
+  container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${statusLine(row)} · aperto ${ts(row.created_at)}`))
+    .addActionRowComponents(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`ticket:claim:${row.id}`).setLabel(row.claimed_by ? 'Passa a me' : 'Prendi in carico').setStyle(ButtonStyle.Secondary).setEmoji(e.scudo),
+      new ButtonBuilder().setCustomId(`ticket:call:${row.id}`).setLabel('Chiama lo staff').setStyle(ButtonStyle.Secondary).setEmoji(e.campanella),
+      new ButtonBuilder().setCustomId(`ticket:close:${row.id}`).setLabel('Chiudi').setStyle(ButtonStyle.Secondary).setEmoji(e.lucchetto),
+    ));
+
+  const pings = getSettings('tickets').pingOnOpen ? pingRoles(guild, row.type) : [];
+  const head = [`<@${row.user_id}>`, ...pings.map((id) => `<@&${id}>`)].join(' ');
+  return {
+    flags: MessageFlags.IsComponentsV2,
+    components: [new TextDisplayBuilder().setContent(head), container],
+    files: [bannerFile(t.topic)],
+    allowedMentions: { users: [row.user_id], roles: pings },
+  };
+}
+
+// Il riquadro "extra" (risposte automatiche, precedenti) si ricalcola sempre.
+async function extraFor(guild, row) {
+  const t = typeOf(row.type);
+  const answers = answersOf(row);
+  const parts = [];
+  if (row.type === 'segnalazione') {
+    const info = await reportedInfo(guild, answers.chi).catch(() => null);
+    parts.push(info
+      ? `### ${e.cerca} Persona segnalata\n${info.member} · \`${info.member.id}\`\n${info.count ? `${e.attenzione} **${info.count}** ${info.count === 1 ? 'sanzione' : 'sanzioni'} negli ultimi 90 giorni (ultima ${ts(info.last.created_at)})` : `${e.verificato} Nessuna sanzione negli ultimi 90 giorni`}`
+      : `### ${e.cerca} Persona segnalata\n-# Non la trovo nel server: lo staff la cercherà a mano.`);
+  }
+  if (!t.partner && row.type !== 'segnalazione') {
+    const tips = faqFor(guild, Object.values(answers).join(' '));
+    if (tips.length) parts.push(`### ${e.info} Forse ti aiuta\n${tips.map((x) => `> ${x}`).join('\n')}\n-# Se ha già risolto, puoi chiudere il ticket. Altrimenti aspetta lo staff.`);
+  }
+  return parts.join('\n\n') || null;
+}
+
+export async function refreshOpening(guild, row) {
+  const channel = guild.channels.cache.get(row.channel_id);
+  const msg = row.message_id ? await channel?.messages.fetch(row.message_id).catch(() => null) : null;
+  if (!msg) return;
+  const payload = await openingPayload(guild, row, { extra: await extraFor(guild, row) });
+  await msg.edit({ ...payload, attachments: [], allowedMentions: { parse: [] } }).catch((err) => console.error('Ticket (aggiornamento):', err.message));
+}
+
+// ─── Aprire ───────────────────────────────────────────────────────────────
+
+export async function openTicket(member, type, answers) {
+  const guild = member.guild;
+  const t = typeOf(type);
+  const existing = await get("SELECT * FROM tickets WHERE user_id = ? AND type = ? AND status = 'open'", member.id, type);
+  if (existing && guild.channels.cache.has(existing.channel_id)) {
+    const err = new Error('già aperto'); err.channelId = existing.channel_id; throw err;
+  }
+  if (existing) await run("UPDATE tickets SET status = 'closed', closed_at = ?, close_reason = ? WHERE id = ?", Date.now(), 'Canale sparito', existing.id);
+
+  const number = updateSettings('tickets', (v) => { v.counter += 1; }).counter;
+  const category = await categoryFor(guild, type);
+  const allowUser = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.EmbedLinks];
+  const overwrites = new Map();
+  for (const o of category.permissionOverwrites?.cache?.values?.() ?? []) overwrites.set(o.id, { id: o.id, type: o.type, allow: o.allow.bitfield, deny: o.deny.bitfield });
+  overwrites.set(guild.roles.everyone.id, { id: guild.roles.everyone.id, type: OverwriteType.Role, deny: [PermissionFlagsBits.ViewChannel] });
+  for (const id of staffRoles(guild, type)) overwrites.set(id, { id, type: OverwriteType.Role, allow: allowUser });
+  overwrites.set(member.id, { id: member.id, type: OverwriteType.Member, allow: allowUser });
+  overwrites.set(guild.members.me.id, { id: guild.members.me.id, type: OverwriteType.Member, allow: [...allowUser, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageMessages] });
+
+  const channel = await guild.channels.create({
+    name: `${t.unicode}・${t.prefix}-${number}`,
+    type: ChannelType.GuildText,
+    parent: category.id,
+    topic: `Endless | Ticket #${number} · ${t.name} · ${member.id}`,
+    permissionOverwrites: [...overwrites.values()],
+    reason: `Ticket ${t.name} di ${member.user.username}`,
+  });
+
+  const now = Date.now();
+  await run('INSERT INTO tickets (number, channel_id, user_id, type, answers, created_at, last_user_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    number, channel.id, member.id, type, JSON.stringify(answers), now, now);
+  const row = await get("SELECT * FROM tickets WHERE channel_id = ? AND status = 'open'", channel.id);
+  openChannels.set(channel.id, row.id);
+
+  const msg = await channel.send(await openingPayload(guild, row, { extra: await extraFor(guild, row) }));
+  await run('UPDATE tickets SET message_id = ? WHERE id = ?', msg.id, row.id);
+  row.message_id = msg.id;
+  await msg.pin().catch(() => {});
+  return { channel, row };
+}
+
+// ─── Durante ──────────────────────────────────────────────────────────────
+
+// Ogni messaggio nel canale: chi ha scritto per ultimo (serve ai promemoria).
+export async function onTicketMessage(message) {
+  const id = openChannels.get(message.channelId);
+  if (!id || message.author.bot || message.system) return;
+  const row = await getTicket(id);
+  if (!row || row.status !== 'open') return;
+  const now = Date.now();
+  if (message.author.id === row.user_id) {
+    await run('UPDATE tickets SET last_user_at = ?, reminded = 0 WHERE id = ?', now, id);
+  } else if (isStaff(message.member, row.type)) {
+    const first = !row.first_staff_at;
+    await run('UPDATE tickets SET last_staff_at = ?, first_staff_at = COALESCE(first_staff_at, ?), reminded = 0 WHERE id = ?', now, now, id);
+    if (first) await refreshOpening(message.guild, { ...row, first_staff_at: now, last_staff_at: now });
+  }
+}
+
+export async function claim(row, member) {
+  const next = row.claimed_by === member.id ? null : member.id;
+  await run('UPDATE tickets SET claimed_by = ? WHERE id = ?', next, row.id);
+  await refreshOpening(member.guild, { ...row, claimed_by: next });
+  return next;
+}
+
+// "Chiama lo staff": solo se lo staff non ha ancora risposto all'ultimo messaggio.
+export function callWait(row) {
+  const s = getSettings('tickets');
+  const staffAnswered = row.last_staff_at && row.last_staff_at >= (row.last_user_at ?? 0);
+  if (staffAnswered) return { answered: true };
+  const from = Math.max(row.created_at, row.called_at ?? 0);
+  const left = from + s.callStaffMinutes * 60_000 - Date.now();
+  return { left: Math.max(0, left) };
+}
+
+export async function callStaff(guild, row) {
+  const t = typeOf(row.type);
+  const roles = pingRoles(guild, row.type);
+  await run('UPDATE tickets SET called_at = ? WHERE id = ?', Date.now(), row.id);
+  const channel = guild.channels.cache.get(row.channel_id);
+  // da quando aspetta: dall'ultima risposta dello staff, o dall'apertura
+  const waiting = fmtMs(Date.now() - Math.max(row.created_at, row.last_staff_at ?? 0));
+  await channel?.send({
+    content: `${e.campanella} ${roles.map((id) => `<@&${id}>`).join(' ')} <@${row.user_id}> aspetta una risposta da ${waiting}.`,
+    allowedMentions: { roles },
+  });
+}
+
+// ─── Chiudere ─────────────────────────────────────────────────────────────
+
+export let CLOSE_DELAY = 5000; // secondi di avviso prima di eliminare il canale
+export const setCloseDelay = (ms) => { CLOSE_DELAY = ms; };
+
+const stars = (n) => '⭐'.repeat(n) + '☆'.repeat(5 - n);
+
+function logEmbed(guild, row, { by, reason, count }) {
+  const t = typeOf(row.type);
+  const fields = [
+    { name: `${e.stella} Aperto da`, value: `<@${row.user_id}>`, inline: true },
+    { name: `${e.scudo} Preso in carico`, value: row.claimed_by ? `<@${row.claimed_by}>` : '—', inline: true },
+    { name: `${e.lucchetto} Chiuso da`, value: by ? `<@${by}>` : 'Endless (da solo)', inline: true },
+    { name: `${e.timer} Durata`, value: fmtMs(Date.now() - row.created_at), inline: true },
+    { name: `${e.chat} Prima risposta`, value: row.first_staff_at ? fmtMs(row.first_staff_at - row.created_at) : '—', inline: true },
+    { name: `${e.archivio} Messaggi`, value: String(count), inline: true },
+  ];
+  if (reason) fields.push({ name: `${e.appunti} Motivo`, value: quote(reason).slice(0, 1000) });
+  return tag(new EmbedBuilder(), 'ticket').setColor(t.color)
+    .setAuthor({ name: `Ticket #${row.number} · ${t.name}`, iconURL: guild.iconURL() ?? undefined })
+    .addFields(fields)
+    .setFooter({ text: 'Endless · Ticket' }).setTimestamp();
+}
+
+async function publicUrl() {
+  const { dashboardUrl } = await import('../dashboard/server.js');
+  const url = dashboardUrl();
+  return url.startsWith('https://') ? url : null;
+}
+
+export async function closeTicket(guild, row, { by = null, reason = null } = {}) {
+  // segna subito come chiuso: due clic insieme non chiudono due volte
+  const now = Date.now();
+  const res = await get("UPDATE tickets SET status = 'closed', closed_at = ?, closed_by = ?, close_reason = ? WHERE id = ? AND status = 'open' RETURNING id", now, by, reason, row.id);
+  if (!res) return false;
+  openChannels.delete(row.channel_id);
+  const t = typeOf(row.type);
+  const channel = guild.channels.cache.get(row.channel_id);
+  if (channel) await channel.send({ content: `${e.lucchetto} Ticket chiuso${by ? ` da <@${by}>` : ''}. Il canale si elimina tra pochi secondi.`, allowedMentions: { parse: [] } }).catch(() => {});
+
+  // trascrizione
+  const messages = channel ? await fetchAll(channel).catch(() => []) : [];
+  const user = await guild.client.users.fetch(row.user_id).catch(() => null);
+  const html = transcriptHtml({
+    guild,
+    title: `Ticket #${row.number} · ${t.name}`,
+    subtitle: `${guild.name} · aperto il ${new Date(row.created_at).toLocaleString('it-IT', { timeZone: 'Europe/Rome' })}`,
+    info: [
+      ['Aperto da', user?.username ?? row.user_id], ['Preso in carico', row.claimed_by ? (guild.members.cache.get(row.claimed_by)?.displayName ?? row.claimed_by) : '—'],
+      ['Chiuso da', by ? (guild.members.cache.get(by)?.displayName ?? by) : 'Endless'], ['Durata', fmtMs(now - row.created_at)], ['Messaggi', String(messages.length)],
+      ...(reason ? [['Motivo', reason]] : []),
+    ],
+    messages,
+  });
+  const token = await saveTranscript(html);
+  const base = await publicUrl();
+  const link = base ? `${base}/t/${token}` : null;
+  await run('UPDATE tickets SET transcript = ?, messages = ? WHERE id = ?', token, messages.length, row.id);
+
+  // log per lo staff, con la trascrizione allegata e il link
+  const log = ticketLogChannel(guild);
+  if (log) {
+    const sent = await log.send({
+      embeds: [logEmbed(guild, row, { by, reason, count: messages.length })],
+      files: [new AttachmentBuilder(Buffer.from(html), { name: `ticket-${row.number}.html` })],
+      components: link ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(link).setLabel('Trascrizione online'))] : [],
+    }).catch((err) => console.error('Ticket (log):', err.message));
+    if (sent) await run('UPDATE tickets SET log_message_id = ? WHERE id = ?', `${log.id}/${sent.id}`, row.id);
+  }
+
+  // in privato: riepilogo, trascrizione e voto
+  if (user) {
+    const rows = [new ActionRowBuilder().addComponents([1, 2, 3, 4, 5].map((n) =>
+      new ButtonBuilder().setCustomId(`ticket:rate:${row.id}:${n}`).setLabel(`${n}`).setEmoji('⭐').setStyle(ButtonStyle.Secondary)))];
+    if (link) rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(link).setLabel('Rileggi il ticket')));
+    await user.send({
+      embeds: [tag(new EmbedBuilder(), 'ticket').setColor(t.color)
+        .setAuthor({ name: `${guild.name} · Ticket #${row.number}`, iconURL: guild.iconURL() ?? undefined })
+        .setDescription([
+          `${e.lucchetto} Il tuo ticket **${t.name}** è stato chiuso${by && by !== row.user_id ? ` da <@${by}>` : ''}.`,
+          ...(reason ? [`${e.appunti} ${reason}`] : []),
+          '',
+          `${e.stella} **Com'è andata?** Dai un voto da 1 a 5: lo legge lo staff.`,
+        ].join('\n'))],
+      components: rows,
+    }).catch(() => {});
+  }
+
+  if (channel) setTimeout(() => channel.delete(`Ticket #${row.number} chiuso`).catch(() => {}), CLOSE_DELAY);
+  return true;
+}
+
+export async function rate(client, guildId, row, userId, n) {
+  if (row.user_id !== userId) return 'not-yours';
+  if (row.rating) return 'already';
+  await run('UPDATE tickets SET rating = ? WHERE id = ?', n, row.id);
+  const [chId, msgId] = (row.log_message_id ?? '').split('/');
+  const guild = client.guilds.cache.get(guildId);
+  const msg = chId && guild ? await guild.channels.cache.get(chId)?.messages.fetch(msgId).catch(() => null) : null;
+  if (msg?.embeds[0]) {
+    const embed = EmbedBuilder.from(msg.embeds[0]).addFields({ name: `${e.stella} Voto`, value: stars(n), inline: true });
+    await msg.edit({ embeds: [embed] }).catch(() => {});
+  }
+  return 'ok';
+}
+
+// ─── Promemoria e chiusura automatica ────────────────────────────────────
+// Lo staff ha scritto e l'utente non risponde: dopo remindHours un
+// promemoria, dopo closeHours il ticket si chiude da solo.
+export async function checkInactive(guild) {
+  const s = getSettings('tickets');
+  const now = Date.now();
+  for (const row of await all("SELECT * FROM tickets WHERE status = 'open'")) {
+    const channel = guild.channels.cache.get(row.channel_id);
+    if (!channel) { await run("UPDATE tickets SET status = 'closed', closed_at = ?, close_reason = ? WHERE id = ?", now, 'Canale eliminato', row.id); openChannels.delete(row.channel_id); continue; }
+    const waitingUser = row.last_staff_at && row.last_staff_at > (row.last_user_at ?? 0);
+    if (!waitingUser) continue;
+    const quiet = now - row.last_staff_at;
+    if (!row.reminded && quiet >= s.remindHours * HOUR) {
+      await run('UPDATE tickets SET reminded = 1 WHERE id = ?', row.id);
+      await channel.send({
+        content: `${e.campanella} <@${row.user_id}> ci sei ancora? Lo staff ti ha risposto ${ts(row.last_staff_at)}. Se non scrivi nulla, il ticket si chiude da solo ${ts(row.last_staff_at + s.closeHours * HOUR)}.`,
+        allowedMentions: { users: [row.user_id] },
+      }).catch(() => {});
+    } else if (row.reminded && quiet >= s.closeHours * HOUR) {
+      await closeTicket(guild, row, { reason: `Chiuso da solo: nessuna risposta in ${s.closeHours} ore` });
+    }
+  }
+}
+
+export function startTicketTimer(client, guildId) {
+  const tick = async () => {
+    const guild = client.guilds.cache.get(guildId);
+    if (guild) await checkInactive(guild).catch((err) => console.error('Ticket (promemoria):', err.message));
+  };
+  return setInterval(tick, 10 * 60_000);
+}
+
+// Chi esce dal server: i suoi ticket si chiudono.
+export async function onLeave(member) {
+  for (const row of await all("SELECT * FROM tickets WHERE user_id = ? AND status = 'open'", member.id)) {
+    await closeTicket(member.guild, row, { reason: 'Ha lasciato il server' });
+  }
+}
+
+// ─── Statistiche dello staff ──────────────────────────────────────────────
+
+export async function staffStats(days = 30) {
+  const since = Date.now() - days * 86_400_000;
+  const rows = await all("SELECT * FROM tickets WHERE created_at > ?", since);
+  const by = new Map();
+  for (const r of rows) {
+    const who = r.claimed_by ?? (r.closed_by && r.closed_by !== r.user_id ? r.closed_by : null);
+    if (!who) continue;
+    const s = by.get(who) ?? { id: who, handled: 0, firstSum: 0, firstN: 0, rateSum: 0, rateN: 0 };
+    s.handled += 1;
+    if (r.first_staff_at) { s.firstSum += r.first_staff_at - r.created_at; s.firstN += 1; }
+    if (r.rating) { s.rateSum += r.rating; s.rateN += 1; }
+    by.set(who, s);
+  }
+  const rated = rows.filter((r) => r.rating);
+  const answered = rows.filter((r) => r.first_staff_at);
+  return {
+    total: rows.length,
+    open: rows.filter((r) => r.status === 'open').length,
+    byType: Object.keys(TYPES).map((k) => [k, rows.filter((r) => r.type === k).length]),
+    avgFirst: answered.length ? answered.reduce((a, r) => a + r.first_staff_at - r.created_at, 0) / answered.length : null,
+    avgRating: rated.length ? rated.reduce((a, r) => a + r.rating, 0) / rated.length : null,
+    staff: [...by.values()].sort((a, b) => b.handled - a.handled),
+  };
+}
+
+// ─── Pannello ─────────────────────────────────────────────────────────────
+
+export function panelButtons() {
+  return new ActionRowBuilder().addComponents(Object.entries(TYPES).map(([key, t]) =>
+    new ButtonBuilder().setCustomId(`ticket:open:${key}`).setLabel(t.name).setStyle(ButtonStyle.Secondary).setEmoji(e[t.icon])));
+}
+
+async function panelPayload(guild) {
+  const { requirementsChannel } = await import('./partners.js');
+  const req = requirementsChannel(guild);
+  const cover = await panelCover({
+    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: 'Endless  —  Ticket', title: 'Ticket.', dot: '#ffb547',
+    lines: ['Scegli qui sotto di cosa hai bisogno: si apre un canale', 'privato, solo tra te e lo staff.'],
+    tiles: Object.values(TYPES).map((t) => ({ name: t.name, sub: t.sub, colors: t.tile, icon: t.art })),
+  });
+  const list = Object.entries(TYPES).map(([k, t]) => `${e[t.icon]} **${t.name}** · ${k === 'partnership' && req ? `${t.about}: prima leggete i requisiti in ${req}` : t.about}`);
+  const container = new ContainerBuilder().setAccentColor(0xe2821b)
+    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://ticket.png')))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent([
+      '## Ticket',
+      'Hai bisogno dello staff? Premi il pulsante giusto e rispondi a due domande: si apre un canale privato e lo staff sa già di cosa si parla.',
+      '',
+      ...list,
+    ].join('\n')))
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Un ticket per tipo alla volta. Alla chiusura ricevi in privato la trascrizione e puoi dare un voto.`))
+    .addActionRowComponents(panelButtons())
+    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://banner-ticket.png')));
+  return {
+    flags: MessageFlags.IsComponentsV2,
+    components: [container],
+    files: [new AttachmentBuilder(cover, { name: 'ticket.png' }), bannerFile('ticket')],
+    version: createHash('sha1').update(LAYOUT + JSON.stringify(container.toJSON())).digest('hex'),
+  };
+}
+
+export async function publishTicketPanel(guild, { force = false } = {}) {
+  const { channel, note, cloned } = await ticketPanelChannel(guild);
+  if (!channel) return { skipped: note ?? 'canale dei ticket non trovato' };
+  const { version, ...payload } = await panelPayload(guild);
+  const meta = JSON.parse((await loadFile('meta/ticket-panel'))?.toString() ?? 'null');
+  const s = getSettings('tickets');
+  const old = s.panelMessageId ? await channel.messages.fetch(s.panelMessageId).catch(() => null) : null;
+  if (!force && old && meta?.version === version) return { skipped: 'già aggiornato', channel: channel.name };
+  let msg;
+  if (old) msg = await old.edit({ ...payload, attachments: [] });
+  else msg = await channel.send(payload);
+  updateSettings('tickets', (v) => { v.panelMessageId = msg.id; });
+  await saveFile('meta/ticket-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  return { published: true, channel: channel.name, cloned, note };
+}

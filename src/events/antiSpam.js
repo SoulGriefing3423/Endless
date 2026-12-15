@@ -2,6 +2,7 @@ import { getRule } from '../lib/rules.js';
 import { Events, PermissionFlagsBits } from 'discord.js';
 import { getSettings } from '../lib/settings.js';
 import { isWhitelisted, recordAction } from '../lib/security.js';
+import { isTicketChannel } from '../lib/tickets.js';
 
 const INVITE = /(?:discord(?:app)?\.com\/invite|discord\.gg)\/([\w-]+)/i;
 const recent = new Map(); // utente → orari dei messaggi
@@ -25,6 +26,8 @@ export default {
     if (!message.inGuild() || message.author.bot || !message.member) return;
     const s = getSettings('security').antispam;
     if (!s.enabled || s.ignoredChannels.includes(message.channelId)) return;
+    // Nei ticket si incollano descrizioni lunghe e inviti: lì niente anti-spam.
+    if (isTicketChannel(message.channelId)) return;
     // Lo staff è escluso; nei canali partner gli inviti sono normali.
     if (isWhitelisted(message.guild, message.author.id)) return;
     if (message.member.permissions.has(PermissionFlagsBits.ManageMessages)) return;

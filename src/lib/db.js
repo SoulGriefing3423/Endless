@@ -55,6 +55,24 @@ const SCHEMA = (pg) => {
     user_id TEXT PRIMARY KEY, stars ${big} NOT NULL DEFAULT 0, daily_day TEXT, streak INTEGER NOT NULL DEFAULT 0,
     paid_day TEXT, paid_amount ${big} NOT NULL DEFAULT 0
   );
+  -- Ticket: uno per canale. answers = risposte del modulo (JSON).
+  CREATE TABLE IF NOT EXISTS tickets (
+    id ${id}, number INTEGER NOT NULL, channel_id TEXT, user_id TEXT NOT NULL, type TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open', answers TEXT, claimed_by TEXT, message_id TEXT,
+    created_at ${big} NOT NULL, first_staff_at ${big}, last_user_at ${big}, last_staff_at ${big},
+    reminded INTEGER NOT NULL DEFAULT 0, called_at ${big},
+    closed_at ${big}, closed_by TEXT, close_reason TEXT, transcript TEXT, log_message_id TEXT, rating INTEGER, messages INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS tickets_user ON tickets(user_id, status);
+  -- Partnership: una riga per server (in attesa, attiva, tolta, rifiutata).
+  CREATE TABLE IF NOT EXISTS partners (
+    id ${id}, guild_id TEXT NOT NULL, name TEXT, icon TEXT, invite TEXT NOT NULL, members INTEGER, level INTEGER,
+    description TEXT, rep_id TEXT, manager_id TEXT, ticket_id ${big}, status TEXT NOT NULL DEFAULT 'pending',
+    post_ids TEXT, post_channel TEXT, their_link TEXT, verified INTEGER NOT NULL DEFAULT 0,
+    created_at ${big} NOT NULL, accepted_at ${big}, removed_at ${big}, removed_reason TEXT,
+    last_check ${big}, broken_since ${big}, warned INTEGER NOT NULL DEFAULT 0, test INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS partners_guild ON partners(guild_id, status);
 `;
 };
 

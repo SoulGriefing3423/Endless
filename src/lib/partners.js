@@ -1,0 +1,532 @@
+// Partnership tra server, automatiche.
+// 1. Il server chiede la partnership (ticket o /partner nuova): il bot legge
+//    l'invito e controlla da solo i requisiti (invito permanente, non già
+//    partner, niente NSFW, descrizione con il loro invito…) e calcola il
+//    livello dai membri. Al Partner Manager resta solo "Approva".
+// 2. All'approvazione il bot pubblica la loro descrizione con il ping giusto,
+//    manda la nostra da copiare e aspetta il link della loro pubblicazione:
+//    se il bot è nel loro server controlla anche che ci sia il nostro invito.
+// 3. Ogni 6 ore ricontrolla gli inviti: se uno smette di funzionare avvisa il
+//    referente, e dopo 48 ore toglie la partnership da solo.
+import {
+  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, EmbedBuilder, MediaGalleryBuilder,
+  MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits, SectionBuilder, SeparatorBuilder, SeparatorSpacingSize,
+  TextDisplayBuilder, ThumbnailBuilder,
+} from 'discord.js';
+import { createHash } from 'node:crypto';
+import { all, get, loadFile, run, saveFile } from './db.js';
+import { getSettings, updateSettings } from './settings.js';
+import { findText, channelUrl } from './channels.js';
+import { freshChannel } from './relocate.js';
+import { bannerFile, tag } from './banners.js';
+import { panelCover } from './cards.js';
+import { logChannel } from './security.js';
+import { e } from './theme.js';
+
+const LAYOUT = 'v1';
+const HOUR = 3_600_000;
+const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
+const fmt = (n) => Number(n ?? 0).toLocaleString('it-IT');
+export const INVITE_RE = /(?:https?:\/\/)?(?:www\.)?(?:discord(?:app)?\.com\/invite|discord\.gg)\/([\w-]{2,32})/gi;
+export const inviteCodes = (text) => [...String(text ?? '').matchAll(INVITE_RE)].map((m) => m[1]);
+export const inviteCode = (text) => inviteCodes(text)[0] ?? (/^[\w-]{2,32}$/.test(String(text ?? '').trim()) ? String(text).trim() : null);
+
+// ─── Canali e ruoli ───────────────────────────────────────────────────────
+
+const byId = (guild, id) => (id ? guild.channels.cache.get(id) ?? null : null);
+export const partnerChannel = (guild) => byId(guild, getSettings('partners').channel) ?? findText(guild, (n) => /・partnership$/i.test(n));
+export const descriptionChannel = (guild) => byId(guild, getSettings('partners').descriptionChannel) ?? findText(guild, 'descrizione');
+export const partnerLog = (guild) => byId(guild, getSettings('partners').logChannel) ?? findText(guild, 'registro-partner') ?? logChannel(guild);
+const findRequirements = (guild) => findText(guild, (n) => /requisiti/i.test(n));
+export const requirementsChannel = (guild) => byId(guild, getSettings('partners').requirementsChannel) ?? findRequirements(guild);
+
+export function pingRole(guild) {
+  const id = getSettings('partners').pingRole;
+  if (id) return guild.roles.cache.get(id) ?? null;
+  return guild.roles.cache.find((r) => /ping\s*pa\w*ship/i.test(r.name)) ?? null;
+}
+
+export function isManager(member) {
+  if (!member?.guild) return false;
+  if (member.id === member.guild.ownerId || member.permissions?.has(PermissionFlagsBits.ManageGuild)) return true;
+  const ids = getSettings('partners').managerRoles;
+  return member.roles.cache.some((r) => (ids.length ? ids.includes(r.id) : /partner\s*manager|staffer/i.test(r.name)));
+}
+
+export const levelFor = (members) => (members >= getSettings('partners').level2Members ? 2 : 1);
+
+// ─── Il nostro invito e la nostra descrizione ────────────────────────────
+
+export async function ourInvite(guild) {
+  if (guild.vanityURLCode) return `https://discord.gg/${guild.vanityURLCode}`;
+  const saved = (await loadFile('partner/invito'))?.toString();
+  if (saved) {
+    const ok = await guild.client.fetchInvite(saved).then((i) => i.guild?.id === guild.id).catch(() => false);
+    if (ok) return `https://discord.gg/${saved}`;
+  }
+  const channel = guild.rulesChannel ?? guild.systemChannel ?? partnerChannel(guild);
+  const inv = await channel?.createInvite({ maxAge: 0, maxUses: 0, unique: false, reason: 'Invito per le partnership' }).catch(() => null);
+  if (!inv) return null;
+  await saveFile('partner/invito', Buffer.from(inv.code));
+  return inv.url;
+}
+
+// La descrizione che i partner pubblicano da loro. Solo emoji normali: quelle
+// del server non si vedono fuori da Endless. {invito} diventa il nostro link.
+export const DEFAULT_DESCRIPTION = `# ✦ Endless
+Una community italiana dove si sta bene davvero: si chiacchiera, si gioca e si fa tardi in vocale. 🌙
+
+**Cosa trovi da noi**
+> Chat sempre attiva e vocali chill, più stanze tue da creare al volo
+> Livelli con premi veri: dal livello 5 mandi foto, GIF e link
+> Stelle ogni giorno, con serie e classifiche
+> 36 colori per il tuo nome, da scegliere con un menu
+> Eventi e giveaway, anche Nitro
+> Un bot fatto su misura solo per Endless
+> Staff presente, regole chiare e appelli se pensi di aver ragione
+
+**Cerchiamo**
+> Persone nuove, staffer e partner
+
+Entra anche tu ✨
+{invito}`;
+
+export async function rawDescription() {
+  return (await loadFile('partner/descrizione.txt'))?.toString() ?? DEFAULT_DESCRIPTION;
+}
+export async function saveDescription(text) {
+  await saveFile('partner/descrizione.txt', Buffer.from(text));
+}
+export async function ourDescription(guild) {
+  const invite = (await ourInvite(guild)) ?? 'https://discord.gg/EndlessIT';
+  return (await rawDescription()).replaceAll('{invito}', invite);
+}
+
+// Testo da copiare: dentro un blocco di codice si copia tutto com'è.
+export async function copyPayload(guild) {
+  const text = await ourDescription(guild);
+  return {
+    content: `Tieni premuto (o seleziona) e copia: il testo è già pronto.\n\`\`\`\n${text.replace(/```/g, 'ˋˋˋ')}\n\`\`\``,
+    flags: MessageFlags.Ephemeral,
+  };
+}
+
+// ─── Controllo dell'invito ────────────────────────────────────────────────
+
+// Legge un invito: null se non esiste più, { error } se Discord non risponde.
+export async function inspectInvite(client, code) {
+  try {
+    const inv = await client.fetchInvite(code);
+    const g = inv.guild;
+    if (!g) return null;
+    const permanent = !inv.expiresTimestamp || inv.code === g.vanityURLCode;
+    return {
+      code: inv.code, guildId: g.id, name: g.name, icon: g.iconURL?.({ size: 256 }) ?? null,
+      members: inv.memberCount ?? 0, online: inv.presenceCount ?? 0, permanent, expiresAt: inv.expiresTimestamp ?? null,
+      nsfw: [1, 3].includes(g.nsfwLevel), vanity: g.vanityURLCode ?? null,
+    };
+  } catch (err) {
+    if (err?.code === 10006 || err?.status === 404) return null; // invito sconosciuto
+    return { error: err?.message ?? 'errore' };
+  }
+}
+
+// Tutti i controlli di una richiesta. hard = blocca l'approvazione.
+export async function checkRequest(guild, { invite, description, test = false }) {
+  const s = getSettings('partners');
+  const code = inviteCode(invite);
+  const info = code ? await inspectInvite(guild.client, code) : null;
+  const checks = [];
+  const add = (ok, text, hard = true) => checks.push({ ok, text, hard });
+  if (!info || info.error) {
+    add(false, info?.error ? 'Discord non risponde: riprovate tra poco' : 'L\'invito non funziona: controllate il link');
+    return { info: null, checks, pass: false, level: null };
+  }
+  add(true, `Invito valido per **${info.name}**`);
+  add(info.permanent, info.permanent ? 'Invito permanente' : `L'invito scade ${ts(info.expiresAt)}: serve un invito che non scade mai`);
+  const own = info.guildId === guild.id;
+  if (own && !test) add(false, 'È l\'invito di Endless: serve quello del vostro server');
+  else if (own) add(true, 'Prova: è l\'invito di Endless (modalità test)', false);
+  const active = await get("SELECT * FROM partners WHERE guild_id = ? AND status = 'active'", info.guildId);
+  if (!own) add(!active, active ? `Siete già partner dal ${new Date(active.accepted_at).toLocaleDateString('it-IT')}` : 'Non siete già partner');
+  if (s.blacklist.includes(info.guildId)) add(false, 'Con questo server non facciamo partnership');
+  add(!info.nsfw, info.nsfw ? 'Il server è segnato come NSFW' : 'Niente contenuti NSFW');
+  if (s.minMembers > 0) add(info.members >= s.minMembers, `Almeno ${fmt(s.minMembers)} membri (ne avete ${fmt(info.members)})`);
+
+  // la descrizione deve portare al loro server
+  const codes = [...new Set(inviteCodes(description))].slice(0, 3);
+  if (!codes.length) add(false, 'Nella descrizione manca il vostro invito');
+  else {
+    let foreign = null;
+    for (const c of codes) {
+      const other = c === info.code ? info : await inspectInvite(guild.client, c);
+      if (!other || other.error || other.guildId !== info.guildId) { foreign = c; break; }
+    }
+    add(!foreign, foreign ? `Nella descrizione c'è un invito che non porta al vostro server (\`${foreign}\`)` : 'La descrizione porta al vostro server');
+  }
+  if (/@(everyone|here)/.test(description ?? '')) add(true, 'Gli @everyone e @here della descrizione vengono tolti', false);
+
+  const level = levelFor(info.members);
+  return { info, checks, level, pass: checks.every((c) => c.ok || !c.hard) };
+}
+
+// ─── Scheda di verifica ───────────────────────────────────────────────────
+
+export async function verificationPayload(guild, row, result) {
+  const { info, checks, level, pass } = result;
+  const ping = pingRole(guild);
+  const container = new ContainerBuilder().setAccentColor(pass ? 0x23a55a : 0xf23f43);
+  const head = info
+    ? [`## ${row.test ? '[PROVA] ' : ''}${info.name}`, `${e.attivita} **${fmt(info.members)}** membri · **${fmt(info.online)}** online`,
+      `${level === 2 ? e.corona : e.stella} **Livello ${level}** · ${level === 2 ? (ping ? `con ping ${ping}` : 'con ping') : 'senza ping'}`].join('\n')
+    : `## ${e.croce} Invito non valido`;
+  if (info?.icon) container.addSectionComponents(new SectionBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(head)).setThumbnailAccessory(new ThumbnailBuilder().setURL(info.icon)));
+  else container.addTextDisplayComponents(new TextDisplayBuilder().setContent(head));
+  container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent([
+      `### ${e.cerca} Controllo automatico`,
+      ...checks.map((c) => `${c.ok ? e.verificato : c.hard ? e.croce : e.info} ${c.text}`),
+      '',
+      pass ? `${e.scintille} **Tutto in regola.** Un Partner Manager deve solo approvare.` : `${e.attenzione} Sistemate i punti con la ✖️ e premete **Cambia invito o descrizione**.`,
+    ].join('\n')))
+    .addActionRowComponents(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`partner:approve:${row.id}`).setLabel('Approva e pubblica').setStyle(ButtonStyle.Success).setEmoji(e.verificato).setDisabled(!pass),
+      new ButtonBuilder().setCustomId(`partner:edit:${row.id}`).setLabel('Cambia invito o descrizione').setStyle(ButtonStyle.Secondary).setEmoji(e.matita),
+      new ButtonBuilder().setCustomId(`partner:reject:${row.id}`).setLabel('Rifiuta').setStyle(ButtonStyle.Secondary).setEmoji(e.croce),
+    ));
+  return { flags: MessageFlags.IsComponentsV2, components: [container], allowedMentions: { parse: [] } };
+}
+
+// Crea o aggiorna la richiesta e fa il controllo.
+export async function verifyRequest(guild, { rowId = null, invite, description, repId, ticketId = null, test = false }) {
+  const result = await checkRequest(guild, { invite, description, test });
+  const { info } = result;
+  test = Boolean(test && info?.guildId === guild.id); // prova solo con l'invito di Endless
+  const fields = [info?.guildId ?? '0', info?.name ?? null, info?.icon ?? null, info?.code ?? inviteCode(invite) ?? String(invite).slice(0, 60), info?.members ?? null, result.level, description];
+  let row;
+  if (rowId) {
+    await run('UPDATE partners SET guild_id = ?, name = ?, icon = ?, invite = ?, members = ?, level = ?, description = ?, test = ? WHERE id = ?', ...fields, test ? 1 : 0, rowId);
+    row = await get('SELECT * FROM partners WHERE id = ?', rowId);
+  } else {
+    row = await get("INSERT INTO partners (guild_id, name, icon, invite, members, level, description, rep_id, ticket_id, status, created_at, test) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?) RETURNING *",
+      ...fields, repId, ticketId, Date.now(), test ? 1 : 0);
+  }
+  return { row, result, payload: await verificationPayload(guild, row, result) };
+}
+
+export const getPartner = (id) => get('SELECT * FROM partners WHERE id = ?', id);
+
+// ─── Pubblicazione ────────────────────────────────────────────────────────
+
+function chunks(text, max = 2000) {
+  const out = [];
+  let rest = text;
+  while (rest.length > max) {
+    let cut = rest.lastIndexOf('\n', max);
+    if (cut < max * 0.5) cut = max;
+    out.push(rest.slice(0, cut)); rest = rest.slice(cut).replace(/^\n/, '');
+  }
+  if (rest.trim()) out.push(rest);
+  return out;
+}
+
+export async function approve(guild, row, manager, here = null) {
+  if (row.status !== 'pending') throw Object.assign(new Error('già gestita'), { userMessage: 'Questa richiesta è già stata gestita.' });
+  const result = await checkRequest(guild, { invite: row.invite, description: row.description, test: !!row.test });
+  if (!result.pass) return { result, failed: true };
+  const level = result.level;
+  const ping = level === 2 && !row.test ? pingRole(guild) : null;
+  // in prova si pubblica nel ticket stesso, senza ping
+  const channel = row.test ? here : partnerChannel(guild);
+  if (!channel) throw Object.assign(new Error('canale'), { userMessage: 'Non trovo il canale delle partnership.' });
+
+  const text = row.description.replace(/@(everyone|here)/g, '$1');
+  const footer = `\n\n-# ${e.partner} Partnership di livello ${level} · Partner Manager ${manager}${ping ? `\n${ping}` : ''}`;
+  const parts = chunks(text);
+  if ((parts[parts.length - 1] + footer).length <= 2000) parts[parts.length - 1] += footer;
+  else parts.push(footer.trim());
+  const ids = [];
+  for (const [i, p] of parts.entries()) {
+    const m = await channel.send({ content: p, allowedMentions: { roles: ping && i === parts.length - 1 ? [ping.id] : [] } });
+    ids.push(m.id);
+  }
+  const now = Date.now();
+  await run("UPDATE partners SET status = 'active', accepted_at = ?, manager_id = ?, level = ?, members = ?, post_ids = ?, post_channel = ?, last_check = ? WHERE id = ?",
+    now, manager.id, level, result.info.members, JSON.stringify(ids), channel.id, now, row.id);
+  const updated = await getPartner(row.id);
+  if (!row.test) await logPartner(guild, updated, 'accettata', { by: manager.id });
+  return { row: updated, result, url: `${channelUrl(guild, channel)}/${ids[0]}` };
+}
+
+// Dopo l'approvazione: la nostra descrizione da pubblicare da loro.
+export async function ourTurnPayload(guild, row) {
+  const text = await ourDescription(guild);
+  const container = new ContainerBuilder().setAccentColor(0x5865f2)
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent([
+      `## ${e.verificato} ${row.name} è su Endless`,
+      `Ora tocca a voi: pubblicate la nostra descrizione nel vostro canale partnership, poi premete **L'ho pubblicata** e incollate il link del messaggio.`,
+      '-# Per copiarla senza perdere la formattazione usate **Copia il testo**.',
+    ].join('\n')))
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(text.slice(0, 3900)))
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
+    .addActionRowComponents(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`partner:copy:${row.id}`).setLabel('Copia il testo').setStyle(ButtonStyle.Secondary).setEmoji(e.appunti),
+      new ButtonBuilder().setCustomId(`partner:done:${row.id}`).setLabel('L\'ho pubblicata').setStyle(ButtonStyle.Success).setEmoji(e.verificato),
+    ));
+  return { flags: MessageFlags.IsComponentsV2, components: [container], allowedMentions: { parse: [] } };
+}
+
+// Il link della loro pubblicazione: deve essere del loro server. Se il bot è
+// anche lì, apre il messaggio e controlla che ci sia il nostro invito.
+export async function confirmPublished(guild, row, link) {
+  const m = String(link).match(/discord(?:app)?\.com\/channels\/(\d+)\/(\d+)\/(\d+)/);
+  if (!m) return { error: 'Serve il link del messaggio: tasto destro (o tieni premuto) sul messaggio → Copia link del messaggio.' };
+  const [, gId, cId, mId] = m;
+  if (gId !== row.guild_id) return { error: `Il link è di un altro server: deve essere di **${row.name}**.` };
+  let verified = 0;
+  const theirs = guild.client.guilds.cache.get(gId);
+  if (theirs) {
+    const msg = await theirs.channels.cache.get(cId)?.messages?.fetch(mId).catch(() => null);
+    if (!msg) return { error: 'Non trovo quel messaggio: controllate il link.' };
+    let ours = false;
+    for (const c of inviteCodes(msg.content).slice(0, 3)) {
+      if (c === guild.vanityURLCode || (await inspectInvite(guild.client, c))?.guildId === guild.id) { ours = true; break; }
+    }
+    if (!ours) return { error: 'Nel messaggio non trovo il nostro invito: pubblicate la descrizione completa.' };
+    verified = 1;
+  }
+  await run('UPDATE partners SET their_link = ?, verified = ? WHERE id = ?', `https://discord.com/channels/${gId}/${cId}/${mId}`, verified, row.id);
+  const updated = await getPartner(row.id);
+  if (!row.test) await logPartner(guild, updated, 'pubblicata', {});
+  return { row: updated, verified };
+}
+
+export async function reject(guild, row, manager, reason) {
+  await run("UPDATE partners SET status = 'rejected', manager_id = ?, removed_at = ?, removed_reason = ? WHERE id = ?", manager.id, Date.now(), reason, row.id);
+  if (!row.test) await logPartner(guild, { ...row, status: 'rejected', removed_reason: reason }, 'rifiutata', { by: manager.id });
+}
+
+export async function removePartner(guild, row, { by = null, reason }) {
+  const channel = guild.channels.cache.get(row.post_channel);
+  for (const id of JSON.parse(row.post_ids ?? '[]')) await channel?.messages.delete(id).catch(() => {});
+  await run("UPDATE partners SET status = 'removed', removed_at = ?, removed_reason = ? WHERE id = ?", Date.now(), reason, row.id);
+  await logPartner(guild, { ...row, status: 'removed', removed_reason: reason }, 'tolta', { by });
+  const rep = row.rep_id ? await guild.client.users.fetch(row.rep_id).catch(() => null) : null;
+  await rep?.send({ embeds: [tag(new EmbedBuilder(), 'partner-rimossa').setColor(0xf23f43)
+    .setDescription(`${e.croce} La partnership tra **${row.name}** e **${guild.name}** è stata tolta.\n${e.appunti} ${reason}`)] }).catch(() => {});
+}
+
+// ─── Registro ─────────────────────────────────────────────────────────────
+
+export async function logPartner(guild, row, what, { by = null, extra = null } = {}) {
+  const log = partnerLog(guild);
+  if (!log) return;
+  const color = { accettata: 0x23a55a, pubblicata: 0x5865f2, rifiutata: 0xf23f43, tolta: 0xf23f43, avviso: 0xe2821b, sistemata: 0x23a55a, livello: 0x5865f2 }[what] ?? 0x5865f2;
+  const embed = tag(new EmbedBuilder(), ['tolta', 'rifiutata'].includes(what) ? 'partner-rimossa' : 'partner').setColor(color)
+    .setAuthor({ name: `${row.name ?? 'Server'} · partnership ${what}`, iconURL: row.icon ?? undefined })
+    .addFields(
+      { name: `${e.attivita} Membri`, value: fmt(row.members), inline: true },
+      { name: `${e.stella} Livello`, value: String(row.level ?? '—'), inline: true },
+      { name: `${e.link} Invito`, value: `discord.gg/${row.invite}`, inline: true },
+      { name: `${e.scudo} Partner Manager`, value: row.manager_id ? `<@${row.manager_id}>` : '—', inline: true },
+      { name: `${e.busta} Referente`, value: row.rep_id ? `<@${row.rep_id}>` : '—', inline: true },
+      { name: `${e.puntina} ID server`, value: `\`${row.guild_id}\``, inline: true },
+    )
+    .setFooter({ text: 'Endless · Partnership' }).setTimestamp();
+  if (by) embed.setDescription(`Da <@${by}>`);
+  if (row.their_link && what === 'pubblicata') embed.addFields({ name: `${e.verificato} Da loro`, value: `${row.their_link}\n-# ${row.verified ? 'Controllato dal bot: c\'è il nostro invito' : 'Il bot non è nel loro server: da controllare a occhio'}` });
+  if (row.removed_reason && ['tolta', 'rifiutata'].includes(what)) embed.addFields({ name: `${e.appunti} Motivo`, value: row.removed_reason.slice(0, 1000) });
+  if (extra) embed.addFields({ name: `${e.info} Nota`, value: extra.slice(0, 1000) });
+  await log.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch((err) => console.error('Partner (log):', err.message));
+}
+
+// ─── Controllo periodico degli inviti ─────────────────────────────────────
+
+export async function checkPartners(guild, { force = false } = {}) {
+  const s = getSettings('partners');
+  const now = Date.now();
+  const report = { checked: 0, broken: 0, removed: 0, fixed: 0 };
+  for (const row of await all("SELECT * FROM partners WHERE status = 'active' AND test = 0")) {
+    if (!force && row.last_check && now - row.last_check < s.checkHours * HOUR - 60_000) continue;
+    const info = await inspectInvite(guild.client, row.invite);
+    if (info?.error) continue; // Discord non risponde: si riprova al prossimo giro
+    report.checked += 1;
+    if (info && info.guildId === row.guild_id) {
+      const level = levelFor(info.members);
+      await run('UPDATE partners SET last_check = ?, members = ?, name = ?, icon = ?, broken_since = NULL, warned = 0 WHERE id = ?', now, info.members, info.name, info.icon, row.id);
+      if (row.broken_since) { report.fixed += 1; await logPartner(guild, { ...row, ...info }, 'sistemata', { extra: 'L\'invito funziona di nuovo.' }); }
+      if (level !== row.level) {
+        await run('UPDATE partners SET level = ? WHERE id = ?', level, row.id);
+        await logPartner(guild, { ...row, members: info.members, level }, 'livello', { extra: `Ora sono a ${fmt(info.members)} membri: livello ${level}. Il ping vale dalla prossima partnership.` });
+      }
+      continue;
+    }
+    report.broken += 1;
+    if (!row.broken_since) {
+      await run('UPDATE partners SET broken_since = ?, last_check = ?, warned = 1 WHERE id = ?', now, now, row.id);
+      const deadline = now + s.graceHours * HOUR;
+      const rep = row.rep_id ? await guild.client.users.fetch(row.rep_id).catch(() => null) : null;
+      await rep?.send({ embeds: [tag(new EmbedBuilder(), 'partner').setColor(0xe2821b).setDescription([
+        `${e.attenzione} L'invito di **${row.name}** per la partnership con **${guild.name}** non funziona più.`,
+        `Mandatene uno nuovo con \`/partner invito\` su Endless entro ${ts(deadline)}, altrimenti la partnership viene tolta da sola.`,
+      ].join('\n'))] }).catch(() => {});
+      await logPartner(guild, row, 'avviso', { extra: `Invito non più valido. Il referente è stato avvisato: se non lo cambia, la partnership si toglie ${ts(deadline)}.` });
+    } else if (now - row.broken_since >= s.graceHours * HOUR) {
+      report.removed += 1;
+      await removePartner(guild, row, { reason: `Invito non più valido da ${s.graceHours} ore` });
+    } else {
+      await run('UPDATE partners SET last_check = ? WHERE id = ?', now, row.id);
+    }
+  }
+  return report;
+}
+
+export function startPartnerTimer(client, guildId) {
+  const tick = async () => {
+    const guild = client.guilds.cache.get(guildId);
+    if (guild) await checkPartners(guild).catch((err) => console.error('Partner (controllo):', err.message));
+  };
+  setTimeout(tick, 60_000);
+  return setInterval(tick, 30 * 60_000); // gira spesso, ma ogni partner si ricontrolla ogni checkHours
+}
+
+// Invito nuovo da parte del referente (o dello staff): aggiorna anche il post.
+export async function updateInvite(guild, row, invite) {
+  const code = inviteCode(invite);
+  const info = code ? await inspectInvite(guild.client, code) : null;
+  if (!info || info.error) return { error: 'Quell\'invito non funziona.' };
+  if (info.guildId !== row.guild_id) return { error: `Quell'invito non porta a **${row.name}**.` };
+  if (!info.permanent) return { error: 'Serve un invito permanente (che non scade mai).' };
+  const channel = guild.channels.cache.get(row.post_channel);
+  for (const id of JSON.parse(row.post_ids ?? '[]')) {
+    const msg = await channel?.messages.fetch(id).catch(() => null);
+    if (msg?.content.includes(row.invite)) await msg.edit({ content: msg.content.replaceAll(row.invite, info.code), allowedMentions: { parse: [] } }).catch(() => {});
+  }
+  await run('UPDATE partners SET invite = ?, members = ?, broken_since = NULL, warned = 0, last_check = ?, description = ? WHERE id = ?',
+    info.code, info.members, Date.now(), (row.description ?? '').replaceAll(row.invite, info.code), row.id);
+  await logPartner(guild, { ...row, invite: info.code, members: info.members }, 'sistemata', { extra: 'Invito cambiato dal referente: post aggiornato.' });
+  return { row: await getPartner(row.id) };
+}
+
+// Il referente esce da Endless: lo staff lo sa subito.
+export async function onRepLeave(member) {
+  for (const row of await all("SELECT * FROM partners WHERE rep_id = ? AND status = 'active' AND test = 0", member.id)) {
+    await logPartner(member.guild, row, 'avviso', { extra: `Il referente ${member.user.username} è uscito da Endless.` });
+  }
+}
+
+// ─── Statistiche dei Partner Manager ──────────────────────────────────────
+
+export async function managerStats(days = 30) {
+  const since = Date.now() - days * 86_400_000;
+  const rows = await all("SELECT manager_id, accepted_at, level FROM partners WHERE accepted_at IS NOT NULL AND test = 0");
+  const by = new Map();
+  for (const r of rows) {
+    const s = by.get(r.manager_id) ?? { id: r.manager_id, total: 0, recent: 0, week: 0 };
+    s.total += 1;
+    if (r.accepted_at > since) s.recent += 1;
+    if (r.accepted_at > Date.now() - 7 * 86_400_000) s.week += 1;
+    by.set(r.manager_id, s);
+  }
+  const active = await get("SELECT COUNT(*) AS n FROM partners WHERE status = 'active' AND test = 0");
+  return { active: Number(active?.n ?? 0), managers: [...by.values()].sort((a, b) => b.recent - a.recent || b.total - a.total) };
+}
+
+// ─── Pannelli: requisiti e descrizione ────────────────────────────────────
+
+async function requirementsPayload(guild) {
+  const s = getSettings('partners');
+  const ping = pingRole(guild);
+  const { ticketPanelChannel } = await import('./tickets.js');
+  const ticket = (await ticketPanelChannel(guild).catch(() => ({})))?.channel;
+  const max = fmt(s.level2Members - 1);
+  const cover = await panelCover({
+    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: 'Endless  —  Partnership', title: 'Partnership.', dot: '#2fd5a0',
+    lines: ['Il bot controlla da solo il vostro invito e il server:', 'a un Partner Manager resta solo da approvare.'],
+    tiles: [
+      { name: 'Livello 1', sub: `Fino a ${max} membri`, colors: ['#6f7bff', '#4752e0'], icon: 'users' },
+      { name: 'Livello 2', sub: `Da ${fmt(s.level2Members)} membri · ping`, colors: ['#a77bff', '#7344e0'], icon: 'star' },
+      { name: 'Controllo', sub: `Inviti verificati ogni ${s.checkHours} ore`, colors: ['#2fd5a0', '#159b74'], icon: 'radar' },
+    ],
+  });
+  const container = new ContainerBuilder().setAccentColor(0x159b74)
+    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://partnership.png')))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent([
+      '## Partnership',
+      'Volete fare partnership con Endless? Premete **Richiedi una partnership**: si apre un ticket, il bot controlla da solo invito e requisiti e un Partner Manager deve solo approvare.',
+      '',
+      '### Requisiti',
+      `${e.verificato} Un invito **permanente** al vostro server`,
+      `${e.verificato} Una descrizione con il vostro invito, al massimo 2000 caratteri`,
+      `${e.verificato} Niente server NSFW o contro i Termini di Discord`,
+      `${e.verificato} La nostra descrizione pubblicata nel vostro canale partnership`,
+      ...(s.minMembers > 0 ? [`${e.verificato} Almeno ${fmt(s.minMembers)} membri`] : []),
+      '',
+      '### Livelli',
+      `${e.stella} **Livello 1** · fino a ${max} membri · senza ping`,
+      `${e.corona} **Livello 2** · da ${fmt(s.level2Members)} membri · con ping${ping ? ` ${ping}` : ''}`,
+    ].join('\n')))
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Gli inviti si ricontrollano ogni ${s.checkHours} ore: se il vostro smette di funzionare avete ${s.graceHours} ore per mandarne uno nuovo con /partner invito, poi la partnership si toglie da sola.`))
+    .addActionRowComponents(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('ticket:open:partnership').setLabel('Richiedi una partnership').setStyle(ButtonStyle.Success).setEmoji(e.partner),
+      ...(ticket ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(channelUrl(guild, ticket)).setLabel('Altri ticket')] : []),
+    ))
+    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://banner-partnership.png')));
+  return {
+    flags: MessageFlags.IsComponentsV2, components: [container], allowedMentions: { parse: [] },
+    files: [new AttachmentBuilder(cover, { name: 'partnership.png' }), bannerFile('partnership')],
+    version: createHash('sha1').update(LAYOUT + JSON.stringify(container.toJSON())).digest('hex'),
+  };
+}
+
+export async function publishRequirements(guild, { force = false } = {}) {
+  const s = getSettings('partners');
+  const found = s.requirementsChannel ? { channel: guild.channels.cache.get(s.requirementsChannel) ?? null } : await freshChannel(guild, 'requisiti', findRequirements);
+  const { channel, note, cloned } = found;
+  if (!channel) return { skipped: note ?? 'canale dei requisiti non trovato' };
+  const { version, ...payload } = await requirementsPayload(guild);
+  const meta = JSON.parse((await loadFile('meta/partner-requisiti'))?.toString() ?? 'null');
+  const old = s.requirementsMessageId ? await channel.messages.fetch(s.requirementsMessageId).catch(() => null) : null;
+  if (!force && old && meta?.version === version) return { skipped: 'già aggiornato', channel: channel.name };
+  const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
+  updateSettings('partners', (v) => { v.requirementsMessageId = msg.id; });
+  await saveFile('meta/partner-requisiti', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  return { published: true, channel: channel.name, cloned, note };
+}
+
+async function descriptionPayload(guild) {
+  const text = await ourDescription(guild);
+  const container = new ContainerBuilder().setAccentColor(0x5865f2)
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent([
+      `## ${e.partner} Descrizione di Endless`,
+      '-# Quella che pubblicano i server partner. Il bot la manda da solo nei ticket partnership; per copiarla premete **Copia il testo**.',
+    ].join('\n')))
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(text.slice(0, 3900)))
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${text.length}/2000 caratteri · solo emoji normali, così si vedono in ogni server`))
+    .addActionRowComponents(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('partner:copy:0').setLabel('Copia il testo').setStyle(ButtonStyle.Secondary).setEmoji(e.appunti),
+      new ButtonBuilder().setCustomId('partner:editdesc').setLabel('Modifica').setStyle(ButtonStyle.Secondary).setEmoji(e.matita),
+    ));
+  return {
+    flags: MessageFlags.IsComponentsV2, components: [container], allowedMentions: { parse: [] },
+    version: createHash('sha1').update(LAYOUT + JSON.stringify(container.toJSON())).digest('hex'),
+  };
+}
+
+export async function publishDescription(guild, { force = false } = {}) {
+  const channel = descriptionChannel(guild);
+  if (!channel) return { skipped: 'canale "descrizione" non trovato' };
+  const { version, ...payload } = await descriptionPayload(guild);
+  const s = getSettings('partners');
+  const meta = JSON.parse((await loadFile('meta/partner-descrizione'))?.toString() ?? 'null');
+  const old = s.descriptionMessageId ? await channel.messages.fetch(s.descriptionMessageId).catch(() => null) : null;
+  if (!force && old && meta?.version === version) return { skipped: 'già aggiornata', channel: channel.name };
+  const msg = old ? await old.edit(payload) : await channel.send(payload);
+  updateSettings('partners', (v) => { v.descriptionMessageId = msg.id; });
+  await saveFile('meta/partner-descrizione', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  return { published: true, channel: channel.name };
+}

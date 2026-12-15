@@ -99,6 +99,36 @@ export const DEFAULTS = {
     messages: [],
   },
 
+  // Ticket: pannello con i pulsanti, un canale privato per ticket.
+  tickets: {
+    panelChannel: null, // se vuoto: "・ticket" (la prima volta viene clonato e il vecchio va in archivio)
+    panelMessageId: null,
+    logChannel: null, // se vuoto: "ticket-transcripts", poi i log di sicurezza
+    staffRoles: [], // se vuoti: "Endless Staffer" (e "Partner Manager" per le partnership)
+    counter: 172, // numero dell'ultimo ticket (si continua da quelli di prima)
+    pingOnOpen: true, // menziona lo staff giusto quando si apre un ticket
+    callStaffMinutes: 15, // dopo quanto senza risposta si può chiamare lo staff
+    remindHours: 24, // lo staff ha scritto e l'utente non risponde: promemoria…
+    closeHours: 48, // …e dopo questo il ticket si chiude da solo
+  },
+
+  // Partnership: verifica automatica dell'invito, pubblicazione e controlli.
+  partners: {
+    channel: null, // se vuoto: "・partnership"
+    requirementsChannel: null, // se vuoto: "・requisiti" (clonato come i ticket)
+    requirementsMessageId: null,
+    descriptionChannel: null, // se vuoto: "・descrizione"
+    descriptionMessageId: null,
+    logChannel: null, // se vuoto: "registro-partner", poi i log di sicurezza
+    managerRoles: [], // se vuoti: "Partner Manager"
+    pingRole: null, // se vuoto: "ping partnership"
+    level2Members: 500, // da quanti membri una partnership è di livello 2 (con ping)
+    minMembers: 0,
+    checkHours: 6, // ogni quanto si ricontrollano gli inviti
+    graceHours: 48, // invito rotto: tempo per mandarne uno nuovo
+    blacklist: [], // server con cui non si fa partnership
+  },
+
   // Modalità test: l'owner del server e chi aggiunge con /test accesso.
   test: { users: [] },
 

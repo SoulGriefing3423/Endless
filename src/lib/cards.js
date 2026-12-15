@@ -320,6 +320,24 @@ function topicIcon(ctx, kind, x, y, s) {
     ctx.roundRect(-40, 6, 20, 36, 6); ctx.roundRect(-10, -18, 20, 60, 6); ctx.roundRect(20, -42, 20, 84, 6); ctx.fill();
   } else if (kind === 'drop') {
     ctx.moveTo(0, -44); ctx.bezierCurveTo(30, -8, 38, 8, 38, 18); ctx.arc(0, 18, 38, 0, Math.PI); ctx.bezierCurveTo(-38, 8, -30, -8, 0, -44); ctx.fill();
+  } else if (kind === 'ticket') {
+    ctx.moveTo(-46, -28); ctx.lineTo(46, -28); ctx.lineTo(46, -10); ctx.arc(46, 0, 10, -Math.PI / 2, Math.PI / 2, true); ctx.lineTo(46, 28);
+    ctx.lineTo(-46, 28); ctx.lineTo(-46, 10); ctx.arc(-46, 0, 10, Math.PI / 2, -Math.PI / 2, true); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.setLineDash([8, 9]); ctx.moveTo(14, -20); ctx.lineTo(14, 22); ctx.stroke(); ctx.setLineDash([]);
+  } else if (kind === 'gift') {
+    ctx.roundRect(-38, -10, 76, 52, 8); ctx.stroke(); ctx.beginPath(); ctx.roundRect(-44, -26, 88, 18, 6); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, -26); ctx.lineTo(0, 42); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -26); ctx.bezierCurveTo(-10, -50, -36, -44, -22, -28); ctx.moveTo(0, -26); ctx.bezierCurveTo(10, -50, 36, -44, 22, -28); ctx.stroke();
+  } else if (kind === 'flag') {
+    ctx.moveTo(-30, 44); ctx.lineTo(-30, -42); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-30, -40); ctx.quadraticCurveTo(0, -52, 16, -38); ctx.quadraticCurveTo(30, -28, 42, -36); ctx.lineTo(42, 4);
+    ctx.quadraticCurveTo(30, 12, 16, 2); ctx.quadraticCurveTo(0, -10, -30, 0); ctx.closePath(); ctx.fill();
+  } else if (kind === 'users') {
+    ctx.arc(-14, -16, 16, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(-44, 38); ctx.quadraticCurveTo(-44, 6, -14, 6); ctx.quadraticCurveTo(16, 6, 16, 38); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.arc(22, -24, 13, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(28, 0); ctx.quadraticCurveTo(46, 2, 46, 28); ctx.stroke();
+  } else if (kind === 'radar') {
+    ctx.arc(0, 0, 42, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 22, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(30, -30); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 7, 0, 7); ctx.fill();
   } else if (kind === 'shield') {
     ctx.moveTo(0, -44); ctx.lineTo(36, -30); ctx.lineTo(36, 0); ctx.quadraticCurveTo(34, 30, 0, 44); ctx.quadraticCurveTo(-34, 30, -36, 0); ctx.lineTo(-36, -30); ctx.closePath(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-3, 11); ctx.lineTo(16, -10); ctx.stroke();
@@ -370,6 +388,59 @@ export function banner({ title: name, icon, colors: [c1, c2], number = null, log
 
 export const rulesBanner = (index, name) => banner({ title: name, icon: CATEGORY_ICONS[index % CATEGORY_ICONS.length], colors: CATEGORY_COLORS[index % CATEGORY_COLORS.length], number: index + 1 });
 export const loadLogo = image;
+
+// ─── Intestazione dei pannelli (ticket, partnership) ──────────────────────
+// Stessa base della prigione e del regolamento: logo, titolo e sotto delle
+// "tessere" colorate, una per ogni scelta del pannello.
+// tiles: [{ name, sub, colors: [c1, c2], icon }]
+export async function panelCover({ logo, kicker, title, lines, tiles, dot = '#ff5c7a' }) {
+  const W = 1200, H = 900;
+  const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  background(ctx, W, H, { grid: true, beam: false });
+  header(ctx, W, await image(logo), kicker, title, lines);
+  // pallino del kicker nel colore del pannello
+  ctx.font = '24px InterS';
+  const pw = ctx.measureText(kicker).width + 64;
+  ctx.fillStyle = dot; ctx.beginPath(); ctx.arc(W / 2 - pw / 2 + 26, 208, 6, 0, 7); ctx.fill();
+
+  const n = tiles.length, cols = n === 4 ? 2 : n, rows = Math.ceil(n / cols), gap = 28;
+  const gw = Math.min(520, (W - 120 - (cols - 1) * gap) / cols), gh = rows > 1 ? 150 : 250;
+  const gx = (W - cols * gw - (cols - 1) * gap) / 2, gy = rows > 1 ? 500 : 520;
+  tiles.forEach((t, i) => {
+    const x = gx + (i % cols) * (gw + gap), y = gy + Math.floor(i / cols) * (gh + gap);
+    const [c1, c2] = t.colors;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14;
+    rr(ctx, x, y, gw, gh, 30); const g = ctx.createLinearGradient(x, y, x + gw, y + gh); g.addColorStop(0, c1); g.addColorStop(1, c2); ctx.fillStyle = g; ctx.fill(); ctx.restore();
+    rr(ctx, x + 1, y + 1, gw - 2, gh - 2, 29); ctx.strokeStyle = dim(0.3); ctx.lineWidth = 2; ctx.stroke();
+    const r = ctx.createLinearGradient(0, y, 0, y + gh * 0.6); r.addColorStop(0, dim(0.2)); r.addColorStop(1, dim(0));
+    rr(ctx, x, y, gw, gh, 30); ctx.fillStyle = r; ctx.fill();
+    // icona grande e sbiadita sul lato destro
+    ctx.save(); ctx.globalAlpha = rows > 1 ? 0.2 : 0.16; rr(ctx, x, y, gw, gh, 30); ctx.clip();
+    if (rows > 1) topicIcon(ctx, t.icon, x + gw - gh * 0.42, y + gh * 0.56, gh * 0.95);
+    else topicIcon(ctx, t.icon, x + gw - gh * 0.3, y + gh * 0.32, gh * 0.62);
+    ctx.restore();
+    if (rows > 1) {
+      // riga: icona piccola, nome e sottotitolo
+      const s = 64, ix = x + 26, iy = y + (gh - s) / 2;
+      rr(ctx, ix, iy, s, s, 20); ctx.fillStyle = dim(0.18); ctx.fill();
+      topicIcon(ctx, t.icon, ix + s / 2, iy + s / 2, s * 0.6);
+      let size = 34;
+      do { ctx.font = `${size}px MontB`; size -= 1; } while (size > 22 && ctx.measureText(t.name).width > gw - 150 - gh * 0.3);
+      ctx.fillStyle = WHITE; ctx.fillText(fit(ctx, t.name, gw - 130), ix + s + 22, y + gh / 2 - 4);
+      ctx.fillStyle = dim(0.82); ctx.font = '22px InterM'; ctx.fillText(fit(ctx, t.sub, gw - 130), ix + s + 22, y + gh / 2 + 30);
+    } else {
+      // colonna: icona in alto, nome e sottotitolo in basso
+      const s = 72, ix = x + 28, iy = y + 28;
+      rr(ctx, ix, iy, s, s, 22); ctx.fillStyle = dim(0.18); ctx.fill();
+      topicIcon(ctx, t.icon, ix + s / 2, iy + s / 2, s * 0.6);
+      let size = 36;
+      do { ctx.font = `${size}px MontB`; size -= 1; } while (size > 22 && ctx.measureText(t.name).width > gw - 56);
+      ctx.fillStyle = WHITE; ctx.fillText(fit(ctx, t.name, gw - 56), x + 28, y + gh - 64);
+      ctx.fillStyle = dim(0.82); ctx.font = '22px InterM'; ctx.fillText(fit(ctx, t.sub, gw - 56), x + 28, y + gh - 30);
+    }
+  });
+  return c.toBuffer('image/png');
+}
 
 // ─── Pallino colorato per le emoji dei colori ─────────────────────────────
 export function colorDot(hex) {

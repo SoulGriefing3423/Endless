@@ -11,6 +11,8 @@ import { syncEmojis } from '../lib/emojis.js';
 import { resetOldLevels, setupMedia, startVoiceXp } from '../lib/levels.js';
 import { publishColors } from '../lib/colors.js';
 import { publishRules } from '../lib/rulebook.js';
+import { loadOpenTickets, publishTicketPanel, startTicketTimer } from '../lib/tickets.js';
+import { publishDescription, publishRequirements, startPartnerTimer } from '../lib/partners.js';
 
 export default {
   name: Events.ClientReady,
@@ -19,6 +21,9 @@ export default {
     console.log(`✅ Online come ${client.user.tag}`);
     startJailTimer(client);
     startVoiceXp(client, config.guildId);
+    startTicketTimer(client, config.guildId);
+    startPartnerTimer(client, config.guildId);
+    await loadOpenTickets().then((n) => n && console.log(`🎫 Ticket aperti: ${n}`)).catch((err) => console.error('Ticket:', err.message));
     const guild = client.guilds.cache.get(config.guildId);
     await registerCommands(client).catch((err) => console.error('Registrazione comandi fallita:', err.message));
     if (!guild) return;
@@ -37,6 +42,20 @@ export default {
     await publishColors(guild)
       .then((r) => console.log(r.skipped ? `🎨 Colori: ${r.skipped}` : `🎨 Colori pubblicati in #${r.channel} (${r.published} messaggi)`))
       .catch((err) => console.error('Colori:', err.message));
+
+    // Partnership e ticket: la prima volta i canali vengono clonati e i
+    // vecchi vanno in archivio (privati). Prima i requisiti, che citano il
+    // canale dei ticket, poi il pannello dei ticket, che cita i requisiti.
+    const moved = (r) => (r.cloned ? ` · canale clonato, il vecchio è in archivio` : '') + (r.note ? ` · ${r.note}` : '');
+    await publishRequirements(guild)
+      .then((r) => console.log(r.skipped ? `🤝 Requisiti partnership: ${r.skipped}` : `🤝 Requisiti partnership pubblicati in #${r.channel}${moved(r)}`))
+      .catch((err) => console.error('Requisiti partnership:', err.message));
+    await publishTicketPanel(guild)
+      .then((r) => console.log(r.skipped ? `🎫 Pannello ticket: ${r.skipped}` : `🎫 Pannello ticket pubblicato in #${r.channel}${moved(r)}`))
+      .catch((err) => console.error('Pannello ticket:', err.message));
+    await publishDescription(guild)
+      .then((r) => console.log(r.skipped ? `📃 Descrizione partnership: ${r.skipped}` : `📃 Descrizione partnership pubblicata in #${r.channel}`))
+      .catch((err) => console.error('Descrizione partnership:', err.message));
 
     // Benvenuto: copiamo quello che c'è già in ・general (se manca, se mancano
     // le immagini o se era stato preso da un'altra chat).

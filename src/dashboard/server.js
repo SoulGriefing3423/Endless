@@ -13,6 +13,7 @@ import { captureTemplate, welcomeChannel } from '../lib/welcome.js';
 import { logChannel } from '../lib/security.js';
 import { config } from '../config.js';
 import { e } from '../lib/theme.js';
+import { loadTranscript } from '../lib/transcript.js';
 
 // Render (e simili) decidono la porta con PORT.
 const PORT = Number(process.env.PORT || process.env.DASHBOARD_PORT || 3000);
@@ -102,7 +103,7 @@ async function accessLevel(guild, userId) {
 // ─── Impostazioni: accettiamo solo campi che esistono, del tipo giusto ─────
 
 const ID = /^\d{5,25}$/;
-const LOCKED = new Set(['panelMessageId', 'template', 'messages']); // gestiti dal bot
+const LOCKED = new Set(['panelMessageId', 'template', 'messages', 'counter', 'requirementsMessageId', 'descriptionMessageId', 'description']); // gestiti dal bot
 const OWNER_ONLY = new Set(['security']);
 
 function sanitize(shape, input, where = '') {
@@ -242,6 +243,14 @@ export function startDashboard(client) {
         const guild = client.guilds.cache.get(config.guildId);
         const invite = await serverInvite(guild);
         return send(res, 200, { name: guild?.name ?? 'Endless', icon: guild?.iconURL({ size: 256 }) ?? null, oauth: oauthReady(), invite }, { 'Cache-Control': 'no-store' });
+      }
+
+      // Trascrizioni dei ticket: link segreto mandato a chi ha aperto il ticket e allo staff.
+      const transcript = url.pathname.match(/^\/t\/([\w-]+)$/);
+      if (transcript) {
+        const data = await loadTranscript(transcript[1]);
+        if (!data) return send(res, 404, 'Trascrizione non trovata');
+        return send(res, 200, data, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' });
       }
 
       if (url.pathname.startsWith('/api/')) return await api(req, res, url, client);
