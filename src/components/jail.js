@@ -7,6 +7,7 @@ import { getSettings } from '../lib/settings.js';
 import { appealWebhook, canJudge, durationText, getJail, jailCard, release } from '../lib/jail.js';
 import { fail } from '../lib/commandUtils.js';
 import { e } from '../lib/theme.js';
+import { fmtMs, getRule } from '../lib/rules.js';
 
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const input = (id, label, style, { required = true, min, max, placeholder } = {}) => {
@@ -17,12 +18,43 @@ const input = (id, label, style, { required = true, min, max, placeholder } = {}
   return new ActionRowBuilder().addComponents(t);
 };
 
-// Stato finale dell'appello: aggiorna l'embed e toglie i pulsanti.
+const quote = (text) => text.trim().split('\n').map((l) => `> ${l}`).join('\n');
+
+// La scheda dell'appello che arriva allo staff: chi è, il suo ban e cosa scrive.
+function appealEmbed(user, row, why, extra) {
+  const rule = getRule(row.rule);
+  const length = row.expires_at ? `Ban di **${fmtMs(row.expires_at - row.created_at)}**` : '**Ban permanente**';
+  const end = row.expires_at ? ` · finisce ${ts(row.expires_at)}` : '';
+  return new EmbedBuilder()
+    .setColor(0x5865f2)
+    .setAuthor({ name: `Appello di ${user.displayName ?? user.username}`, iconURL: user.displayAvatarURL() })
+    .setThumbnail(user.displayAvatarURL({ size: 256 }))
+    .setDescription([
+      `${user} chiede di togliere il ban.`,
+      `-# ID ${user.id}`,
+      '',
+      `### ${e.hammer} Il ban`,
+      rule ? `${e.rules} Regola **${rule.code} · ${rule.title}**` : `${e.rules} ${row.reason ?? 'Nessun motivo indicato'}`,
+      ...(rule && row.reason && row.reason !== rule.title ? [`-# Nota dello staff: ${row.reason}`] : []),
+      `${e.timer} ${length}${end}`,
+      `${e.mod} Dato da <@${row.mod_id}> ${ts(row.created_at)}${row.case_id ? ` · caso #${row.case_id}` : ''}`,
+      '',
+      `### ${e.chat} Il suo messaggio`,
+      quote(why),
+      ...(extra ? ['', `### ${e.sparkle} Altro`, quote(extra)] : []),
+    ].join('\n'))
+    .setFooter({ text: 'Endless · Appelli' })
+    .setTimestamp();
+}
+
+// Esito dell'appello: cambia colore, aggiunge chi ha deciso e toglie i pulsanti.
 function closeAppeal(message, { accepted, judge, note }) {
-  const old = message.embeds[0];
-  const embed = EmbedBuilder.from(old)
-    .setColor(accepted ? 0x21eb59 : 0xe4293e)
-    .setDescription(`${old.description}\n\n━━━━━━━━━━━━━━━━━━\n${accepted ? `${e.verified} **Accettato**` : '❌ **Rifiutato**'} da ${judge}${note ? `\n${e.reply} ${note}` : ''}`);
+  const embed = EmbedBuilder.from(message.embeds[0])
+    .setColor(accepted ? 0x23a55a : 0xf23f43)
+    .addFields({
+      name: accepted ? '✅ Appello accettato' : '❌ Appello rifiutato',
+      value: `Deciso da ${judge} · ${ts(Date.now())}${note ? `\n${quote(note).slice(0, 900)}` : ''}`,
+    });
   return { embeds: [embed], components: [] };
 }
 
@@ -63,24 +95,7 @@ const handlers = {
     await i.deferReply({ flags: MessageFlags.Ephemeral });
     const why = i.fields.getTextInputValue('why');
     const extra = i.fields.getTextInputValue('extra');
-    const embed = new EmbedBuilder()
-      .setColor(0x5a63e1)
-      .setThumbnail(i.user.displayAvatarURL())
-      .setDescription([
-        `# ${e.transfer} **Nuovo appello**`,
-        `${e.reply} ${i.user} \`${i.user.id}\``,
-        '',
-        `**__${e.hammer} ・ BAN__**`,
-        `${e.reply} Motivo: ${row.reason ?? 'Nessun motivo indicato'}`,
-        `${e.reply} Staffer: <@${row.mod_id}>${row.case_id ? ` ・ Caso #${row.case_id}` : ''}`,
-        `${e.reply} Dal ${ts(row.created_at, 'f')} ・ Fine: ${durationText(row)}`,
-        '',
-        `**__${e.chat} ・ APPELLO__**`,
-        `> ${why.replace(/\n/g, '\n> ')}`,
-        ...(extra ? ['', `**__${e.sparkle} ・ ALTRO__**`, `> ${extra.replace(/\n/g, '\n> ')}`] : []),
-      ].join('\n'))
-      .setFooter({ text: 'Endless ・ Appelli' })
-      .setTimestamp();
+    const embed = appealEmbed(i.user, row, why, extra);
     const buttons = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`jail:accept:${i.user.id}`).setLabel('Accetta').setStyle(ButtonStyle.Success).setEmoji('✅'),
       new ButtonBuilder().setCustomId(`jail:reject:${i.user.id}`).setLabel('Rifiuta').setStyle(ButtonStyle.Danger).setEmoji('❌'),
