@@ -91,7 +91,7 @@ export function caseEmbed({ type, user, mod, reason, duration, caseId, rule, ext
   const t = TYPE[type] ?? TYPE.info;
   const lines = [`${e[t.emoji]} **${t.label}**`, ''];
   if (user) lines.push(`${e.stella} Utente: ${user} \`${user.id ?? user}\``);
-  if (mod) lines.push(`${e.scudoOk} Staffer: ${mod}`);
+  if (mod) lines.push(`${e.scudo} Staffer: ${mod}`);
   if (rule) lines.push(`${e.regole} Regola: **${rule.code} · ${rule.title}**`);
   if (duration) lines.push(`${e.timer} Durata: **${fmtDuration(duration)}**`);
   if (reason) lines.push(`${e.reply} Motivo: ${reason}`);

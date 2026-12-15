@@ -38,7 +38,7 @@ function appealEmbed(user, row, why, extra) {
       rule ? `${e.regole} Regola **${rule.code} · ${rule.title}**` : `${e.regole} ${row.reason ?? 'Nessun motivo indicato'}`,
       ...(rule && row.reason && row.reason !== rule.title ? [`-# Nota dello staff: ${row.reason}`] : []),
       `${e.timer} ${length}${end}`,
-      `${e.scudoOk} Dato da <@${row.mod_id}> ${ts(row.created_at)}${row.case_id ? ` · caso #${row.case_id}` : ''}`,
+      `${e.scudo} Dato da <@${row.mod_id}> ${ts(row.created_at)}${row.case_id ? ` · caso #${row.case_id}` : ''}`,
       '',
       `### ${e.busta} Il suo messaggio`,
       quote(why),
