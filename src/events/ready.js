@@ -11,6 +11,7 @@ import { syncEmojis } from '../lib/emojis.js';
 import { resetOldLevels, setupMedia, startVoiceXp } from '../lib/levels.js';
 import { publishColors } from '../lib/colors.js';
 import { publishRules } from '../lib/rulebook.js';
+import { publishStaffRules } from '../lib/staffrules.js';
 import { loadOpenTickets, publishTicketPanel, startTicketTimer } from '../lib/tickets.js';
 import { publishDescription, publishRequirements, startPartnerTimer } from '../lib/partners.js';
 import { startWeeklyTimer } from '../lib/weekly.js';
@@ -80,6 +81,11 @@ export default {
     await publishRules(guild)
       .then((r) => console.log(r.skipped ? `📜 Regolamento: ${r.skipped}` : `📜 Regolamento pubblicato (${r.published} messaggi, pulsante indietro: ${r.back ? `${r.back.url} (da ${r.backFrom})` : 'non trovato'})${r.notes.length ? ` ・ ${r.notes.join(' ・ ')}` : ''}`))
       .catch((err) => console.error('Regolamento:', err.message));
+
+    // Regolamento dello staff (la prima volta: canale clonato, il vecchio in archivio).
+    await publishStaffRules(guild)
+      .then((r) => console.log(r.skipped ? `📰 Regolamento staff: ${r.skipped}` : `📰 Regolamento staff pubblicato in #${r.channel} (${r.published} messaggi)${r.cloned ? ' · canale clonato, il vecchio è in archivio' : ''}${r.note ? ` · ${r.note}` : ''}`))
+      .catch((err) => console.error('Regolamento staff:', err.message));
 
     // Colori dopo il regolamento: il "torna alla Guida" usa lo stesso link.
     await publishColors(guild)

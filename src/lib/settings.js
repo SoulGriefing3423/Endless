@@ -70,6 +70,11 @@ export const DEFAULTS = {
     thread: '1205202446104928267', // thread del regolamento (Guida Turistica)
     messages: [], // messaggi del regolamento pubblicati dal bot
   },
+  // Regolamento dello staff in "📰・regolamento-staff" (la prima volta il canale viene clonato).
+  staffRules: {
+    channel: null,
+    messages: [],
+  },
   // Livelli: i ruoli sono quelli già nel server ("level 5+", "level 10+"…).
   levels: {
     enabled: true,

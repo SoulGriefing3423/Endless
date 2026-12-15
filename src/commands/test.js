@@ -12,6 +12,7 @@ import { e } from '../lib/theme.js';
 import { runWeekly } from '../lib/weekly.js';
 import { addDays, expireStreaks, forgetSeen, giorni, syncStreakRoles } from '../lib/streak.js';
 import { publishAccountPanel } from '../lib/account.js';
+import { publishStaffRules } from '../lib/staffrules.js';
 
 const reply = (i, text) => {
   const payload = { embeds: [tag(new EmbedBuilder(), 'test').setColor(0x8a90b8).setDescription(text)], flags: MessageFlags.Ephemeral };
@@ -36,6 +37,7 @@ export default {
       .addIntegerOption((o) => o.setName('giorni').setDescription('A quanti giorni arrivi col prossimo messaggio (es. 7 = traguardo)').setMinValue(1).setMaxValue(1000).setRequired(true))
       .addIntegerOption((o) => o.setName('protezioni').setDescription('Quante protezioni hai (di base 0)').setMinValue(0).setMaxValue(10))
       .addBooleanOption((o) => o.setName('perdi').setDescription('Invece: fai finire subito una streak di quei giorni (arriva il DM di fine streak)')))
+    .addSubcommand((s) => s.setName('staff').setDescription('Ripubblica il regolamento dello staff'))
     .addSubcommand((s) => s.setName('account').setDescription('Ripubblica il pannello del canale "il mio account"'))
     .addSubcommand((s) => s.setName('classifica').setDescription('La classifica settimanale: anteprima solo per te, o pubblicala adesso')
       .addBooleanOption((o) => o.setName('pubblica').setDescription('Pubblica davvero: ruoli, stelle e XP della settimana azzerati (di base no)')))
@@ -117,6 +119,11 @@ export default {
       await run('UPDATE streaks SET current = ?, best = CASE WHEN best > ? THEN best ELSE ? END, last_day = ?, days = ?, frozen = ?, freezes = ?, dm_off = 0, reminded_day = NULL WHERE user_id = ?',
         prev, prev, prev, prev ? last : null, JSON.stringify(Array.from({ length: Math.min(prev, 40) }, (_, k) => addDays(last, -k)).reverse()), '[]', freezes, me.id);
       return reply(i, `${e.fiamma} Fatto: sei a ${giorni(prev)} di streak${freezes ? ` con ${freezes} protezioni` : ''}. **Scrivi un messaggio in chat**: arrivi a ${giorni(n)} e ti arriva il DM con i premi (messaggi privati riattivati).`);
+    }
+    if (sub === 'staff') {
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
+      const r = await publishStaffRules(i.guild, { force: true });
+      return reply(i, r.skipped ? `${e.attenzione} ${r.skipped}` : `${e.spunta} Regolamento staff pubblicato in **#${r.channel}** (${r.published} messaggi).`);
     }
     if (sub === 'account') {
       await i.deferReply({ flags: MessageFlags.Ephemeral });

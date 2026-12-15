@@ -230,11 +230,11 @@ export async function jailCover(logoSrc) {
 
 // ─── Intestazione del regolamento ─────────────────────────────────────────
 // categories: [{ name, count, first }]
-export async function rulesHeader(logoSrc, categories, recidivaGiorni) {
+export async function rulesHeader(logoSrc, categories, recidivaGiorni, opts = {}) {
   const W = 1200, H = 900;
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
   background(ctx, W, H, { grid: true, beam: false });
-  header(ctx, W, await image(logoSrc), 'Endless  —  Regolamento', 'Regolamento.', [
+  header(ctx, W, await image(logoSrc), opts.kicker ?? 'Endless  —  Regolamento', opts.title ?? 'Regolamento.', opts.lines ?? [
     'Ogni regola ha la sua sanzione, e sale se la infrangi di nuovo.',
     `Le infrazioni restano sulla tua fedina per ${recidivaGiorni} giorni.`,
   ]);
