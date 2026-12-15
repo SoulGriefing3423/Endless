@@ -14,16 +14,19 @@ import { getSettings, updateSettings } from './settings.js';
 import { listFiles, loadFile, saveFile } from './db.js';
 import { logChannel } from './security.js';
 
-const LAYOUT = 'v3'; // cambiarlo ripubblica tutto
+const LAYOUT = 'v4'; // cambiarlo ripubblica tutto
 const COLORS = [0x5865f2, 0x1fbf8f, 0xf29b30, 0xf0507a, 0x8b5cf6, 0x3a3f5c];
 const ORDINALS = ['1ª', '2ª', '3ª', '4ª', '5ª'];
 
-export function categoryContainer(cat, i) {
-  const box = new ContainerBuilder().setAccentColor(COLORS[i % COLORS.length])
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.emoji} ${i + 1} · ${cat.name}`));
-  for (const r of cat.rules) {
+// image: nome dell'allegato da mettere in cima al riquadro (il banner della
+// sezione, che ha già il titolo disegnato). Senza immagine il titolo è scritto.
+export function categoryContainer(cat, i, image = null) {
+  const box = new ContainerBuilder().setAccentColor(COLORS[i % COLORS.length]);
+  if (image) box.addMediaGalleryComponents(gallery(image));
+  else box.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${cat.emoji} ${i + 1} · ${cat.name}`));
+  for (const [n, r] of cat.rules.entries()) {
     const steps = r.steps.map((s, n) => `${ORDINALS[n] ?? `${n + 1}ª`} ${stepText(s)}`).join('  →  ');
-    box.addSeparatorComponents(new SeparatorBuilder().setDivider(true));
+    if (!image || n > 0) box.addSeparatorComponents(new SeparatorBuilder().setDivider(true));
     box.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${r.code} · ${r.title}**\n${r.text}\n-# ${steps}`));
   }
   return box;
@@ -52,29 +55,28 @@ function backRow(back) {
   return new ActionRowBuilder().addComponents(button);
 }
 
-// Intestazione, poi un riquadro per categoria con il suo banner in fondo.
-// Il pulsante per tornare alla Guida sta in cima e in fondo, così il
-// thread funziona come un menu: entri, leggi, torni indietro.
+// Ogni messaggio è un unico riquadro: l'immagine in cima e sotto il testo.
+// Il pulsante per tornare alla Guida sta nel primo e nell'ultimo riquadro,
+// così il thread funziona come un menu: entri, leggi, torni indietro.
 async function buildMessages(guild, back) {
   const header = await rulesHeader(guild.iconURL({ extension: 'png', size: 256 }),
     CATEGORIES.map((c) => ({ name: c.name, count: c.rules.length, first: c.rules[0].code })), RECIDIVA_GIORNI);
-  const msgs = [{
-    components: [gallery('regolamento.png'), intro()],
-    files: [new AttachmentBuilder(header, { name: 'regolamento.png' })],
-  }];
-  // Ogni blocco: titolo, regole e in fondo il banner della sua sezione,
-  // come i banner della Guida Turistica.
+  const top = new ContainerBuilder().setAccentColor(COLORS[0])
+    .addMediaGalleryComponents(gallery('regolamento.png'))
+    .addTextDisplayComponents(intro());
+  const msgs = [{ box: top, files: [new AttachmentBuilder(header, { name: 'regolamento.png' })] }];
   CATEGORIES.forEach((cat, i) => {
     const name = `regole-${i + 1}.png`;
-    const box = categoryContainer(cat, i).addMediaGalleryComponents(gallery(name));
-    msgs.push({ components: [box], files: [new AttachmentBuilder(rulesBanner(i, cat.name), { name })] });
+    msgs.push({ box: categoryContainer(cat, i, name), files: [new AttachmentBuilder(rulesBanner(i, cat.name), { name })] });
   });
   if (back) {
-    msgs[0].components.push(backRow(back));
-    msgs[msgs.length - 1].components.push(backRow(back));
+    for (const m of [msgs[0], msgs[msgs.length - 1]]) {
+      m.box.addSeparatorComponents(new SeparatorBuilder().setDivider(true)).addActionRowComponents(backRow(back));
+    }
   }
-  return msgs.map((m) => ({ ...m, flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }));
+  return msgs.map(({ box, files }) => ({ components: [box], files, flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }));
 }
+
 
 // Il link "torna alla Guida Turistica" dei messaggi di prima: può essere un
 // pulsante oppure scritto nel testo, tipo [Torna alla guida](https://discord.com/channels/…).
