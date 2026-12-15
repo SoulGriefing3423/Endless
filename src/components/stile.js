@@ -8,9 +8,9 @@ import { fail } from '../lib/commandUtils.js';
 import { embed, e } from '../lib/theme.js';
 
 const result = (title, { done, total, errors }) => embed(errors.length ? 'warning' : 'success').setDescription([
-  `# ${e.verified} **${title}**`,
+  `# ${e.verificato} **${title}**`,
   `${e.reply} Fatto: **${done}${total ? `/${total}` : ''}**`,
-  ...(errors.length ? ['', `⚠️ ${errors.length} errori:`, ...[...new Set(errors)].slice(0, 5).map((x) => `・ ${x}`)] : []),
+  ...(errors.length ? ['', `${e.attenzione} ${errors.length} errori:`, ...[...new Set(errors)].slice(0, 5).map((x) => `・ ${x}`)] : []),
 ].join('\n'));
 
 export default {
@@ -25,7 +25,7 @@ export default {
 
     if (action === 'apply') {
       const pending = takePending(interaction.user.id);
-      if (!pending) return interaction.update({ embeds: [embed('warning').setDescription(`${e.timer} L'anteprima è scaduta: rifai \`/stile anteprima\`.`)], components: [], files: [] });
+      if (!pending) return interaction.update({ embeds: [embed('warning').setDescription(`${e.calendario} L'anteprima è scaduta: rifai \`/stile anteprima\`.`)], components: [], files: [] });
       await interaction.update({ embeds: [embed().setDescription(`${e.loading} Sto applicando lo stile... può volerci qualche minuto.`)], components: [], files: [] });
       const res = await applyRestyle(interaction.guild, pending.plan, {
         parts: pending.parts,
@@ -34,7 +34,7 @@ export default {
       await interaction.editReply({ embeds: [result('Stile applicato!', res).addFields({ name: 'Tornare indietro', value: 'Usa `/stile ripristina`' })] });
       // Copia del backup anche nei log, per sicurezza.
       await logChannel(interaction.guild)?.send({
-        embeds: [embed().setDescription(`${e.sparkle} **/stile applicato** da ${interaction.user} ・ ${res.done} modifiche`)],
+        embeds: [embed().setDescription(`${e.scintille} **/stile applicato** da ${interaction.user} ・ ${res.done} modifiche`)],
         files: [new AttachmentBuilder(Buffer.from(res.json), { name: 'backup-stile.json' })],
       }).catch(() => {});
       return;

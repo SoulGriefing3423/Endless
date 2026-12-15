@@ -55,21 +55,21 @@ export async function addCase(type, userId, modId, reason = null, duration = nul
 }
 
 const TYPE = {
-  ban: { label: 'Utente bannato', emoji: e.hammer, color: 0xe4293e, banner: 'ban' },
-  unban: { label: 'Ban rimosso', emoji: e.unban, color: 0x21eb59, banner: 'revoca' },
-  kick: { label: 'Utente espulso', emoji: e.hammer, color: 0xf98d1f, banner: 'kick' },
-  timeout: { label: 'Utente mutato', emoji: e.mute, color: 0xf9c23c, banner: 'mute' },
-  untimeout: { label: 'Mute rimosso', emoji: e.mute, color: 0x21eb59, banner: 'revoca' },
-  warn: { label: 'Avvertimento', emoji: e.rules, color: 0xf9c23c, banner: 'warn' },
-  quarantine: { label: 'Utente in quarantena', emoji: e.mod, color: 0xf92f60, banner: 'allarme' },
-  unquarantine: { label: 'Quarantena rimossa', emoji: e.verified, color: 0x21eb59, banner: 'revoca' },
-  lockdown: { label: 'Server in lockdown', emoji: e.timer, color: 0xe4293e, banner: 'allarme' },
-  unlock: { label: 'Lockdown terminato', emoji: e.verified, color: 0x21eb59, banner: 'sicurezza' },
-  antinuke: { label: 'Anti-nuke', emoji: e.mod, color: 0xe4293e, banner: 'allarme' },
-  antiraid: { label: 'Anti-raid', emoji: e.mod, color: 0xe4293e, banner: 'allarme' },
-  antispam: { label: 'Anti-spam', emoji: e.mute, color: 0xf9c23c, banner: 'sicurezza' },
-  clear: { label: 'Messaggi eliminati', emoji: e.chat, color: theme.colors.primary, banner: 'pulizia' },
-  info: { label: 'Sicurezza', emoji: e.verified, color: theme.colors.primary, banner: 'sicurezza' },
+  ban: { label: 'Utente bannato', emoji: 'ban', color: 0xe4293e, banner: 'ban' },
+  unban: { label: 'Ban rimosso', emoji: 'spunta', color: 0x21eb59, banner: 'revoca' },
+  kick: { label: 'Utente espulso', emoji: 'croce', color: 0xf98d1f, banner: 'kick' },
+  timeout: { label: 'Utente mutato', emoji: 'mute', color: 0xf9c23c, banner: 'mute' },
+  untimeout: { label: 'Mute rimosso', emoji: 'audio', color: 0x21eb59, banner: 'revoca' },
+  warn: { label: 'Avvertimento', emoji: 'attenzione', color: 0xf9c23c, banner: 'warn' },
+  quarantine: { label: 'Utente in quarantena', emoji: 'lucchetto', color: 0xf92f60, banner: 'allarme' },
+  unquarantine: { label: 'Quarantena rimossa', emoji: 'verificato', color: 0x21eb59, banner: 'revoca' },
+  lockdown: { label: 'Server in lockdown', emoji: 'lucchetto', color: 0xe4293e, banner: 'allarme' },
+  unlock: { label: 'Lockdown terminato', emoji: 'spunta', color: 0x21eb59, banner: 'sicurezza' },
+  antinuke: { label: 'Anti-nuke', emoji: 'fulmine', color: 0xe4293e, banner: 'allarme' },
+  antiraid: { label: 'Anti-raid', emoji: 'scudo', color: 0xe4293e, banner: 'allarme' },
+  antispam: { label: 'Anti-spam', emoji: 'fiamma', color: 0xf9c23c, banner: 'sicurezza' },
+  clear: { label: 'Messaggi eliminati', emoji: 'archivio', color: theme.colors.primary, banner: 'pulizia' },
+  info: { label: 'Sicurezza', emoji: 'info', color: theme.colors.primary, banner: 'sicurezza' },
 };
 
 const fmtDuration = (ms) => {
@@ -89,10 +89,10 @@ const fmtDuration = (ms) => {
  */
 export function caseEmbed({ type, user, mod, reason, duration, caseId, rule, extra = [] }) {
   const t = TYPE[type] ?? TYPE.info;
-  const lines = [`${t.emoji} **${t.label}**`, ''];
-  if (user) lines.push(`${e.sparkle} Utente: ${user} \`${user.id ?? user}\``);
-  if (mod) lines.push(`${e.mod} Staffer: ${mod}`);
-  if (rule) lines.push(`${e.rules} Regola: **${rule.code} · ${rule.title}**`);
+  const lines = [`${e[t.emoji]} **${t.label}**`, ''];
+  if (user) lines.push(`${e.stella} Utente: ${user} \`${user.id ?? user}\``);
+  if (mod) lines.push(`${e.scudoOk} Staffer: ${mod}`);
+  if (rule) lines.push(`${e.regole} Regola: **${rule.code} · ${rule.title}**`);
   if (duration) lines.push(`${e.timer} Durata: **${fmtDuration(duration)}**`);
   if (reason) lines.push(`${e.reply} Motivo: ${reason}`);
   lines.push(...extra);
@@ -115,8 +115,8 @@ export async function recordAction(guild, { type, user, mod, reason, duration, d
   const caseId = await addCase(type, user.id, mod?.id ?? guild.client.user.id, reason, duration, rule?.code ?? null);
   if (dm && user.send) {
     const t = TYPE[type] ?? TYPE.info;
-    const lines = [`${t.emoji} **${t.label}** su **${guild.name}**`];
-    if (rule) lines.push(`${e.rules} Regola infranta: **${rule.code} · ${rule.title}**`);
+    const lines = [`${e[t.emoji]} **${t.label}** su **${guild.name}**`];
+    if (rule) lines.push(`${e.regole} Regola infranta: **${rule.code} · ${rule.title}**`);
     if (duration) lines.push(`${e.timer} Durata: **${fmtDuration(duration)}**`);
     if (reason) lines.push(`${e.reply} Motivo: ${reason}`);
     await user.send({ embeds: [tag(new EmbedBuilder(), t.banner).setColor(t.color).setDescription(lines.join('\n'))] }).catch(() => {});
@@ -170,7 +170,7 @@ export async function lockdown(guild, reason, mod = null, minutes = null) {
   }
   await recordAction(guild, {
     type: 'lockdown', user: guild.client.user, mod, reason, dm: false,
-    extra: [`${e.chat} Canali bloccati: **${count}**`, minutes ? `${e.timer} Si sblocca da solo tra **${minutes} min**` : ''].filter(Boolean),
+    extra: [`${e.lucchetto} Canali bloccati: **${count}**`, minutes ? `${e.timer} Si sblocca da solo tra **${minutes} min**` : ''].filter(Boolean),
   });
   if (minutes) {
     clearTimeout(unlockTimer);
@@ -189,6 +189,6 @@ export async function unlock(guild, reason, mod = null) {
     if (channel) await channel.permissionOverwrites.edit(everyone, { SendMessages: value }, { reason }).catch(() => {});
   }
   await run('DELETE FROM lockdown');
-  await recordAction(guild, { type: 'unlock', user: guild.client.user, mod, reason, dm: false, extra: [`${e.chat} Canali sbloccati: **${rows.length}**`] });
+  await recordAction(guild, { type: 'unlock', user: guild.client.user, mod, reason, dm: false, extra: [`${e.spunta} Canali sbloccati: **${rows.length}**`] });
   return rows.length;
 }

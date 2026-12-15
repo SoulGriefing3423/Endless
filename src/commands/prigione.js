@@ -21,9 +21,9 @@ export default {
 
     if (sub === 'lista') {
       const rows = await listJail();
-      const lines = rows.slice(0, 25).map((r) => `・ <@${r.user_id}> ・ ${durationText(r)}\n${e.reply} ${r.reason ?? 'Nessun motivo'}${r.appeal_status === 'pending' ? ` ・ ${e.transfer} appello in attesa` : ''}`);
+      const lines = rows.slice(0, 25).map((r) => `・ <@${r.user_id}> ・ ${durationText(r)}\n${e.reply} ${r.reason ?? 'Nessun motivo'}${r.appeal_status === 'pending' ? ` ・ ${e.busta} appello in attesa` : ''}`);
       return interaction.reply({
-        embeds: [tag(embed(), 'prigione').setDescription(`# ${e.hammer} **Prigione**\n${e.reply} ${rows.length} detenut${rows.length === 1 ? 'o/a' : 'i'}\n\n${lines.join('\n') || '*Vuota, tutti bravi!*'}`)],
+        embeds: [tag(embed(), 'prigione').setDescription(`# ${e.lucchetto} **Prigione**\n${e.reply} ${rows.length} detenut${rows.length === 1 ? 'o/a' : 'i'}\n\n${lines.join('\n') || '*Vuota, tutti bravi!*'}`)],
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -50,7 +50,7 @@ export default {
         `${e.reply} Sistemati ${res.changed} canali/categorie`,
         `${e.reply} Un bannato vede solo: ${res.visible.map((n) => `**${n}**`).join(', ') || 'nessun canale ⚠️'}`,
         '',
-        `${e.timer} Ricorda: ruoli con **Amministratore** vedono tutto lo stesso, ma il bot li toglie quando banna.`,
+        `${e.info} Ricorda: ruoli con **Amministratore** vedono tutto lo stesso, ma il bot li toglie quando banna.`,
       ].join('\n'));
     } catch (err) {
       return fail(interaction, err.message);

@@ -44,7 +44,7 @@ export default {
       const caseId = await recordAction(interaction.guild, { type: 'warn', user: member.user, mod: interaction.user, reason, rule });
       const total = Number((await get("SELECT COUNT(*) AS n FROM cases WHERE user_id = ? AND type = 'warn' AND active = 1", member.id)).n);
       return interaction.editReply({
-        embeds: [caseEmbed({ type: 'warn', user: member.user, mod: interaction.user, reason, caseId, rule, extra: [`${e.rules} Avvertimenti attivi: **${total}**`] })],
+        embeds: [caseEmbed({ type: 'warn', user: member.user, mod: interaction.user, reason, caseId, rule, extra: [`${e.attenzione} Avvertimenti attivi: **${total}**`] })],
       });
     }
 
@@ -52,8 +52,8 @@ export default {
       const user = interaction.options.getUser('utente', true);
       const rows = await all('SELECT * FROM cases WHERE user_id = ? ORDER BY id DESC LIMIT 15', user.id);
       const warns = rows.filter((r) => r.type === 'warn' && r.active).length;
-      const lines = [`${e.rules} **Fedina di ${user.username}**`, '', `${e.sparkle} Avvertimenti attivi: **${warns}**`, ''];
-      if (!rows.length) lines.push(`${e.verified} Nessun precedente, utente pulito!`);
+      const lines = [`${e.appunti} **Fedina di ${user.username}**`, '', `${e.attenzione} Avvertimenti attivi: **${warns}**`, ''];
+      if (!rows.length) lines.push(`${e.verificato} Nessun precedente, utente pulito!`);
       for (const r of rows) {
         const when = `<t:${Math.floor(r.created_at / 1000)}:d>`;
         const off = r.type === 'warn' && !r.active ? ' ~~annullato~~' : '';

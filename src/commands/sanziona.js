@@ -36,13 +36,13 @@ export default {
     });
     const next = rule.steps[Math.min(offense, rule.steps.length - 1)];
     const lines = [
-      `${e.hammer} **${stepText(step)}** a ${member}`,
+      `${e[{ ban: 'ban', mute: 'mute', warn: 'attenzione' }[step.type]]} **${stepText(step)}** a ${member}`,
       '',
-      `${e.rules} Regola **${rule.code} · ${rule.title}**`,
+      `${e.regole} Regola **${rule.code} · ${rule.title}**`,
       `${e.reply} ${offense}ª infrazione negli ultimi ${RECIDIVA_GIORNI} giorni`,
     ];
     if (interaction.options.getString('nota')) lines.push(`${e.reply} Nota: ${interaction.options.getString('nota')}`);
-    if (expires) lines.push(`${e.timer} Fine: <t:${Math.floor(expires / 1000)}:R>`);
+    if (expires) lines.push(`${e.calendario} Fine: <t:${Math.floor(expires / 1000)}:R>`);
     lines.push(`${e.arrow} La prossima volta: **${stepText(next)}**`);
     return interaction.editReply({
       embeds: [tag(new EmbedBuilder(), step.type).setColor(COLORS[step.type]).setDescription(lines.join('\n')).setFooter({ text: `Endless ・ Caso #${caseId}` }).setTimestamp()],

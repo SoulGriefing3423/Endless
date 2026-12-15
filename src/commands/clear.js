@@ -20,7 +20,7 @@ export default {
     if (!deleted) return fail(interaction, 'Non sono riuscito a eliminare i messaggi.');
     await sendLog(interaction.guild, {
       type: 'clear', mod: interaction.user, user: user ?? undefined,
-      extra: [`${e.chat} **${deleted.size}** messaggi eliminati in ${interaction.channel}`],
+      extra: [`${e.archivio} **${deleted.size}** messaggi eliminati in ${interaction.channel}`],
     });
     // Discord non elimina in blocco i messaggi più vecchi di 14 giorni.
     const note = deleted.size < Math.min(amount, messages.size) ? ' (quelli più vecchi di 14 giorni non si possono eliminare in blocco)' : '';

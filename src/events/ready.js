@@ -7,6 +7,7 @@ import { loadFile } from '../lib/db.js';
 import { config } from '../config.js';
 import { syncProfile } from '../lib/profile.js';
 import { setBannerLogo } from '../lib/banners.js';
+import { syncEmojis } from '../lib/emojis.js';
 import { publishRules } from '../lib/rulebook.js';
 
 export default {
@@ -21,6 +22,9 @@ export default {
     await cacheInvites(guild).catch(() => {});
     await syncProfile(client, guild).catch((err) => console.error('Profilo:', err.message));
     await setBannerLogo(guild.iconURL({ extension: 'png', size: 256 })).catch(() => {});
+    await syncEmojis(client)
+      .then((r) => console.log(`😀 Emoji del bot: ${r.total} (${r.created} nuove, ${r.updated} aggiornate)`))
+      .catch((err) => console.error('Emoji:', err.message));
 
     // Benvenuto: copiamo quello che c'è già in ・general (se manca, se mancano
     // le immagini o se era stato preso da un'altra chat).

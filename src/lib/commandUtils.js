@@ -17,14 +17,14 @@ export const DURATIONS = [
 
 export function fail(interaction, text) {
   const payload = {
-    embeds: [tag(new EmbedBuilder(), 'errore').setColor(0xe4293e).setDescription(`${e.mod} ${text}`)],
+    embeds: [tag(new EmbedBuilder(), 'errore').setColor(0xe4293e).setDescription(`${e.attenzione} ${text}`)],
     flags: MessageFlags.Ephemeral,
   };
   return interaction.deferred || interaction.replied ? interaction.editReply(payload) : interaction.reply(payload);
 }
 
 export function ok(interaction, text, ephemeral = true) {
-  const payload = { embeds: [new EmbedBuilder().setColor(0x2b2d31).setDescription(`${e.verified} ${text}`)] };
+  const payload = { embeds: [new EmbedBuilder().setColor(0x2b2d31).setDescription(`${e.verificato} ${text}`)] };
   if (ephemeral) payload.flags = MessageFlags.Ephemeral;
   return interaction.deferred || interaction.replied ? interaction.editReply(payload) : interaction.reply(payload);
 }

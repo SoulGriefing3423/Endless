@@ -15,9 +15,9 @@ export default {
     const channel = logChannel(after.guild);
     if (!channel || channel.id === after.channelId) return;
     const lines = [
-      `${e.chat} **Messaggio modificato** in ${after.channel} ・ [vai](${after.url})`,
+      `${e.matita} **Messaggio modificato** in ${after.channel} ・ [vai](${after.url})`,
       '',
-      `${e.sparkle} Autore: ${after.author}`,
+      `${e.stella} Autore: ${after.author}`,
       `${e.reply} **Prima:** ${cut(before.content || '*vuoto*')}`,
       `${e.reply} **Dopo:** ${cut(after.content || '*vuoto*')}`,
     ];

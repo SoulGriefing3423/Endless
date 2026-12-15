@@ -34,15 +34,15 @@ function appealEmbed(user, row, why, extra) {
       `${user} chiede di togliere il ban.`,
       `-# ID ${user.id}`,
       '',
-      `### ${e.hammer} Il ban`,
-      rule ? `${e.rules} Regola **${rule.code} · ${rule.title}**` : `${e.rules} ${row.reason ?? 'Nessun motivo indicato'}`,
+      `### ${e.ban} Il ban`,
+      rule ? `${e.regole} Regola **${rule.code} · ${rule.title}**` : `${e.regole} ${row.reason ?? 'Nessun motivo indicato'}`,
       ...(rule && row.reason && row.reason !== rule.title ? [`-# Nota dello staff: ${row.reason}`] : []),
       `${e.timer} ${length}${end}`,
-      `${e.mod} Dato da <@${row.mod_id}> ${ts(row.created_at)}${row.case_id ? ` · caso #${row.case_id}` : ''}`,
+      `${e.scudoOk} Dato da <@${row.mod_id}> ${ts(row.created_at)}${row.case_id ? ` · caso #${row.case_id}` : ''}`,
       '',
-      `### ${e.chat} Il suo messaggio`,
+      `### ${e.busta} Il suo messaggio`,
       quote(why),
-      ...(extra ? ['', `### ${e.sparkle} Altro`, quote(extra)] : []),
+      ...(extra ? ['', `### ${e.appunti} Altro`, quote(extra)] : []),
     ].join('\n'))
     .setFooter({ text: 'Endless · Appelli' })
     .setTimestamp();
@@ -53,7 +53,7 @@ function closeAppeal(message, { accepted, judge, note }) {
   const embed = EmbedBuilder.from(message.embeds[0])
     .setColor(accepted ? 0x23a55a : 0xf23f43)
     .addFields({
-      name: accepted ? 'Appello accettato ✅' : 'Appello rifiutato ❌',
+      name: `${accepted ? e.verificato : e.croce} Appello ${accepted ? 'accettato' : 'rifiutato'}`,
       value: `Deciso da ${judge} · ${ts(Date.now())}${note ? `\n${quote(note).slice(0, 900)}` : ''}`,
     });
   return { embeds: [embed], components: [] };
@@ -98,13 +98,13 @@ const handlers = {
     const extra = i.fields.getTextInputValue('extra');
     const embed = appealEmbed(i.user, row, why, extra);
     const buttons = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`jail:accept:${i.user.id}`).setLabel('Accetta').setStyle(ButtonStyle.Success).setEmoji('✅'),
-      new ButtonBuilder().setCustomId(`jail:reject:${i.user.id}`).setLabel('Rifiuta').setStyle(ButtonStyle.Danger).setEmoji('❌'),
+      new ButtonBuilder().setCustomId(`jail:accept:${i.user.id}`).setLabel('Accetta').setStyle(ButtonStyle.Secondary).setEmoji(e.verificato),
+      new ButtonBuilder().setCustomId(`jail:reject:${i.user.id}`).setLabel('Rifiuta').setStyle(ButtonStyle.Secondary).setEmoji(e.croce),
     );
     const hook = await appealWebhook(i.guild);
     await hook.send({ embeds: [embed], components: [buttons], allowedMentions: { parse: [] } });
     await run('UPDATE jail SET appeal_status = ?, appeal_at = ? WHERE user_id = ?', 'pending', Date.now(), i.user.id);
-    return i.editReply({ embeds: [tag(new EmbedBuilder(), 'appelli').setColor(0x2b2d31).setDescription(`${e.verified} **Appello inviato!**\n${e.reply} Lo staff lo valuterà il prima possibile, riceverai la risposta in privato.`)] });
+    return i.editReply({ embeds: [tag(new EmbedBuilder(), 'appelli').setColor(0x2b2d31).setDescription(`${e.busta} **Appello inviato!**\n${e.reply} Lo staff lo valuterà il prima possibile, riceverai la risposta in privato.`)] });
   },
 
   async accept(i, [userId]) {
@@ -113,7 +113,7 @@ const handlers = {
     await i.deferUpdate();
     await release(i.guild, userId, { mod: i.user, reason: 'Appello accettato' });
     const user = await i.client.users.fetch(userId).catch(() => null);
-    await user?.send({ embeds: [tag(new EmbedBuilder(), 'appelli').setColor(0x21eb59).setDescription(`${e.verified} **Appello accettato!**\n${e.reply} Bentornato/a su **${i.guild.name}**, i tuoi ruoli sono stati ripristinati. 🤍`)] }).catch(() => {});
+    await user?.send({ embeds: [tag(new EmbedBuilder(), 'appelli').setColor(0x21eb59).setDescription(`${e.verificato} **Appello accettato!**\n${e.reply} Bentornato/a su **${i.guild.name}**, i tuoi ruoli sono stati ripristinati. 🤍`)] }).catch(() => {});
     return i.editReply(closeAppeal(i.message, { accepted: true, judge: i.user }));
   },
 
@@ -131,9 +131,9 @@ const handlers = {
     const hours = getSettings('jail').appealCooldownHours;
     const user = await i.client.users.fetch(userId).catch(() => null);
     await user?.send({ embeds: [tag(new EmbedBuilder(), 'appelli').setColor(0xe4293e).setDescription([
-      `**Appello rifiutato** ❌ su **${i.guild.name}**`,
+      `${e.croce} **Appello rifiutato** su **${i.guild.name}**`,
       ...(note ? [`${e.reply} Motivo: ${note}`] : []),
-      `${e.timer} Potrai riprovare ${ts(Date.now() + hours * 3_600_000)}.`,
+      `${e.calendario} Potrai riprovare ${ts(Date.now() + hours * 3_600_000)}.`,
     ].join('\n'))] }).catch(() => {});
     return i.update(closeAppeal(i.message, { accepted: false, judge: i.user, note }));
   },

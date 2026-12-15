@@ -15,9 +15,9 @@ export default {
     const channel = logChannel(message.guild);
     if (!channel || channel.id === message.channelId) return;
     const lines = [
-      `${e.chat} **Messaggio eliminato** in ${message.channel}`,
+      `${e.croce} **Messaggio eliminato** in ${message.channel}`,
       '',
-      `${e.sparkle} Autore: ${message.author ?? 'sconosciuto'}`,
+      `${e.stella} Autore: ${message.author ?? 'sconosciuto'}`,
       message.content ? `${e.reply} ${cut(message.content)}` : `${e.reply} *Contenuto non disponibile (messaggio troppo vecchio)*`,
     ];
     if (message.attachments.size) lines.push(`${e.reply} Allegati: ${message.attachments.map((a) => a.name).join(', ')}`);

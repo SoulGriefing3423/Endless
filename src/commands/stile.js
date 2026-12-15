@@ -26,7 +26,7 @@ export default {
       if (!backup) return fail(interaction, 'Non c\'è nessuna modifica da annullare.');
       const n = backup.data.roles.length + backup.data.channels.length + backup.data.overwrites.length;
       return interaction.reply({
-        embeds: [embed().setDescription(`# ${e.timer} **Ripristino**\n${e.reply} Rimetto com'erano **${n}** elementi modificati <t:${Math.floor(backup.data.createdAt / 1000)}:R>.`)],
+        embeds: [embed().setDescription(`# ${e.archivio} **Ripristino**\n${e.reply} Rimetto com'erano **${n}** elementi modificati <t:${Math.floor(backup.data.createdAt / 1000)}:R>.`)],
         components: [new ActionRowBuilder().addComponents(
           new ButtonBuilder().setCustomId('stile:restore').setLabel('Ripristina').setStyle(ButtonStyle.Danger),
           new ButtonBuilder().setCustomId('stile:cancel').setLabel('Annulla').setStyle(ButtonStyle.Secondary),
@@ -44,17 +44,17 @@ export default {
 
     const total = planSize(plan);
     const desc = [
-      `# ${e.sparkle} **Anteprima stile**`,
+      `# ${e.scintille} **Anteprima stile**`,
       `${e.reply} Niente è stato ancora modificato. Leggi il file allegato prima di applicare.`,
       '',
-      `**__${e.rules} ・ COSA CAMBIA__**`,
+      `**__${e.appunti} ・ COSA CAMBIA__**`,
       `・ Ruoli rinominati: **${plan.roleNames.length}**`,
       `・ Ruoli a cui tolgo Amministratore: **${plan.roleAdmin.length}**${plan.roleAdmin.length ? ` (${plan.roleAdmin.map((r) => r.name).join(', ')})` : ''}`,
       `・ Categorie rinominate: **${plan.categories.length}**`,
       `・ Canali nascosti a quarantena/prigione: **${plan.overwrites.length}**`,
       `・ Da valutare a mano: **${plan.notes.length}** (il bot non li tocca)`,
       '',
-      `${e.timer} Prima di applicare salvo un backup: con \`/stile ripristina\` torni indietro.`,
+      `${e.archivio} Prima di applicare salvo un backup: con \`/stile ripristina\` torni indietro.`,
     ].join('\n').slice(0, 4000);
 
     return interaction.editReply({

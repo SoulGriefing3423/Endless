@@ -46,7 +46,7 @@ async function punish(guild, executorId, reason, extra = []) {
     // Il ruolo del bot è sotto quello del colpevole: possiamo solo avvisare.
     await sendLog(guild, {
       type: 'antinuke', user: member.user, reason,
-      extra: [...extra, `${e.mod} **Non riesco a fermarlo**: il suo ruolo è più alto del mio. <@${guild.ownerId}> intervieni!`],
+      extra: [...extra, `${e.attenzione} **Non riesco a fermarlo**: il suo ruolo è più alto del mio. <@${guild.ownerId}> intervieni!`],
     });
   }
 }
