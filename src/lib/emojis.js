@@ -12,45 +12,55 @@ import { loadFile, saveFile } from './db.js';
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../assets/emoji');
 const PREFIX = 'EB_';
 
-const FALLBACK = {
-  alloro: '🏅', annuncio: '📣', appunti: '📋', archivio: '🗃️', asterisco: '✳️', attenzione: '⚠️', attivita: '📈', audio: '🔊',
-  ban: '🔨', bottino: '💰', bussola: '🧭', busta: '✉️', calendario: '📅', campanella: '🔔', carrello: '🛒', cartella: '📁',
-  cassaforte: '🔐', cerca: '🔍', cerca2: '🔎', chiave: '🔑', ciak: '🎬', classifica: '📊', corona: '👑', coronaRosa: '👑',
-  croce: '✖️', cuffie: '🎧', domanda: '❓', fiamma: '🔥', forziere: '🧰', foto: '🖼️', fulmine: '⚡', gemma: '💎', gemma2: '💎',
-  info: 'ℹ️', info2: 'ℹ️', ingranaggio: '⚙️', libro: '📖', libro2: '📖', link: '🔗', lucchetto: '🔒', martello: '🔨',
-  matita: '✏️', miPiace: '👍', microfono: '🎙️', moneta: '🪙', musica: '🎵', nonMiPiace: '👎', occhi: '👀', pacco: '📦',
-  partner: '🤝', portafoglio: '👛', prezzo: '🏷️', puntina: '📌', pupazzo: '⛄', regalo: '🎁', regalo2: '🎁', regole: '📘',
-  salvadanaio: '🐷', scintille: '✨', scintille2: '✨', scudo: '🛡️', scudoOk: '🛡️', segnalibro: '🔖', soldi: '💵',
-  spunta: '✔️', stella: '⭐', strumenti: '🔧', supporto: '🛟', ticket: '🎫', trofeo: '🏆', verificato: '✅', verificato2: '✅',
-  video: '📹', wumpusCiao: '👋', wumpusRelax: '☕',
-};
 
 const keyOf = (name) => name[0].toLowerCase() + name.slice(1);
 const files = () => readdirSync(DIR).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4));
 
-// Subito, prima del caricamento: le emoji normali al loro posto.
-for (const name of files()) e[keyOf(name)] ??= FALLBACK[keyOf(name)] ?? '▫️';
+
+// Carica (o aggiorna, se l'immagine è cambiata) un'emoji dell'applicazione.
+let cache = null;
+let hashes = null;
+async function ensureEmoji(client, name, buffer) {
+  cache ??= await client.application.emojis.fetch();
+  hashes ??= JSON.parse((await loadFile('meta/emoji'))?.toString() ?? '{}');
+  const hash = createHash('sha1').update(buffer).digest('hex');
+  let emoji = cache.find((x) => x.name === name);
+  let status = 'ok';
+  if (emoji && !hashes[name]) hashes[name] = hash; // già caricata (memoria persa): la teniamo
+  if (emoji && hashes[name] !== hash) { await emoji.delete().catch(() => {}); cache.delete(emoji.id); emoji = null; status = 'updated'; }
+  if (!emoji) {
+    emoji = await client.application.emojis.create({ attachment: buffer, name })
+      .catch((err) => { console.error(`Emoji ${name}:`, err.message); return null; });
+    if (!emoji) return null;
+    if (status === 'ok') status = 'created';
+    cache.set(emoji.id, emoji);
+    hashes[name] = hash;
+  }
+  return { emoji, status, text: `<${emoji.animated ? 'a' : ''}:${emoji.name}:${emoji.id}>` };
+}
+
+// Tante emoji insieme: le carica e salva l'elenco una volta sola.
+export async function ensureEmojis(client, list) {
+  const out = {};
+  let created = 0, updated = 0;
+  for (const { name, buffer } of list) {
+    const r = await ensureEmoji(client, name, buffer);
+    if (!r) continue;
+    out[name] = r;
+    if (r.status === 'created') created++;
+    if (r.status === 'updated') updated++;
+  }
+  await saveFile('meta/emoji', Buffer.from(JSON.stringify(hashes ?? {})));
+  return { emojis: out, created, updated };
+}
 
 export async function syncEmojis(client) {
-  const existing = await client.application.emojis.fetch();
-  const hashes = JSON.parse((await loadFile('meta/emoji'))?.toString() ?? '{}');
-  let created = 0, updated = 0;
-  for (const name of files()) {
-    const buffer = readFileSync(path.join(DIR, `${name}.png`));
-    const hash = createHash('sha1').update(buffer).digest('hex');
-    const full = `${PREFIX}${name}`.slice(0, 32);
-    let emoji = existing.find((x) => x.name === full);
-    if (emoji && !hashes[full]) hashes[full] = hash; // già caricata (memoria persa): la teniamo
-    if (emoji && hashes[full] !== hash) { await emoji.delete().catch(() => {}); emoji = null; updated++; }
-    if (!emoji) {
-      emoji = await client.application.emojis.create({ attachment: buffer, name: full })
-        .catch((err) => { console.error(`Emoji ${full}:`, err.message); return null; });
-      if (!emoji) continue;
-      if (!hashes[full]) created++;
-      hashes[full] = hash;
-    }
-    e[keyOf(name)] = `<${emoji.animated ? 'a' : ''}:${emoji.name}:${emoji.id}>`;
+  const names = files();
+  const list = names.map((name) => ({ name: `${PREFIX}${name}`.slice(0, 32), buffer: readFileSync(path.join(DIR, `${name}.png`)) }));
+  const { emojis, created, updated } = await ensureEmojis(client, list);
+  for (const name of names) {
+    const r = emojis[`${PREFIX}${name}`.slice(0, 32)];
+    if (r) e[keyOf(name)] = r.text;
   }
-  await saveFile('meta/emoji', Buffer.from(JSON.stringify(hashes)));
-  return { total: files().length, created, updated };
+  return { total: names.length, created, updated };
 }

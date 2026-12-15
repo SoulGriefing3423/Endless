@@ -310,6 +310,16 @@ function topicIcon(ctx, kind, x, y, s) {
     ctx.beginPath(); for (const y of [-12, 6, 24]) { ctx.moveTo(-16, y); ctx.lineTo(18, y); } ctx.stroke();
   } else if (kind === 'sparkle') {
     ctx.moveTo(0, -46); ctx.quadraticCurveTo(6, -6, 46, 0); ctx.quadraticCurveTo(6, 6, 0, 46); ctx.quadraticCurveTo(-6, 6, -46, 0); ctx.quadraticCurveTo(-6, -6, 0, -46); ctx.fill();
+  } else if (kind === 'star') {
+    for (let k = 0; k < 10; k++) {
+      const r = k % 2 ? 20 : 46, a = -Math.PI / 2 + (k * Math.PI) / 5;
+      ctx[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r + 4);
+    }
+    ctx.closePath(); ctx.fill();
+  } else if (kind === 'bars') {
+    ctx.roundRect(-40, 6, 20, 36, 6); ctx.roundRect(-10, -18, 20, 60, 6); ctx.roundRect(20, -42, 20, 84, 6); ctx.fill();
+  } else if (kind === 'drop') {
+    ctx.moveTo(0, -44); ctx.bezierCurveTo(30, -8, 38, 8, 38, 18); ctx.arc(0, 18, 38, 0, Math.PI); ctx.bezierCurveTo(-38, 8, -30, -8, 0, -44); ctx.fill();
   } else if (kind === 'shield') {
     ctx.moveTo(0, -44); ctx.lineTo(36, -30); ctx.lineTo(36, 0); ctx.quadraticCurveTo(34, 30, 0, 44); ctx.quadraticCurveTo(-34, 30, -36, 0); ctx.lineTo(-36, -30); ctx.closePath(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-3, 11); ctx.lineTo(16, -10); ctx.stroke();
@@ -360,3 +370,16 @@ export function banner({ title: name, icon, colors: [c1, c2], number = null, log
 
 export const rulesBanner = (index, name) => banner({ title: name, icon: CATEGORY_ICONS[index % CATEGORY_ICONS.length], colors: CATEGORY_COLORS[index % CATEGORY_COLORS.length], number: index + 1 });
 export const loadLogo = image;
+
+// ─── Pallino colorato per le emoji dei colori ─────────────────────────────
+export function colorDot(hex) {
+  const S = 128;
+  const c = createCanvas(S, S); const ctx = c.getContext('2d');
+  ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 6, 0, 7); ctx.fillStyle = hex; ctx.fill();
+  // riflesso leggero in alto, come le emoji del server
+  const g = ctx.createLinearGradient(0, 6, 0, S * 0.7); g.addColorStop(0, 'rgba(255,255,255,0.28)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 6, 0, 7); ctx.fillStyle = g; ctx.fill();
+  // bordo sottile: si vede anche il bianco su Discord chiaro e il nero su quello scuro
+  ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 6, 0, 7); ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(128,132,142,0.55)'; ctx.stroke();
+  return c.toBuffer('image/png');
+}

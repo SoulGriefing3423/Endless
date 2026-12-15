@@ -8,6 +8,8 @@ import { config } from '../config.js';
 import { syncProfile } from '../lib/profile.js';
 import { setBannerLogo } from '../lib/banners.js';
 import { syncEmojis } from '../lib/emojis.js';
+import { resetOldLevels, setupMedia, startVoiceXp } from '../lib/levels.js';
+import { publishColors } from '../lib/colors.js';
 import { publishRules } from '../lib/rulebook.js';
 
 export default {
@@ -16,6 +18,7 @@ export default {
   async execute(client) {
     console.log(`✅ Online come ${client.user.tag}`);
     startJailTimer(client);
+    startVoiceXp(client, config.guildId);
     const guild = client.guilds.cache.get(config.guildId);
     await registerCommands(client).catch((err) => console.error('Registrazione comandi fallita:', err.message));
     if (!guild) return;
@@ -25,6 +28,15 @@ export default {
     await syncEmojis(client)
       .then((r) => console.log(`😀 Emoji del bot: ${r.total} (${r.created} nuove, ${r.updated} aggiornate)`))
       .catch((err) => console.error('Emoji:', err.message));
+    await resetOldLevels(guild)
+      .then((n) => n !== null && console.log(`📈 Livelli da zero: tolti ${n} ruoli dei livelli vecchi`))
+      .catch((err) => console.error('Reset livelli:', err.message));
+    await setupMedia(guild)
+      .then((r) => console.log(r.skipped ? `📷 Media: ${r.skipped}` : `📷 Media dal ruolo ${r.role}: ${r.changed} canali aggiornati`))
+      .catch((err) => console.error('Media:', err.message));
+    await publishColors(guild)
+      .then((r) => console.log(r.skipped ? `🎨 Colori: ${r.skipped}` : `🎨 Colori pubblicati in #${r.channel} (${r.published} messaggi)`))
+      .catch((err) => console.error('Colori:', err.message));
 
     // Benvenuto: copiamo quello che c'è già in ・general (se manca, se mancano
     // le immagini o se era stato preso da un'altra chat).

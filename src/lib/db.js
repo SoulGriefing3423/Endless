@@ -45,6 +45,16 @@ const SCHEMA = (pg) => {
 
   -- File salvati dal bot (immagini del benvenuto, backup di /stile).
   CREATE TABLE IF NOT EXISTS files (name TEXT PRIMARY KEY, data ${blob} NOT NULL, created_at ${big} NOT NULL);
+  -- Livelli: esperienza totale, livello, ultimo messaggio che ha dato XP, XP della settimana.
+  CREATE TABLE IF NOT EXISTS levels (
+    user_id TEXT PRIMARY KEY, xp ${big} NOT NULL DEFAULT 0, level INTEGER NOT NULL DEFAULT 0,
+    last_msg ${big} NOT NULL DEFAULT 0, week_xp ${big} NOT NULL DEFAULT 0, voice_min ${big} NOT NULL DEFAULT 0
+  );
+  -- Stelle (la moneta di Endless), giornaliero con serie e limite dei pagamenti.
+  CREATE TABLE IF NOT EXISTS economy (
+    user_id TEXT PRIMARY KEY, stars ${big} NOT NULL DEFAULT 0, daily_day TEXT, streak INTEGER NOT NULL DEFAULT 0,
+    paid_day TEXT, paid_amount ${big} NOT NULL DEFAULT 0
+  );
 `;
 };
 

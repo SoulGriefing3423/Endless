@@ -57,3 +57,19 @@ export function embed(color = 'embed') {
     .setFooter({ text: theme.footer })
     .setTimestamp();
 }
+
+// Emoji del bot (assets/emoji, blu e colorate per significato): all'avvio
+// emojis.js le carica tra le emoji dell'app e le mette qui al posto di queste
+// emoji normali, che servono solo finché il caricamento non è finito.
+Object.assign(e, {
+  alloro: '🏅', annuncio: '📣', appunti: '📋', archivio: '🗃️', asterisco: '✳️', attenzione: '⚠️', attivita: '📈', audio: '🔊',
+  ban: '🔨', bottino: '💰', bussola: '🧭', busta: '✉️', calendario: '📅', campanella: '🔔', carrello: '🛒', cartella: '📁',
+  cassaforte: '🔐', cerca: '🔍', cerca2: '🔎', chiave: '🔑', ciak: '🎬', classifica: '📊', corona: '👑', coronaRosa: '👑',
+  croce: '✖️', cuffie: '🎧', domanda: '❓', fiamma: '🔥', forziere: '🧰', foto: '🖼️', fulmine: '⚡', gemma: '💎', gemma2: '💎',
+  info: 'ℹ️', info2: 'ℹ️', ingranaggio: '⚙️', libro: '📖', libro2: '📖', link: '🔗', lucchetto: '🔒', martello: '🔨',
+  matita: '✏️', miPiace: '👍', microfono: '🎙️', moneta: '🪙', musica: '🎵', nonMiPiace: '👎', occhi: '👀', pacco: '📦',
+  partner: '🤝', portafoglio: '👛', prezzo: '🏷️', puntina: '📌', pupazzo: '⛄', regalo: '🎁', regalo2: '🎁', regole: '📘',
+  salvadanaio: '🐷', scintille: '✨', scintille2: '✨', scudo: '🛡️', scudoOk: '🛡️', segnalibro: '🔖', soldi: '💵',
+  spunta: '✔️', stella: '⭐', strumenti: '🔧', supporto: '🛟', ticket: '🎫', trofeo: '🏆', verificato: '✅', verificato2: '✅',
+  video: '📹', wumpusCiao: '👋', wumpusRelax: '☕',
+});

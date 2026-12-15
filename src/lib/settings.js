@@ -70,6 +70,38 @@ export const DEFAULTS = {
     thread: '1205202446104928267', // thread del regolamento (Guida Turistica)
     messages: [], // messaggi del regolamento pubblicati dal bot
   },
+  // Livelli: i ruoli sono quelli già nel server ("level 5+", "level 10+"…).
+  levels: {
+    enabled: true,
+    announceChannel: null, // se vuoto: nel canale dove si sale di livello
+    xpMin: 15,
+    xpMax: 25,
+    cooldownSeconds: 60, // un messaggio che dà XP al minuto
+    voiceXp: 10, // al minuto, in vocale con almeno un'altra persona
+    mediaLevel: 5, // da questo livello si mandano immagini, GIF, file e link
+    ignoredChannels: [],
+  },
+
+  // Stelle: la moneta di Endless.
+  economy: {
+    dailyMin: 100,
+    dailyMax: 150,
+    streakDays: 7, // dopo 7 giorni di fila il giornaliero vale il doppio
+    perMessage: [1, 3], // con ogni messaggio che dà XP
+    perVoiceMinute: 1,
+    levelUpBonus: 25, // × il livello raggiunto
+    payDailyLimit: 5000, // quante stelle si possono regalare al giorno
+  },
+
+  // Canale colori: pannello con le grafiche e i menu.
+  colors: {
+    channel: null, // se vuoto: il canale "colori" creato per ultimo (la copia)
+    messages: [],
+  },
+
+  // Modalità test: l'owner del server e chi aggiunge con /test accesso.
+  test: { users: [] },
+
   welcome: {
     enabled: true,
     channel: null, // se vuoto: "・general" (non quello in archivio)

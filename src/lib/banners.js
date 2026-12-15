@@ -12,6 +12,7 @@ const ORANGE = ['#ffb547', '#e2821b'];
 const GREEN = ['#2fd5a0', '#159b74'];
 const PURPLE = ['#a77bff', '#7344e0'];
 const GREY = ['#8a90b8', '#3a3f5c'];
+const GOLD = ['#ffdc73', '#e09a1f'];
 
 export const TOPICS = {
   endless: { title: 'Endless', icon: 'sparkle', colors: BLUE, logo: true },
@@ -29,6 +30,10 @@ export const TOPICS = {
   log: { title: 'Log', icon: 'doc', colors: GREY },
   stile: { title: 'Stile', icon: 'sparkle', colors: PURPLE },
   errore: { title: 'Attenzione', icon: 'alert', colors: RED },
+  livelli: { title: 'Livelli', icon: 'bars', colors: ORANGE },
+  stelle: { title: 'Stelle', icon: 'star', colors: GOLD },
+  colori: { title: 'Colori', icon: 'drop', colors: PURPLE },
+  test: { title: 'Modalità test', icon: 'sparkle', colors: GREY },
 };
 
 const PREFIX = 'attachment://banner-';
