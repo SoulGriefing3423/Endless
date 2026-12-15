@@ -1,8 +1,8 @@
 import {
-  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder,
-  MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits, TextDisplayBuilder,
+  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType,
+  MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits,
 } from 'discord.js';
-import { banCard, jailCover } from './cards.js';
+import { banCard, verticalCover, verticalInfo } from './cards.js';
 import { getRule } from './rules.js';
 import { get, all, run } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
@@ -59,43 +59,52 @@ export async function jailCard(row, user, client) {
     reason: row.reason,
     appeal: row.appeal_status,
   });
-  const when = row.expires_at ? `Esci ${ts(row.expires_at)} (${ts(row.expires_at, 'f')})` : 'Ban permanente: puoi solo fare appello';
-  const appeal = {
-    pending: 'Il tuo appello è in valutazione dallo staff.',
-    rejected: `Appello rifiutato: puoi riprovare ${ts((row.appeal_at ?? 0) + cfg().appealCooldownHours * 3_600_000)}.`,
-  }[row.appeal_status] ?? 'Pensi sia un errore? Premi «Fai appello» nel canale.';
+  // solo la scheda grande e i pulsanti: motivo, timer e appello sono dentro l'immagine
+  const buttons = [new ButtonBuilder().setCustomId('jail:refresh').setLabel('Aggiorna').setStyle(ButtonStyle.Secondary).setEmoji('🔄')];
+  if (!row.appeal_status) buttons.push(new ButtonBuilder().setCustomId('jail:appeal').setLabel('Fai appello').setStyle(ButtonStyle.Primary).setEmoji('✉️'));
   return {
     components: [
-      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://ban.png')),
-      new TextDisplayBuilder().setContent(`### ${when}\n-# ${appeal}`),
-      new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('jail:refresh').setLabel('Aggiorna').setStyle(ButtonStyle.Secondary).setEmoji('🔄'),
-      ),
+      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://ban.png').setDescription(row.expires_at ? 'Il tuo ban e quanto manca' : 'Il tuo ban (permanente)')),
+      new ActionRowBuilder().addComponents(...buttons),
     ],
     files: [new AttachmentBuilder(png, { name: 'ban.png' })],
     flags: MessageFlags.IsComponentsV2,
   };
 }
 
-// Pannello fisso nel canale prigione: copertina disegnata dal bot, pulsanti e
-// link al regolamento. Il nome del file fa da "versione": se cambia, il
-// pannello vecchio viene sostituito.
-const PANEL_FILE = 'prigione-copertina-v2.png';
+// Pannello fisso nel canale prigione, come la guida: copertina e immagine con
+// le spiegazioni (verticali, scritte grandi), sotto i pulsanti. Il nome del file
+// fa da "versione": se cambia, il pannello vecchio viene sostituito.
+const PANEL_FILE = 'prigione-v3.png';
+const RED = ['#ff6b8a', '#d9346a'];
 
 export async function jailPanel(guild) {
-  const cover = await jailCover(guild.iconURL({ extension: 'png', size: 256 }));
+  const [cover, info] = await Promise.all([
+    verticalCover({
+      logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Prigione', icon: 'hammer', colors: RED,
+      lines: ['Hai infranto il regolamento.', 'Qui trovi il tuo ban e puoi fare appello.'],
+    }),
+    verticalInfo({
+      colors: RED,
+      footer: 'Quando esci ti ridiamo tutti i ruoli che avevi',
+      rows: [
+        { icon: 'clock', colors: ['#6f7bff', '#4752e0'], title: 'Il mio ban', text: 'Premi «Il mio ban»: vedi la regola infranta e quanto manca. Lo vedi solo tu.' },
+        { icon: 'mail', colors: RED, title: 'Fai appello', text: 'Pensi sia un errore? Scrivi allo staff: ti risponde in privato.' },
+        { icon: 'book', colors: ['#8a90b8', '#3a3f5c'], title: 'Regolamento', text: 'Rileggi le regole qui: la Guida Turistica per ora non la vedi.' },
+        { icon: 'check', colors: ['#2fd5a0', '#159b74'], title: 'Quando esci', text: 'Allo scadere del timer esci da solo, senza fare niente.' },
+      ],
+    }),
+  ]);
   const buttons = [
     new ButtonBuilder().setCustomId('jail:info').setLabel('Il mio ban').setStyle(ButtonStyle.Primary).setEmoji('📋'),
     new ButtonBuilder().setCustomId('jail:appeal').setLabel('Fai appello').setStyle(ButtonStyle.Secondary).setEmoji('✉️'),
+    // Chi è in prigione non vede la Guida Turistica: il regolamento si apre qui.
+    new ButtonBuilder().setCustomId('rules:show').setLabel('Regolamento').setStyle(ButtonStyle.Secondary).setEmoji('📜'),
   ];
-  // Chi è in prigione non vede la Guida Turistica: il regolamento si apre qui.
-  buttons.push(new ButtonBuilder().setCustomId('rules:show').setLabel('Regolamento').setStyle(ButtonStyle.Secondary).setEmoji('📜'));
+  const gallery = (name, alt) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`).setDescription(alt));
   return {
-    components: [
-      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${PANEL_FILE}`)),
-      new ActionRowBuilder().addComponents(...buttons),
-    ],
-    files: [new AttachmentBuilder(cover, { name: PANEL_FILE })],
+    components: [gallery(PANEL_FILE, 'Sei in prigione'), gallery('prigione-info.png', 'Come funziona la prigione'), new ActionRowBuilder().addComponents(...buttons)],
+    files: [new AttachmentBuilder(cover, { name: PANEL_FILE }), new AttachmentBuilder(info, { name: 'prigione-info.png' })],
     flags: MessageFlags.IsComponentsV2,
   };
 }

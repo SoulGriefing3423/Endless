@@ -101,76 +101,103 @@ const total = (ms) => {
 };
 const date = (ms) => new Date(ms).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
 
-// ─── Scheda "Il mio ban" ──────────────────────────────────────────────────
+// ─── Aiuti per il formato verticale ───────────────────────────────────────
+function vShrink(ctx, text, max, size, min, family) {
+  let sz = size;
+  do { ctx.font = `${sz}px ${family}`; sz -= 2; } while (sz > min && ctx.measureText(text).width > max);
+  return fit(ctx, text, max);
+}
+function vPanel(ctx, x, y, w, h, { r = 44, fill = 'rgba(20,20,27,0.94)', edge = 0.08 } = {}) {
+  rr(ctx, x, y, w, h, r); ctx.fillStyle = fill; ctx.fill();
+  rr(ctx, x + 0.75, y + 0.75, w - 1.5, h - 1.5, r); ctx.strokeStyle = dim(edge); ctx.lineWidth = 1.5; ctx.stroke();
+}
+function vGlow(ctx, W, H, x, y, r, rgb, a) {
+  const g = ctx.createRadialGradient(x, y, 10, x, y, r); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+// Va a capo da solo con il carattere già impostato.
+function wrapLines(ctx, text, max) {
+  const lines = []; let line = '';
+  for (const w of String(text ?? '').split(/\s+/)) { const t = line ? `${line} ${w}` : w; if (ctx.measureText(t).width > max && line) { lines.push(line); line = w; } else line = t; }
+  if (line) lines.push(line);
+  return lines;
+}
+
+// ─── Scheda "Il mio ban" (verticale, come la guida) ───────────────────────
 // { name, avatar, mod, caseId, createdAt, expiresAt, rule, reason, appeal }
 export async function banCard(d) {
-  const W = 1200, H = 760;
+  const W = 1080, H = 1404, X = 60, R = W - 60;
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
   const perma = !d.expiresAt;
   const accent = perma ? '#ff4d6d' : '#7c83ff';
-  background(ctx, W, H, { tint: perma ? '255,77,109' : '88,101,242' });
-  const X = 130, Y = 150, CW = 940, CH = 470;
-  glass(ctx, X, Y, CW, CH, 40);
+  const tint = perma ? '255,77,109' : '88,101,242';
+  background(ctx, W, H, { tint, grid: true, beam: false });
+  vGlow(ctx, W, H, W / 2, 140, 520, tint, 0.32);
 
-  // foto con anello luminoso
-  const ax = X + 60, ay = Y + 54, ar = 52;
-  ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 40; ctx.beginPath(); ctx.arc(ax + ar, ay + ar, ar + 6, 0, Math.PI * 2); ctx.fillStyle = accent; ctx.fill(); ctx.restore();
+  // foto, nome e chi ti ha bannato
+  const as = 190, ay = 64;
+  ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 50; ctx.beginPath(); ctx.arc(W / 2, ay + as / 2, as / 2 + 7, 0, 7); ctx.fillStyle = accent; ctx.fill(); ctx.restore();
   const av = await image(d.avatar);
-  ctx.save(); ctx.beginPath(); ctx.arc(ax + ar, ay + ar, ar, 0, Math.PI * 2); ctx.clip();
-  if (av) ctx.drawImage(av, ax, ay, ar * 2, ar * 2); else { ctx.fillStyle = '#23232f'; ctx.fill(); }
+  ctx.save(); ctx.beginPath(); ctx.arc(W / 2, ay + as / 2, as / 2, 0, 7); ctx.clip();
+  if (av) ctx.drawImage(av, W / 2 - as / 2, ay, as, as); else { ctx.fillStyle = '#23232f'; ctx.fillRect(W / 2 - as / 2, ay, as, as); }
   ctx.restore();
+  ctx.textAlign = 'center'; ctx.fillStyle = WHITE;
+  ctx.fillText(vShrink(ctx, d.name, R - X - 40, 76, 44, 'MontX'), W / 2, ay + as + 92);
+  ctx.fillStyle = dim(0.6); ctx.fillText(vShrink(ctx, `Bannato/a da ${d.mod}  ·  ${date(d.createdAt)}`, R - X - 40, 34, 24, 'InterM'), W / 2, ay + as + 142);
+  ctx.textAlign = 'left';
 
-  const caseW = d.caseId ? (ctx.font = '24px InterS', ctx.measureText(`Caso #${d.caseId}`).width + 36) : 0;
-  if (d.caseId) pill(ctx, `Caso #${d.caseId}`, X + CW - 60, ay + 18, { align: 'right', color: perma ? '#ff8da1' : '#8f98ff', bg: perma ? 'rgba(255,77,109,0.15)' : 'rgba(88,101,242,0.16)' });
-  const textX = ax + ar * 2 + 34;
-  ctx.textAlign = 'left'; ctx.fillStyle = WHITE; ctx.font = '42px MontB';
-  ctx.fillText(fit(ctx, d.name, X + CW - 80 - caseW - textX), textX, ay + 48);
-  ctx.fillStyle = dim(0.55); ctx.font = '25px Inter';
-  ctx.fillText(fit(ctx, `Bannato/a da ${d.mod}  ·  ${date(d.createdAt)}`, X + CW - 60 - textX), textX, ay + 90);
-
-  ctx.save(); ctx.setLineDash([12, 10]); ctx.strokeStyle = dim(0.12); ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(X + 60, Y + 190); ctx.lineTo(X + CW - 60, Y + 190); ctx.stroke(); ctx.restore();
-
-  // tempo e barra
+  // quanto manca
+  let y = 450;
+  vPanel(ctx, X, y, R - X, 330);
+  ctx.fillStyle = dim(0.55); ctx.font = '32px InterS'; ctx.fillText(perma ? 'DURATA' : 'ESCI TRA', X + 40, y + 62);
+  if (d.caseId) pill(ctx, `Caso #${d.caseId}`, R - 40, y + 26, { align: 'right', color: perma ? '#ff8da1' : '#a5abff', bg: perma ? 'rgba(255,77,109,0.16)' : 'rgba(88,101,242,0.2)', font: '30px InterS' });
   const now = Date.now();
   const pct = perma ? 1 : Math.min(1, Math.max(0, (now - d.createdAt) / (d.expiresAt - d.createdAt)));
-  ctx.fillStyle = dim(0.55); ctx.font = '27px Inter';
-  ctx.fillText(perma ? 'Ban permanente  ·  puoi solo fare appello' : `Esci tra ${remaining(d.expiresAt - now)}  ·  ban di ${total(d.expiresAt - d.createdAt)}`, X + 60, Y + 262);
-  ctx.fillStyle = WHITE; ctx.font = '58px MontB'; ctx.textAlign = 'right';
-  ctx.fillText(perma ? '∞' : `${Math.floor(pct * 100)}%`, X + CW - 60, Y + 268); ctx.textAlign = 'left';
-  const segs = 4, gap = 14, bw = (CW - 120 - gap * (segs - 1)) / segs;
+  ctx.fillStyle = WHITE; ctx.fillText(vShrink(ctx, perma ? 'Per sempre' : remaining(d.expiresAt - now), R - X - 300, 120, 70, 'MontX'), X + 40, y + 180);
+  if (!perma) { ctx.textAlign = 'right'; ctx.font = '64px MontB'; ctx.fillText(`${Math.floor(pct * 100)}%`, R - 40, y + 178); ctx.textAlign = 'left'; }
+  const segs = 4, gap = 14, bw = (R - X - 80 - gap * (segs - 1)) / segs;
   for (let i = 0; i < segs; i++) {
-    const sx = X + 60 + i * (bw + gap), sy = Y + 300;
-    rr(ctx, sx, sy, bw, 20, 10); ctx.fillStyle = dim(0.07); ctx.fill();
-    glowBar(ctx, sx, sy, bw * Math.max(0, Math.min(1, pct * segs - i)), 20, accent);
+    const sx = X + 40 + i * (bw + gap), sy = y + 236;
+    rr(ctx, sx, sy, bw, 24, 12); ctx.fillStyle = dim(0.07); ctx.fill();
+    glowBar(ctx, sx, sy, bw * Math.max(0, Math.min(1, pct * segs - i)), 24, accent);
   }
+  ctx.fillStyle = dim(0.6); ctx.fillText(vShrink(ctx, perma ? 'Ban permanente: puoi solo fare appello' : `Ban di ${total(d.expiresAt - d.createdAt)}  ·  fino al ${date(d.expiresAt)}`, R - X - 80, 32, 24, 'InterM'), X + 40, y + 306);
 
-  // fascia bassa: regola e appello
-  ctx.save(); rr(ctx, X + 1, Y + 360, CW - 2, CH - 361, [0, 0, 39, 39]); ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fill(); ctx.restore();
-  ctx.strokeStyle = dim(0.06); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X, Y + 360); ctx.lineTo(X + CW, Y + 360); ctx.stroke();
-  const col = (x, a, b, max) => {
-    ctx.fillStyle = WHITE; ctx.font = '29px InterS'; ctx.fillText(fit(ctx, a, max), x, Y + 410);
-    ctx.fillStyle = dim(0.45); ctx.font = '23px Inter'; ctx.fillText(fit(ctx, b, max), x, Y + 444);
-  };
+  // il motivo
+  y += 360;
+  vPanel(ctx, X, y, R - X, 270);
+  ctx.fillStyle = dim(0.55); ctx.font = '32px InterS'; ctx.fillText(d.rule ? 'REGOLA INFRANTA' : 'MOTIVO', X + 40, y + 62);
   const motivo = d.rule ? `${d.rule.code} · ${d.rule.title}` : (d.reason ?? 'Nessun motivo');
-  const sotto = d.rule ? (d.reason && d.reason !== d.rule.title ? d.reason : 'Regola infranta') : 'Motivo';
-  col(X + 60, motivo, sotto, 370);
-  const appeal = { pending: ['In valutazione', 2], rejected: ['Rifiutato', 3] }[d.appeal] ?? ['Non inviato', 0];
-  col(X + 470, appeal[0], 'Appello', 200);
-  // tappe dell'appello: inviato → letto → risposta
+  ctx.fillStyle = WHITE; ctx.fillText(vShrink(ctx, motivo, R - X - 80, 56, 34, 'MontX'), X + 40, y + 136);
+  const extra = d.rule && d.reason && d.reason !== d.rule.title ? d.reason : (d.rule ? null : null);
+  if (extra) {
+    ctx.fillStyle = dim(0.7); ctx.font = '34px InterM';
+    wrapLines(ctx, extra, R - X - 80).slice(0, 2).forEach((l, i) => ctx.fillText(l, X + 40, y + 194 + i * 46));
+  } else { ctx.fillStyle = dim(0.5); ctx.font = '32px InterM'; ctx.fillText('Rileggila con il pulsante «Regolamento»', X + 40, y + 200); }
+
+  // l'appello: inviato → letto → risposta
+  y += 300;
+  const bottom = H - 60;
+  vPanel(ctx, X, y, R - X, bottom - y);
+  const appeal = { pending: ['In valutazione', 2, 'Lo staff ti risponde in privato'], rejected: ['Rifiutato', 3, 'Potrai riprovare più avanti'] }[d.appeal] ?? ['Non inviato', 0, 'Pensi sia un errore? Fai appello'];
+  ctx.fillStyle = dim(0.55); ctx.font = '32px InterS'; ctx.fillText('APPELLO', X + 40, y + 62);
+  ctx.fillStyle = WHITE; ctx.fillText(vShrink(ctx, appeal[0], 420, 58, 36, 'MontX'), X + 40, y + 138);
+  ctx.fillStyle = dim(0.6); ctx.fillText(vShrink(ctx, appeal[2], 470, 30, 22, 'InterM'), X + 40, y + 190);
+  const steps = ['Inviato', 'Letto', 'Risposta'];
   for (let i = 0; i < 3; i++) {
-    const cx = X + CW - 84 - (2 - i) * 62, cy = Y + 418;
+    const cx = R - 90 - (2 - i) * 130, cy = y + 104;
     const done = i < appeal[1];
     const color = d.appeal === 'rejected' && i === 2 ? '#ff4d6d' : BLURPLE;
     ctx.save();
-    if (done) { ctx.shadowColor = color; ctx.shadowBlur = 18; ctx.fillStyle = color; } else ctx.fillStyle = dim(0.08);
-    ctx.beginPath(); ctx.arc(cx, cy, 24, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    if (done) { ctx.shadowColor = color; ctx.shadowBlur = 22; ctx.fillStyle = color; } else ctx.fillStyle = dim(0.08);
+    ctx.beginPath(); ctx.arc(cx, cy, 38, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     if (done) {
-      ctx.strokeStyle = WHITE; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath();
-      if (color !== BLURPLE) { ctx.moveTo(cx - 8, cy - 8); ctx.lineTo(cx + 8, cy + 8); ctx.moveTo(cx + 8, cy - 8); ctx.lineTo(cx - 8, cy + 8); }
-      else { ctx.moveTo(cx - 9, cy); ctx.lineTo(cx - 2, cy + 7); ctx.lineTo(cx + 10, cy - 7); }
+      ctx.strokeStyle = WHITE; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
+      if (color !== BLURPLE) { ctx.moveTo(cx - 12, cy - 12); ctx.lineTo(cx + 12, cy + 12); ctx.moveTo(cx + 12, cy - 12); ctx.lineTo(cx - 12, cy + 12); }
+      else { ctx.moveTo(cx - 14, cy); ctx.lineTo(cx - 4, cy + 10); ctx.lineTo(cx + 15, cy - 10); }
       ctx.stroke();
     }
+    ctx.textAlign = 'center'; ctx.fillStyle = done ? WHITE : dim(0.5); ctx.font = '28px InterS'; ctx.fillText(steps[i], cx, cy + 82); ctx.textAlign = 'left';
   }
   return c.toBuffer('image/png');
 }
@@ -294,6 +321,8 @@ function topicIcon(ctx, kind, x, y, s) {
   } else if (kind === 'alert') {
     ctx.moveTo(0, -42); ctx.lineTo(44, 36); ctx.lineTo(-44, 36); ctx.closePath(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(0, 10); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 24, 5, 0, 7); ctx.fill();
+  } else if (kind === 'clock') {
+    ctx.arc(0, 0, 42, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -26); ctx.moveTo(0, 0); ctx.lineTo(18, 10); ctx.stroke();
   } else if (kind === 'check') {
     ctx.arc(0, 0, 42, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(-5, 14); ctx.lineTo(20, -14); ctx.stroke();
   } else if (kind === 'door') {
@@ -719,11 +748,7 @@ function progress(ctx, x, y, w, h, frac, colors = FIRE) {
 export const VW = 1080, VH = 1404;
 
 // Scrive un testo rimpicciolendo il carattere finché non sta in `max`.
-function shrinkText(ctx, text, max, size, min, family) {
-  let s = size;
-  do { ctx.font = `${s}px ${family}`; s -= 2; } while (s > min && ctx.measureText(text).width > max);
-  return fit(ctx, text, max);
-}
+const shrinkText = vShrink;
 
 // Icona bianca in un quadrato colorato con il bagliore.
 function iconBadge(ctx, kind, [c1, c2], x, y, s, { round = false } = {}) {
@@ -911,16 +936,19 @@ export async function verticalInfo({ rows, footer = null, colors = ['#6f7bff', '
   list.forEach((r, i) => {
     const y = top + i * (rh + gap);
     panel(ctx, X, y, R - X, rh, { r: 48, fill: 'rgba(22,22,30,0.92)' });
-    const s = 96; iconBadge(ctx, r.icon, r.colors ?? colors, X + 34, y + 34, s, { round: true });
-    const tx = X + 34 + s + 30, tw = R - 40 - tx;
-    ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, r.title, tw, 50, 34, 'MontX'), tx, y + 86);
-    // il testo va a capo da solo
+    const s = 96, tx = X + 34 + s + 30, tw = R - 40 - tx;
+    // il testo va a capo da solo; titolo e righe centrati in altezza nella riga
+    ctx.font = '34px InterM';
+    const max = Math.max(1, Math.floor((rh - 100) / 46));
+    const all = wrapLines(ctx, r.text ?? '', tw);
+    const lines = all.slice(0, max);
+    if (all.length > max) lines[max - 1] = fit(ctx, `${lines[max - 1]}…`, tw);
+    const block = 50 + (lines.length ? 16 + lines.length * 46 : 0);
+    const by = y + (rh - block) / 2;
+    iconBadge(ctx, r.icon, r.colors ?? colors, X + 34, y + (rh - s) / 2, s, { round: true });
+    ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, r.title, tw, 50, 34, 'MontX'), tx, by + 44);
     ctx.fillStyle = dim(0.7); ctx.font = '34px InterM';
-    const words = (r.text ?? '').split(' '); const lines = []; let line = '';
-    for (const w of words) { const t = line ? `${line} ${w}` : w; if (ctx.measureText(t).width > tw && line) { lines.push(line); line = w; } else line = t; }
-    if (line) lines.push(line);
-    const max = Math.max(1, Math.floor((rh - 120) / 46));
-    lines.slice(0, max).forEach((l, k) => ctx.fillText(k === max - 1 && lines.length > max ? fit(ctx, `${l}…`, tw) : l, tx, y + 140 + k * 46));
+    lines.forEach((l, k) => ctx.fillText(l, tx, by + 50 + 16 + 34 + k * 46));
   });
   if (footer) {
     ctx.textAlign = 'center'; ctx.fillStyle = dim(0.55); ctx.fillText(shrinkText(ctx, footer, W - 140, 34, 24, 'InterS'), W / 2, H - 70); ctx.textAlign = 'left';
