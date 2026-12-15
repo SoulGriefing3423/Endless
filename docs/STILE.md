@@ -44,6 +44,17 @@ Regolamento blu, Ticket arancio, Classifica viola, Colori nella tinta scelta).
 **Font**: sans-serif molto pesante e arrotondato (simile a Nunito Black/ExtraBold).
 Per gli eventi c'è anche un font monospaziato "tech" (`Special EVENT`, orari).
 
+## Regola d'oro (dicembre 2026): tutto a immagini
+Indicazione dell'owner: **il server deve basarsi su immagini, come la guida turistica**.
+- Formato **verticale 720×936** (il bot le disegna a 1080×1404): bilanciato sia su telefono sia su PC.
+- **Immagini grandi, scritte grandi**: niente testo minuscolo dentro le grafiche
+  (sotto i 28 px su 1080 di larghezza non si legge dal telefono).
+- **Niente riquadro/embed**: il messaggio è solo l'immagine (o le immagini, una sotto l'altra)
+  e sotto i pulsanti. Le informazioni stanno dentro l'immagine, non nel testo.
+- Per i pannelli dei canali: prima immagine = copertina ("Endless" + "#Sezione"),
+  seconda = righe grandi con icona nel cerchio (come "Ben atterrato/a"), poi i pulsanti.
+- In `src/lib/cards.js`: `verticalCover`, `verticalInfo`, `streakCard`, `accountCard`.
+
 ## Struttura dei messaggi
 - **Due embed**: il primo contiene solo il banner, il secondo il testo con la striscia
   footer come immagine. Barra colore `#2B2D31`.

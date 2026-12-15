@@ -267,7 +267,7 @@ nav button .ic { width: 15px; height: 15px; margin-right: 6px; vertical-align: -
 .week .missed i { opacity: .45; }
 .week .future i { background: transparent; }
 .streak-foot { display: flex; flex-wrap: wrap; gap: 8px; }
-.account-img { width: 100%; border-radius: 12px; display: block; margin-top: 6px; background: var(--raise); aspect-ratio: 1500 / 1190; }
+.account-img { width: 100%; max-width: 460px; margin: 6px auto 0; border-radius: 14px; display: block; background: var(--raise); aspect-ratio: 1080 / 1404; }
 
 .families { display: grid; gap: 0 14px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-top: 12px; }

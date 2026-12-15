@@ -4,14 +4,12 @@
 // Chi vuole riceve in privato la scheda della streak ogni giorno, un
 // promemoria la sera e un avviso se la perde.
 import {
-  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, MediaGalleryBuilder,
-  MediaGalleryItemBuilder, MessageFlags, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder,
+  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags,
 } from 'discord.js';
 import { all, get, run } from './db.js';
 import { getSettings } from './settings.js';
 import { addStars, fmt, romeDay } from './economy.js';
 import { streakCard } from './cards.js';
-import { bannerFile } from './banners.js';
 import { findText, channelUrl } from './channels.js';
 import { e } from './theme.js';
 
@@ -124,11 +122,16 @@ export function weekView(row, today = romeDay()) {
   });
 }
 
-export async function streakImage(row, today = romeDay()) {
+// La scheda verticale; `card` aggiunge titolo e righe del giorno ({ title, kicker, notes, big, off }).
+export async function streakImage(row, today = romeDay(), card = {}) {
   const eff = effective(row, today);
   const next = nextMilestone(eff.current);
-  return streakCard({ current: eff.current, best: eff.best, freezes: eff.freezes, week: weekView(row, today), next: next && { days: next.days, label: rewardLabel(next) } });
+  return streakCard({ current: eff.current, best: eff.best, freezes: eff.freezes, week: weekView(row, today), next: next && { days: next.days, label: rewardLabel(next) }, ...card });
 }
+
+const GOLD = ['#ffe08a', '#e09a1f'], ICE = ['#a8e6ff', '#3d8bff'], GREEN = ['#2fd5a0', '#159b74'], PURPLE = ['#a77bff', '#7344e0'], GREY = ['#8a90b8', '#3a3f5c'];
+export const NOTE = { stars: { icon: 'star', colors: GOLD }, gift: { icon: 'gift', colors: ['#ff8fb1', '#e0457b'] }, ice: { icon: 'snow', colors: ICE },
+  record: { icon: 'flag', colors: GREEN }, role: { icon: 'shield', colors: PURPLE }, time: { icon: 'clock', colors: ['#ffb547', '#e2821b'] }, info: { icon: 'chat', colors: GREY } };
 
 // ─── Il messaggio del giorno ──────────────────────────────────────────────
 
@@ -181,35 +184,31 @@ function buttons(guild, { dmOff = false, chat = false } = {}) {
   return row;
 }
 
-async function dmPayload(guild, row, lines, { accent = 0xff3d6e, chat = false, today } = {}) {
-  const img = await streakImage(row, today);
-  const container = new ContainerBuilder().setAccentColor(accent)
-    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://streak.png')))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.filter((l) => l !== null).join('\n')))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
-    .addActionRowComponents(buttons(guild, { chat }))
-    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://banner-streak.png')));
-  return { flags: MessageFlags.IsComponentsV2, components: [container], files: [new AttachmentBuilder(img, { name: 'streak.png' }), bannerFile('streak')] };
+// Messaggio privato: solo la scheda grande e i pulsanti, niente riquadro.
+async function dmPayload(guild, row, card, { chat = false, today } = {}) {
+  const img = await streakImage(row, today, card);
+  return {
+    flags: MessageFlags.IsComponentsV2,
+    components: [new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://streak.png').setDescription(card.alt ?? card.title ?? 'Streak')), buttons(guild, { chat })],
+    files: [new AttachmentBuilder(img, { name: 'streak.png' })],
+  };
+}
+
+// Cosa scrivere sulla scheda del giorno.
+export function checkInCard(res) {
+  const notes = [];
+  if (res.milestone) notes.push({ ...NOTE.gift, text: `Traguardo dei ${giorni(res.milestone.days)}: +${fmt(res.milestone.stars)} stelle${res.gained ? ` e ${plural(res.gained, 'protezione', 'protezioni')}` : ''}` });
+  if (res.used) notes.push({ ...NOTE.ice, text: `${plural(res.used, 'protezione usata', 'protezioni usate')}: la streak è salva` });
+  for (const role of res.roles) notes.push({ ...NOTE.role, text: `Nuovo ruolo: ${role.name.replace(/^[^\p{L}\p{N}]+/u, '')}` });
+  if (res.record) notes.push({ ...NOTE.record, text: 'Nuovo record personale!' });
+  notes.push({ ...NOTE.stars, text: `+${fmt(res.daily)} stelle per la streak di oggi` });
+  if (res.lost && res.current === 1) notes.push({ ...NOTE.info, text: `Quella di prima era di ${giorni(res.lost)}` });
+  const title = res.first ? 'Hai acceso la tua prima streak!' : res.current === 1 ? 'Nuova streak: si riparte da oggi' : 'Hai scritto anche oggi!';
+  return { title, kicker: 'STREAK DI OGGI', notes: notes.slice(0, 3), alt: `Streak di ${giorni(res.current)}` };
 }
 
 export async function checkInPayload(member, res, today) {
-  const g = member.guild;
-  const next = nextMilestone(res.current);
-  const lines = [
-    `## ${e.fiamma} Streak di ${giorni(res.current)}`,
-    res.first ? `Hai acceso la tua prima streak su **${g.name}**! Scrivi almeno un messaggio ogni giorno: più giorni di fila, più premi.`
-      : res.current === 1 ? `Nuova streak su **${g.name}**: si riparte da oggi${res.lost ? ` (quella di prima era di ${giorni(res.lost)})` : ''}.`
-        : `Hai scritto anche oggi su **${g.name}**: la tua streak sale a **${giorni(res.current)}**.`,
-    res.used ? `Hai usato **${plural(res.used, 'protezione', 'protezioni')}** per ${res.used === 1 ? 'il giorno saltato' : 'i giorni saltati'}: la streak è salva 🧊` : null,
-    res.record ? `Nuovo record personale 🏅` : null,
-    '',
-    `${e.moneta} **+${fmt(res.daily)}** stelle per la streak di oggi`,
-    res.milestone ? `${e.regalo} **Traguardo dei ${giorni(res.milestone.days)}:** +${fmt(res.milestone.stars)} stelle${res.gained ? ` e ${plural(res.gained, 'protezione', 'protezioni')}` : ''}` : null,
-    ...res.roles.map((r) => `${e.trofeo} Hai il ruolo **${r.name}** finché tieni viva la streak`),
-    '',
-    next ? `-# Prossimo traguardo: **${giorni(next.days)}** (${rewardLabel(next)}). Scrivi ogni giorno prima di mezzanotte.` : '-# Scrivi ogni giorno prima di mezzanotte per non perderla.',
-  ];
-  return dmPayload(g, res.row, lines, { today });
+  return dmPayload(member.guild, res.row, checkInCard(res), { today });
 }
 
 // ─── Messaggi in chat ─────────────────────────────────────────────────────
@@ -266,12 +265,11 @@ export async function expireStreaks(guild, now = Date.now()) {
     await syncStreakRoles(member, 0);
     if (cfg().dm && !r.dm_off && r.current >= 2) {
       const row = { ...r, current: 0, lost: r.current, lost_day: today };
-      const payload = await dmPayload(guild, row, [
-        '## Streak finita 💔',
-        `La tua streak di **${giorni(r.current)}** su **${guild.name}** si è spenta.${Number(r.best) > 0 ? ` Il tuo record resta di **${giorni(Number(r.best))}**.` : ''}`,
-        '',
-        'Scrivi un messaggio in chat oggi per accenderne una nuova: i premi dei traguardi tornano tutti.',
-      ], { accent: 0x4a4d5e, chat: true, today });
+      const payload = await dmPayload(guild, row, {
+        big: 'Streak finita', kicker: `ERA DI ${giorni(r.current).toUpperCase()}`, off: true, title: 'Scrivi in chat oggi per accenderne una nuova',
+        notes: [{ ...NOTE.record, text: `Il tuo record resta di ${giorni(Math.max(Number(r.best), r.current))}` }, { ...NOTE.gift, text: 'I premi dei traguardi tornano tutti' }],
+        alt: 'Streak finita',
+      }, { chat: true, today });
       await member.send(payload).catch(() => {});
     }
   }
@@ -291,11 +289,11 @@ export async function remindStreaks(guild, now = Date.now()) {
     const member = guild.members.cache.get(r.user_id) ?? await guild.members.fetch(r.user_id).catch(() => null);
     if (!member) continue;
     const spare = eff.freezes - eff.protect; // protezioni che restano dopo i giorni già saltati
-    const payload = await dmPayload(guild, r, [
-      `## ${e.timer} La tua streak sta per finire`,
-      `Oggi non hai ancora scritto su **${guild.name}**: la tua streak di **${giorni(eff.current)}** si spegne a mezzanotte.`,
-      spare > 0 ? `-# Hai ${plural(spare, 'protezione', 'protezioni')}: se salti oggi ne usi una e la streak resta.` : '-# Basta un messaggio in qualsiasi chat.',
-    ], { accent: 0xffb03a, chat: true, today });
+    const payload = await dmPayload(guild, r, {
+      kicker: 'STA PER FINIRE', title: 'Oggi non hai ancora scritto: si spegne a mezzanotte',
+      notes: [spare > 0 ? { ...NOTE.ice, text: `Hai ${plural(spare, 'protezione', 'protezioni')}: se salti oggi ne usi una` } : { ...NOTE.time, text: 'Basta un messaggio in qualsiasi chat' }],
+      alt: 'La tua streak sta per finire',
+    }, { chat: true, today });
     if (await member.send(payload).then(() => true).catch(() => false)) out.push(r.user_id);
   }
   return out;

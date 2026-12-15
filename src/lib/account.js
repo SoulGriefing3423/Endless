@@ -2,14 +2,13 @@
 // account". La scheda (solo per te) ha tutte le statistiche: livello, stelle,
 // messaggi, vocale, inviti, settimana, giornaliero, e la streak in alto a destra.
 import {
-  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, ContainerBuilder, MediaGalleryBuilder,
-  MediaGalleryItemBuilder, MessageFlags, OverwriteType, PermissionFlagsBits as P, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder,
+  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, MediaGalleryBuilder,
+  MediaGalleryItemBuilder, MessageFlags, OverwriteType, PermissionFlagsBits as P,
 } from 'discord.js';
 import { createHash } from 'node:crypto';
 import { get, loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
-import { accountCard, panelCover, FIRE } from './cards.js';
-import { bannerFile } from './banners.js';
+import { accountCard, verticalCover, verticalInfo, FIRE } from './cards.js';
 import { findText } from './channels.js';
 import { getLevelRow, levelFromXp, rankOf } from './levels.js';
 import { fmt, starsRank, wallet, romeDay } from './economy.js';
@@ -18,7 +17,7 @@ import { effective, getStreak, giorni, milestones, nextMilestone, rewardLabel, s
 import { colorsChannel } from './colors.js';
 import { e } from './theme.js';
 
-const LAYOUT = 'v1';
+const LAYOUT = 'v2'; // verticale, come la guida
 
 const voice = (min) => { const m = Number(min ?? 0); const h = Math.floor(m / 60); return h ? `${fmt(h)}h ${m % 60}m` : `${m}m`; };
 function since(ms) {
@@ -68,24 +67,19 @@ export async function accountData(member) {
   };
 }
 
-// La scheda: { payload } da mandare (effimera dal pulsante, pubblica con /account).
+// La scheda: solo l'immagine grande e i pulsanti, niente riquadro (effimera dal pulsante, pubblica con /account).
 export async function accountPayload(member, { own = true, site = null } = {}) {
   const d = await accountData(member);
   const img = await accountCard(d);
-  const status = !d.current ? `${e.fiamma} Nessuna streak attiva: scrivi un messaggio in chat per accenderla.`
-    : d.doneToday ? `${e.fiamma} Streak di **${giorni(d.current)}**: oggi è già segnata.`
-      : `${e.fiamma} Streak di **${giorni(d.current)}**: oggi non hai ancora scritto, si spegne a mezzanotte.`;
-  const container = new ContainerBuilder().setAccentColor(parseInt(d.accent.slice(1), 16) || 0x5865f2)
-    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://account.png')));
+  const components = [new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://account.png').setDescription(`Account di ${d.name}`))];
   if (own) {
-    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`${status}\n-# I messaggi privati della streak sono ${d.dmOff ? '**disattivati**' : '**attivi**'}.`))
-      .addActionRowComponents(new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('account:me').setLabel('Aggiorna').setStyle(ButtonStyle.Secondary).setEmoji('🔄'),
-        new ButtonBuilder().setCustomId('account:dm').setLabel(d.dmOff ? 'Riattiva i messaggi della streak' : 'Disattiva i messaggi della streak').setStyle(ButtonStyle.Secondary),
-        ...(site ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Apri sul sito').setEmoji('🌐').setURL(site)] : []),
-      ));
+    components.push(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('account:me').setLabel('Aggiorna').setStyle(ButtonStyle.Secondary).setEmoji('🔄'),
+      new ButtonBuilder().setCustomId('account:dm').setLabel(d.dmOff ? 'Riattiva i messaggi della streak' : 'Disattiva i messaggi della streak').setStyle(ButtonStyle.Secondary).setEmoji(e.campanella),
+      ...(site ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Apri sul sito').setEmoji('🌐').setURL(site)] : []),
+    ));
   }
-  return { flags: MessageFlags.IsComponentsV2, components: [container], files: [new AttachmentBuilder(img, { name: 'account.png' })] };
+  return { flags: MessageFlags.IsComponentsV2, components, files: [new AttachmentBuilder(img, { name: 'account.png' })] };
 }
 
 // ─── Il canale ────────────────────────────────────────────────────────────
@@ -115,44 +109,40 @@ export async function accountChannel(guild) {
   return { channel, created: true };
 }
 
+// Il pannello del canale, come la guida: due immagini verticali grandi e i pulsanti, niente riquadro.
 async function panelPayload(guild) {
   const c = getSettings('streak');
-  const cover = await panelCover({
-    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: 'Endless  —  Il mio account', title: 'Il mio account.', dot: FIRE[1],
-    lines: ['Livello, stelle, streak e statistiche', 'in una scheda che vedi solo tu.'],
-    tiles: [
-      { name: 'Livello', sub: 'XP, rank e prossimo livello', colors: ['#ffb547', '#e2821b'], icon: 'bars' },
-      { name: 'Stelle', sub: 'saldo e posizione', colors: ['#ffdc73', '#e09a1f'], icon: 'star' },
-      { name: 'Streak', sub: 'giorni di fila in chat', colors: FIRE, icon: 'flame' },
-      { name: 'Statistiche', sub: 'messaggi, vocale, inviti', colors: ['#6f7bff', '#4752e0'], icon: 'chat' },
-    ],
-  });
   const list = milestones();
-  const trag = list.map((m) => `**${m.days}**g +${fmt(m.stars)}${m.role ? ' + ruolo' : ''}`).join(' · ');
-  const container = new ContainerBuilder().setAccentColor(0xff3d6e)
-    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://account.png')))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent([
-      '## Il mio account',
-      'Premi il pulsante qui sotto: arriva la tua scheda con livello, stelle, messaggi, vocale, inviti e la tua streak. La vedi solo tu.',
-      '',
-      `### ${e.fiamma} Streak`,
-      'Scrivi almeno un messaggio al giorno in chat e la fiamma cresce. Ogni giorno ti arriva in privato la scheda della streak con le stelle guadagnate.',
-      `${e.moneta} Ogni giorno da **${fmt(c.dailyBase)}** a **${fmt(c.dailyMax)}** stelle, di più se la streak è lunga`,
-      `${e.regalo} Traguardi: ${trag}`,
-      `${e.scudo} **Protezioni** ai traguardi dei 7 giorni in su: se salti un giorno ne usi una e la streak resta (massimo ${c.freezeMax})`,
-      `${e.trofeo} Ruoli **🔥・Streak di Fuoco** da ${c.fireDays} giorni e **☄️・Streak Leggendaria** da ${c.legendDays}, finché la streak è viva`,
-    ].join('\n')))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Il giorno finisce a mezzanotte (ora italiana). Dalle ${c.remindHour}:00 arriva un promemoria se non hai ancora scritto. I messaggi privati si possono disattivare.`))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('account:me').setLabel('Vedi il mio account').setStyle(ButtonStyle.Primary).setEmoji(e.fiamma),
-      new ButtonBuilder().setCustomId('account:dm').setLabel('Messaggi della streak').setStyle(ButtonStyle.Secondary).setEmoji('🔔'),
-    ))
-    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://banner-account.png')));
+  const max = list.length ? Math.max(...list.map((m) => m.stars)) : 0;
+  const cover = {
+    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Il mio account', icon: 'card', colors: FIRE,
+    lines: ['Livello, stelle, streak e statistiche', 'in una scheda che vedi solo tu'],
+  };
+  const info = {
+    colors: FIRE,
+    footer: `Dalle ${c.remindHour}:00 un promemoria in privato se non hai ancora scritto`,
+    rows: [
+      { icon: 'card', colors: ['#6f7bff', '#4752e0'], title: 'La tua scheda', text: 'Premi "Vedi il mio account": livello, stelle, messaggi, vocale e inviti. La vedi solo tu.' },
+      { icon: 'flame', colors: FIRE, title: 'La streak', text: 'Un messaggio al giorno in chat e la fiamma cresce. Il giorno finisce a mezzanotte.' },
+      { icon: 'star', colors: ['#ffe08a', '#e09a1f'], title: 'Stelle ogni giorno', text: `Da ${fmt(c.dailyBase)} a ${fmt(c.dailyMax)} stelle al giorno, di più se la streak è lunga.` },
+      { icon: 'gift', colors: ['#ff8fb1', '#e0457b'], title: 'Traguardi', text: `${list.map((m) => m.days).join(', ').replace(/, (\d+)$/, ' e $1')} giorni: fino a ${fmt(max)} stelle.` },
+      { icon: 'snow', colors: ['#a8e6ff', '#3d8bff'], title: 'Protezioni e ruoli', text: `Dai 7 giorni le protezioni salvano un giorno saltato. Da ${c.fireDays} giorni il ruolo Streak di Fuoco.` },
+    ],
+  };
+  const version = createHash('sha1').update(LAYOUT + JSON.stringify({ cover: { ...cover, logo: null }, info })).digest('hex');
+  const [a, b] = await Promise.all([verticalCover(cover), verticalInfo(info)]);
+  const gallery = (name, alt) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`).setDescription(alt));
   return {
-    flags: MessageFlags.IsComponentsV2, components: [container],
-    files: [new AttachmentBuilder(cover, { name: 'account.png' }), bannerFile('account')],
-    version: createHash('sha1').update(LAYOUT + JSON.stringify(container.toJSON())).digest('hex'),
+    flags: MessageFlags.IsComponentsV2,
+    components: [
+      gallery('account.png', 'Il mio account'), gallery('account-info.png', 'Come funzionano la scheda e la streak'),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('account:me').setLabel('Vedi il mio account').setStyle(ButtonStyle.Primary).setEmoji(e.fiamma),
+        new ButtonBuilder().setCustomId('account:dm').setLabel('Messaggi della streak').setStyle(ButtonStyle.Secondary).setEmoji(e.campanella),
+      ),
+    ],
+    files: [new AttachmentBuilder(a, { name: 'account.png' }), new AttachmentBuilder(b, { name: 'account-info.png' })],
+    version,
   };
 }
 
