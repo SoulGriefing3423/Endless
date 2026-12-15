@@ -69,7 +69,7 @@ export async function accountData(member) {
 }
 
 // La scheda: { payload } da mandare (effimera dal pulsante, pubblica con /account).
-export async function accountPayload(member, { own = true } = {}) {
+export async function accountPayload(member, { own = true, site = null } = {}) {
   const d = await accountData(member);
   const img = await accountCard(d);
   const status = !d.current ? `${e.fiamma} Nessuna streak attiva: scrivi un messaggio in chat per accenderla.`
@@ -82,6 +82,7 @@ export async function accountPayload(member, { own = true } = {}) {
       .addActionRowComponents(new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('account:me').setLabel('Aggiorna').setStyle(ButtonStyle.Secondary).setEmoji('🔄'),
         new ButtonBuilder().setCustomId('account:dm').setLabel(d.dmOff ? 'Riattiva i messaggi della streak' : 'Disattiva i messaggi della streak').setStyle(ButtonStyle.Secondary),
+        ...(site ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Apri sul sito').setEmoji('🌐').setURL(site)] : []),
       ));
   }
   return { flags: MessageFlags.IsComponentsV2, components: [container], files: [new AttachmentBuilder(img, { name: 'account.png' })] };

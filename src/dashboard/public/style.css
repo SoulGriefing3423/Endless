@@ -233,3 +233,79 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
   .switch { justify-self: start; }
   main { padding-top: 32px; }
 }
+
+/* ─── Pagine di tutti ─── */
+.nav-sep { width: 1px; height: 20px; background: var(--line-strong); margin: 0 6px; align-self: center; flex: none; }
+nav button .ic { width: 15px; height: 15px; margin-right: 6px; vertical-align: -2px; }
+.subnav { margin: -14px 0 22px; }
+
+.profile-head {
+  display: flex; align-items: center; gap: 20px; padding: 24px 26px; border-radius: 18px; margin-bottom: 16px; border: 1px solid var(--line);
+  background: radial-gradient(520px 240px at 90% 0%, color-mix(in srgb, var(--u) 32%, transparent), transparent 70%), linear-gradient(180deg, #15151b, #111115);
+}
+.profile-head .avatar { width: 84px; height: 84px; border-radius: 50%; flex: none; background: var(--raise); box-shadow: 0 0 0 4px var(--bg), 0 0 0 6px var(--u); }
+.profile-head .who { flex: 1; min-width: 0; }
+.profile-head h2 { margin: 4px 0 0; font-family: var(--display); font-size: 28px; font-weight: 800; font-stretch: 110%; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.profile-head p { margin: 2px 0 0; color: var(--muted); }
+.head-streak { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 16px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); flex: none; }
+.head-streak b { font-family: var(--display); font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.flame { font-size: 26px; line-height: 1; }
+.flame.off { filter: grayscale(1); opacity: .45; }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.tag { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 99px; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); }
+.stat .sub { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.bar { height: 6px; border-radius: 99px; background: var(--raise); overflow: hidden; margin-top: 10px; }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, #7c84f0, #5865f2); border-radius: inherit; }
+
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin: 6px 0 14px; }
+.week .day { text-align: center; }
+.week small { color: var(--muted); font-size: 12px; font-weight: 600; }
+.week i { display: grid; place-items: center; height: 40px; border-radius: 11px; margin-top: 4px; background: var(--raise); border: 1px solid var(--line); font-style: normal; font-size: 17px; }
+.week .done i { background: linear-gradient(160deg, rgba(255, 176, 58, .3), rgba(255, 61, 110, .3)); border-color: rgba(255, 120, 80, .45); }
+.week .frozen i { background: linear-gradient(160deg, rgba(127, 211, 255, .25), rgba(74, 139, 255, .25)); border-color: rgba(127, 190, 255, .45); }
+.week .today i { border: 2px dashed rgba(255, 176, 58, .55); }
+.week .missed i { opacity: .45; }
+.week .future i { background: transparent; }
+.streak-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+.account-img { width: 100%; border-radius: 12px; display: block; margin-top: 6px; background: var(--raise); aspect-ratio: 1500 / 1190; }
+
+.families { display: grid; gap: 0 14px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-top: 12px; }
+.swatch { all: unset; cursor: pointer; aspect-ratio: 1; border-radius: 50%; background: var(--c); display: grid; place-items: center; font-weight: 700; font-size: 13px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); transition: transform .12s, box-shadow .12s; }
+.swatch:hover { transform: scale(1.08); }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--text); }
+.swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.preview { display: flex; align-items: center; gap: 14px; background: #1a1a1e; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.preview img { width: 40px; height: 40px; border-radius: 50%; }
+.preview b { font-weight: 600; font-size: 15.5px; transition: color .2s; }
+.preview small { color: var(--faint); font-size: 12px; margin-left: 8px; }
+.preview p { margin: 2px 0 0; color: #dbdee1; }
+.card .actions .muted { align-self: center; margin-right: auto; }
+
+.pos { width: 34px; text-align: center; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; font-size: 15px; }
+.row.mine { background: var(--accent-soft); border-radius: 10px; border-top-color: transparent; }
+.row.mine + .row { border-top-color: transparent; }
+.value { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); }
+.gap-row { text-align: center; color: var(--faint); padding: 2px; }
+
+@media (max-width: 600px) {
+  .profile-head { flex-wrap: wrap; padding: 20px; }
+  .profile-head .avatar { width: 64px; height: 64px; }
+  .head-streak { order: -1; margin-left: auto; }
+  .swatches { gap: 8px; }
+}
+.grid.four { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 760px) { .grid.four { grid-template-columns: repeat(2, 1fr); } }
+.streak-foot .badge { white-space: normal; }
+@media (max-width: 900px) {
+  /* il menu va su una riga sua, sotto logo e pulsanti */
+  body:not(.gated) .nav { flex-wrap: wrap; height: auto; padding-top: 10px; padding-bottom: 6px; row-gap: 6px; }
+  body:not(.gated) .nav .brand { flex: 1; }
+  body:not(.gated) .nav .brand strong { display: inline; }
+  body:not(.gated) nav { order: 3; flex-basis: 100%; margin: 0 -6px; }
+}
+@media (max-width: 600px) {
+  .profile-head { position: relative; flex-direction: column; align-items: flex-start; gap: 14px; }
+  .head-streak { position: absolute; top: 16px; right: 16px; order: 0; margin: 0; padding: 6px 12px; }
+  .head-streak b { font-size: 22px; }
+}

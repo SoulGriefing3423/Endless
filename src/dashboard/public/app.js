@@ -148,10 +148,21 @@ const ICONS = {
   welcome: "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M19 8v6M22 11h-6\"/>",
   activity: "<path d=\"M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.4 1.2-4 2.5-5 .3 1.6 1 2.6 2 3 0-3 .2-5.6.5-8z\"/>",
   cases: "<path d=\"M4 4h6l2 2h8a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1z\"/>",
+  profile: "<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21a8 8 0 0 1 16 0\"/>",
+  palette: "<path d=\"M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.9 0-.5-.2-.9-.5-1.3-.3-.3-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.3-4-7.7-9-7.7z\"/><circle cx=\"7.5\" cy=\"11.5\" r=\"1\"/><circle cx=\"10.5\" cy=\"7.5\" r=\"1\"/><circle cx=\"15.5\" cy=\"8.5\" r=\"1\"/>",
+  trophy: "<path d=\"M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z\"/><path d=\"M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3\"/>",
+  sliders: "<path d=\"M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0\"/><circle cx=\"16\" cy=\"6\" r=\"2\"/><circle cx=\"10\" cy=\"12\" r=\"2\"/><circle cx=\"18\" cy=\"18\" r=\"2\"/>",
 };
 const icon = (name) => { const span = document.createElement('span'); span.className = 'ic'; span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`; return span; };
 
-const PAGES = {
+// Le pagine di tutti e quelle dello staff (raccolte sotto "Staff" nella barra).
+const MEMBER_PAGES = {
+  profile: { icon: 'profile', title: 'Il mio profilo', sub: 'Le tue statistiche, la streak e la tua scheda', render: renderProfile },
+  colors: { icon: 'palette', title: 'Colori', sub: 'Scegli il colore del tuo nome nel server', render: renderColors },
+  boards: { icon: 'trophy', title: 'Classifiche', sub: 'Livelli, stelle e la classifica della settimana', render: renderBoards },
+  prefs: { icon: 'sliders', title: 'Preferenze', sub: 'I messaggi della streak e la tua vocale temporanea', render: renderPrefs },
+};
+const STAFF_PAGES = {
   home: { icon: 'home', title: 'Panoramica', sub: 'Lo stato di Endless a colpo d\'occhio', render: renderHome },
   security: { icon: 'security', title: 'Sicurezza', sub: 'Anti-nuke, anti-raid, anti-spam e log', render: renderSecurity },
   jail: { icon: 'jail', title: 'Prigione', sub: 'Chi è bannato, per quanto, e gli appelli', render: renderJail },
@@ -159,6 +170,9 @@ const PAGES = {
   activity: { icon: 'activity', title: 'Attività', sub: 'Classifica settimanale, streak e "il mio account"', render: renderActivity },
   cases: { icon: 'cases', title: 'Casi', sub: 'Tutte le azioni di moderazione, manuali e automatiche', render: renderCases },
 };
+const PAGES = { ...MEMBER_PAGES, ...STAFF_PAGES };
+const isStaff = () => state.level === 'owner' || state.level === 'staff';
+const allowed = (page) => page in MEMBER_PAGES || (isStaff() && page in STAFF_PAGES);
 
 let pageTimers = [];
 async function go(page) {
@@ -166,10 +180,22 @@ async function go(page) {
   pageTimers = [];
   state.page = page;
   location.hash = page;
-  for (const b of document.querySelectorAll('#nav button')) b.toggleAttribute('aria-current', b.dataset.page === page);
-  document.querySelectorAll('#nav button[aria-current]').forEach((b) => b.setAttribute('aria-current', 'page'));
+  const staffPage = page in STAFF_PAGES;
+  for (const b of document.querySelectorAll('#nav button')) {
+    const on = b.dataset.page === page || (b.dataset.page === 'staff' && staffPage);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  }
   $('#page-title').textContent = PAGES[page].title;
   $('#page-sub').textContent = PAGES[page].sub;
+  $('#kicker-text').textContent = staffPage ? 'Staff' : 'Il tuo account';
+  document.querySelector('.topbar .kicker .ic')?.replaceWith(icon(staffPage ? 'lock' : 'profile'));
+  // dentro "Staff": le sue pagine come schede sotto il titolo
+  const sub = $('#subnav');
+  sub.hidden = !staffPage;
+  if (staffPage) {
+    sub.replaceChildren(...Object.entries(STAFF_PAGES).map(([id, p]) =>
+      h('button', { 'aria-pressed': String(id === page), onclick: () => go(id) }, p.title)));
+  }
   const root = $('#page');
   root.replaceChildren(h('p', { class: 'muted' }, 'Caricamento…'));
   try {
@@ -342,6 +368,162 @@ function renderActivity() {
   ];
 }
 
+// ─── Pagine di tutti ──────────────────────────────────────────────────────
+
+const num = (x) => Number(x ?? 0).toLocaleString('it-IT');
+const giorni = (k) => `${num(k)} ${Number(k) === 1 ? 'giorno' : 'giorni'}`;
+const WEEKDAY = ['D', 'L', 'M', 'M', 'G', 'V', 'S'];
+const MEDALS = ['🥇', '🥈', '🥉'];
+// Testo scuro sui colori chiari, chiaro su quelli scuri.
+function inkFor(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.85)';
+}
+const stat = (label, value, sub, extra = null) => h('div', { class: 'stat' }, h('small', {}, label), h('b', {}, value), sub ? h('span', { class: 'sub' }, sub) : null, extra);
+
+async function renderProfile() {
+  const d = await api('/profile');
+  const pct = d.need ? Math.min(100, Math.round((d.into / d.need) * 100)) : 0;
+  const status = !d.current ? 'Nessuna streak attiva: scrivi un messaggio in chat per accenderla.'
+    : d.doneToday ? 'Oggi è già segnata. Torna domani per farla salire.'
+      : 'Oggi non hai ancora scritto: si spegne a mezzanotte.';
+  const head = h('div', { class: 'profile-head', style: `--u:${d.accent}` },
+    h('img', { class: 'avatar', src: d.avatar ?? 'logo.png', alt: '' }),
+    h('div', { class: 'who' },
+      h('span', { class: 'eyebrow' }, state.guild.name),
+      h('h2', {}, d.name),
+      h('p', {}, `@${d.username}${d.since ? ` · nel server da ${d.since}` : ''}`),
+      d.badges.length ? h('div', { class: 'tags' }, d.badges.map((b) => h('span', { class: 'tag', style: `--c:${b.color}` }, b.text))) : null),
+    h('div', { class: 'head-streak', title: 'Streak' }, h('span', { class: `flame${d.current ? '' : ' off'}` }, '🔥'), h('b', {}, num(d.current))));
+  const streak = h('div', { class: 'card' },
+    h('h2', {}, 'Streak', d.atRisk ? h('span', { class: 'badge yellow' }, 'da salvare oggi') : d.doneToday ? h('span', { class: 'badge green' }, 'segnata oggi') : null),
+    h('p', {}, status),
+    h('div', { class: 'week' }, d.week.map((w) => h('div', { class: `day ${w.state}`, title: w.day },
+      h('small', {}, WEEKDAY[new Date(`${w.day}T12:00:00Z`).getUTCDay()]), h('i', {}, w.state === 'frozen' ? '❄️' : w.state === 'done' ? '🔥' : '')))),
+    h('div', { class: 'streak-foot' },
+      h('span', { class: 'badge' }, `Record: ${giorni(d.best)}`),
+      h('span', { class: 'badge' }, `Protezioni: ${d.freezes}`),
+      d.next ? h('span', { class: 'badge yellow' }, `Prossimo traguardo: ${giorni(d.next.days)} · ${d.next.label}`) : h('span', { class: 'badge green' }, 'Tutti i traguardi raggiunti!')));
+  const src = `/api/profile/card.png?v=${Date.now()}`;
+  return [
+    head,
+    h('div', { class: 'grid four' },
+      stat('Livello', num(d.level), `#${num(d.rank)} in classifica`, h('div', { class: 'bar', title: `${pct}%` }, h('i', { style: `width:${pct}%` }))),
+      stat('XP per il prossimo', `${num(d.into)} / ${num(d.need)}`, `${num(d.xp)} XP in tutto`),
+      stat('Stelle', num(d.stars), d.starsRank ? `#${num(d.starsRank)} in classifica` : null),
+      stat('Questa settimana', `${num(d.weekXp)} XP`, d.weekPos ? `#${d.weekPos} nella classifica settimanale` : 'Non ancora in classifica'),
+      stat('Messaggi', num(d.messages), 'Da quando c\'è la streak'),
+      stat('In vocale', d.voice, 'Tempo totale'),
+      stat('Inviti', num(d.invites), 'Ancora nel server'),
+      stat('Giornaliero', giorni(d.daily), 'Di fila con /giornaliero')),
+    streak,
+    h('div', { class: 'card' },
+      h('h2', {}, 'La tua scheda'),
+      h('p', {}, 'La stessa che vedi su Discord in "il mio account". Si aggiorna ogni 30 secondi.'),
+      h('img', { class: 'account-img', src, alt: 'La tua scheda di Endless', loading: 'lazy' }),
+      h('div', { class: 'actions' }, h('a', { class: 'btn', href: src, download: 'endless-account.png' }, 'Scarica l\'immagine'))),
+  ];
+}
+
+async function renderColors() {
+  const c = await api('/colors');
+  let current = c.current;
+  const all = c.families.flatMap((f) => f.roles.map((r) => ({ ...r, family: f.name })));
+  const label = h('span', { class: 'muted' });
+  const name = h('b', {}, state.me.name);
+  const swatches = [];
+  const clear = h('button', { class: 'btn', onclick: () => choose(null) }, 'Togli il colore');
+  const redraw = () => {
+    const r = all.find((x) => x.id === current);
+    name.style.color = r?.hex ?? '';
+    label.textContent = r ? `${r.family} #${r.n}` : 'Colore normale';
+    clear.disabled = !r;
+    for (const b of swatches) b.setAttribute('aria-pressed', String(b.dataset.id === current));
+  };
+  let busy = false;
+  async function choose(id) {
+    if (busy || id === current) return;
+    busy = true;
+    try {
+      await api('/colors', { method: 'POST', body: { role: id } });
+      current = id;
+      redraw();
+      toast(id ? 'Colore cambiato! Su Discord lo vedi subito.' : 'Colore tolto.');
+    } catch (err) { toast(err.message, true); }
+    busy = false;
+  }
+  const families = c.families.map((f) => h('div', { class: 'card' },
+    h('h2', {}, f.name),
+    h('div', { class: 'swatches' }, f.roles.map((r) => {
+      const b = h('button', { class: 'swatch', dataset: { id: r.id }, title: `${f.name} #${r.n}`, 'aria-label': `${f.name} ${r.n}`, style: `--c:${r.hex};color:${inkFor(r.hex)}`, onclick: () => choose(r.id) }, r.n);
+      swatches.push(b);
+      return b;
+    }))));
+  redraw();
+  if (!all.length) return h('div', { class: 'card' }, h('div', { class: 'empty' }, 'Non ho trovato i ruoli dei colori nel server.'));
+  return [
+    h('div', { class: 'card' },
+      h('h2', {}, 'Anteprima'),
+      h('p', {}, `Così ti vedono gli altri in chat. Puoi cambiarlo anche dal canale ${c.channel ? `#${c.channel}` : 'colori'} su Discord.`),
+      h('div', { class: 'preview' }, h('img', { src: state.me.avatar ?? 'logo.png', alt: '' }),
+        h('div', {}, h('div', {}, name, h('small', {}, 'oggi')), h('p', {}, 'Ciao a tutti! 👋'))),
+      h('div', { class: 'actions' }, label, clear)),
+    h('div', { class: 'families' }, families),
+  ];
+}
+
+async function renderBoards() {
+  const data = await api('/leaderboard');
+  const TABS = { levels: ['Livelli', (x) => `Lv ${num(x.level)} · ${num(x.value)} XP`], stars: ['Stelle', (x) => `${num(x.value)} ⭐`], week: ['Settimana', (x) => `${num(x.value)} XP`] };
+  const box = h('div');
+  const filters = h('div', { class: 'filters' });
+  const row = (x, fmt) => h('div', { class: `row${x.id === state.me.id ? ' mine' : ''}` },
+    h('span', { class: 'pos' }, MEDALS[x.pos - 1] ?? `#${x.pos}`),
+    h('img', { src: x.avatar ?? 'logo.png', alt: '' }),
+    h('div', { class: 'grow' }, h('b', { style: x.color ? `color:${x.color}` : null }, x.name)),
+    h('span', { class: 'value' }, fmt(x)));
+  const show = (key) => {
+    for (const b of filters.children) b.setAttribute('aria-pressed', String(b.dataset.key === key));
+    const { top, me } = data[key]; const [, fmt] = TABS[key];
+    box.replaceChildren(top.length
+      ? h('div', { class: 'list' }, top.map((x) => row(x, fmt)), me ? [h('div', { class: 'gap-row' }, '⋯'), row(me, fmt)] : null)
+      : h('div', { class: 'empty' }, key === 'week' ? 'Questa settimana nessuno ha ancora fatto XP.' : 'Ancora nessuno in classifica.'));
+  };
+  filters.append(...Object.entries(TABS).map(([k, [t]]) => h('button', { dataset: { key: k }, onclick: () => show(k) }, t)));
+  show('levels');
+  return h('div', { class: 'card' }, h('h2', {}, 'Classifiche'), h('p', {}, 'I primi 10. La settimanale si chiude ogni domenica: i primi tre vincono ruoli e stelle.'), filters, box);
+}
+
+async function renderPrefs() {
+  const d = await api('/profile');
+  const p = d.prefs;
+  const save = async (body, ok) => {
+    try {
+      const r = await api('/prefs', { method: 'POST', body });
+      Object.assign(p, r);
+      if (body.voice) vname.value = r.voice.name; // com'è stato salvato davvero
+      toast(ok);
+    } catch (err) { toast(err.message, true); }
+  };
+  const field = (label, hint, control) => h('div', { class: 'field' }, h('label', {}, h('b', {}, label), hint ? h('span', {}, hint) : null), control);
+  const sw = (checked, onchange) => h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked, onchange: (ev) => onchange(ev.target.checked) }), h('span'));
+  const v = { ...p.voice };
+  const vname = h('input', { type: 'text', maxLength: 90, value: v.name, placeholder: `🔊・${d.name}` });
+  return [
+    h('div', { class: 'card' },
+      h('h2', {}, 'Streak'),
+      field('Messaggi privati della streak', 'Ogni giorno la scheda e, la sera, un promemoria se non hai ancora scritto. La streak continua anche se li spegni.',
+        sw(p.streakDm, (on) => save({ streakDm: on }, on ? 'Messaggi della streak attivi.' : 'Messaggi della streak spenti.')))),
+    h('div', { class: 'card' },
+      h('h2', {}, 'La tua vocale temporanea'),
+      h('p', {}, 'Quando entri in "Crea una Max 2, 3 o 4" il bot crea la tua vocale con queste impostazioni. Dentro la vocale trovi il pannello per cambiarle al volo.'),
+      field('Nome', 'Vuoto: il tuo nome nel server', vname),
+      field('Bloccata', 'Entra solo chi permetti tu', sw(v.locked, (on) => { v.locked = on; })),
+      field('Nascosta', 'La vede solo chi è dentro o chi permetti tu', sw(v.hidden, (on) => { v.hidden = on; })),
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => save({ voice: { ...v, name: vname.value } }, 'Salvato: la prossima vocale sarà così.') }, 'Salva'))),
+  ];
+}
+
 const CASE = {
   ban: ['Prigione', 'red'], unban: ['Liberato', 'green'], kick: ['Espulso', 'red'], timeout: ['Mute', 'yellow'], untimeout: ['Mute tolto', 'green'],
   warn: ['Warn', 'yellow'], quarantine: ['Quarantena', 'red'], unquarantine: ['Quarantena tolta', 'green'], lockdown: ['Lockdown', 'red'], unlock: ['Sblocco', 'green'],
@@ -438,25 +620,29 @@ async function start() {
     const me = await api('/me');
     state.me = me.user;
     state.level = me.level;
-    [state.guild] = await Promise.all([api('/guild'), loadSettings()]);
+    state.guild = me.guild;
+    if (isStaff()) [state.guild] = await Promise.all([api('/guild'), loadSettings()]);
   } catch (err) {
-    return showGate(err.status === 403 ? 'Il tuo account non ha i permessi dello staff (serve “Gestire server”).' : error);
+    return showGate(err.status === 403 ? 'Non sei nel server Endless: entra con il pulsante in alto, poi torna qui.' : error);
   }
 
   fetch('/public').then((r) => r.json()).then((info) => { for (const a of document.querySelectorAll('.join')) a.href = info.invite; }).catch(() => {});
   if (state.guild.icon) document.querySelector('.brand img').src = state.guild.icon;
   $('#app').hidden = false;
-  $('#nav').replaceChildren(...Object.entries(PAGES).map(([id, p]) =>
-    h('button', { dataset: { page: id }, onclick: () => go(id) }, h('span', {}, p.title))));
+  $('#nav').replaceChildren(
+    ...Object.entries(MEMBER_PAGES).map(([id, p]) => h('button', { dataset: { page: id }, onclick: () => go(id) }, h('span', {}, p.title))),
+    ...(isStaff() ? [h('span', { class: 'nav-sep' }), h('button', { dataset: { page: 'staff' }, onclick: () => go('home') }, icon('lock'), h('span', {}, 'Staff'))] : []),
+  );
+  document.querySelector('.brand').href = '#profile';
   $('#me').replaceChildren(
-    h('img', { src: state.me.avatar ?? 'logo.png', alt: '', title: `${state.me.name} ・ ${state.level === 'owner' ? 'Proprietario' : 'Staff'}` }),
+    h('img', { src: state.me.avatar ?? 'logo.png', alt: '', title: `${state.me.name} ・ ${{ owner: 'Proprietario', staff: 'Staff' }[state.level] ?? 'Membro'}` }),
     h('button', { title: 'Esci', onclick: async () => { await api('/logout', { method: 'POST' }).catch(() => {}); location.reload(); } }, icon('logout')));
   window.addEventListener('hashchange', () => {
     const next = location.hash.slice(1);
-    if (PAGES[next] && next !== state.page) go(next);
+    if (allowed(next) && next !== state.page) go(next);
   });
   const page = location.hash.slice(1);
-  go(PAGES[page] ? page : 'home');
+  go(allowed(page) ? page : 'profile');
 }
 
 start();

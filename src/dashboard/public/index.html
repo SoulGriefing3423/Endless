@@ -24,10 +24,11 @@
 
   <main id="app" hidden>
     <header class="topbar">
-      <span class="kicker"><i class="ic" data-icon="lock"></i>Dashboard</span>
+      <span class="kicker"><i class="ic" data-icon="lock"></i><span id="kicker-text">Dashboard</span></span>
       <h1 id="page-title">Panoramica</h1>
       <p id="page-sub"></p>
     </header>
+    <div class="filters subnav" id="subnav" hidden></div>
     <section id="page"></section>
   </main>
 
@@ -48,14 +49,14 @@
     </div>
     <span class="kicker"><i class="ic" data-icon="lock"></i>Dashboard</span>
     <h1 class="display">Accedi con Discord.</h1>
-    <p class="lead">Il sito riconosce chi sei e ti mostra tutte le impostazioni del bot che puoi gestire.</p>
+    <p class="lead">Il sito riconosce chi sei: il tuo profilo, il colore del nome e le classifiche. Lo staff trova anche le impostazioni del bot.</p>
     <a class="pill blurple big" id="gate-login" href="/auth/discord"><i class="ic" data-icon="discord"></i>Continua con Discord</a>
     <p class="gate-note" id="gate-msg"><i class="ic" data-icon="check"></i>Puoi uscire quando vuoi</p>
     <div class="feature-list">
-      <div><span class="tile"><i class="ic" data-icon="home"></i></span><p><b>La tua dashboard</b><small>Membri, casi della settimana e protezioni attive</small></p></div>
-      <div><span class="tile"><i class="ic" data-icon="security"></i></span><p><b>Sicurezza</b><small>Anti-nuke, anti-raid, anti-spam e log</small></p></div>
-      <div><span class="tile"><i class="ic" data-icon="jail"></i></span><p><b>Prigione</b><small>Chi è bannato, per quanto, e gli appelli</small></p></div>
-      <div><span class="tile"><i class="ic" data-icon="welcome"></i></span><p><b>Benvenuti</b><small>Messaggio di benvenuto e log di entrata e uscita</small></p></div>
+      <div><span class="tile"><i class="ic" data-icon="profile"></i></span><p><b>Il tuo profilo</b><small>Livello, stelle, messaggi, vocale, inviti e la tua streak</small></p></div>
+      <div><span class="tile"><i class="ic" data-icon="palette"></i></span><p><b>Colori</b><small>Scegli il colore del tuo nome e guardalo in anteprima</small></p></div>
+      <div><span class="tile"><i class="ic" data-icon="trophy"></i></span><p><b>Classifiche</b><small>Livelli, stelle e la classifica della settimana</small></p></div>
+      <div><span class="tile"><i class="ic" data-icon="security"></i></span><p><b>Per lo staff</b><small>Sicurezza, prigione, benvenuti, attività e casi</small></p></div>
     </div>
   </section>
 

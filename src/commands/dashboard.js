@@ -7,13 +7,14 @@ import { createLoginLink } from '../dashboard/server.js';
 export default {
   data: new SlashCommandBuilder()
     .setName('dashboard')
-    .setDescription('Apri il pannello web per gestire le impostazioni del bot')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+    .setDescription('Apri il sito di Endless: il tuo profilo, i colori e le classifiche'),
   async execute(interaction) {
     const link = createLoginLink(interaction.user.id);
     const text = new TextDisplayBuilder().setContent([
       '### La tua dashboard',
-      'Sicurezza, prigione, benvenuti e casi in un unico posto.',
+      interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
+        ? 'Il tuo profilo, i colori e le classifiche. E per lo staff: sicurezza, prigione, benvenuti, attività e casi.'
+        : 'Il tuo profilo con tutte le statistiche, i colori del nome, le classifiche e le tue preferenze.',
       '-# Il link è solo tuo e vale 10 minuti. Dopo resti dentro per 7 giorni.',
     ].join('\n'));
     const icon = interaction.guild.iconURL({ size: 256 });

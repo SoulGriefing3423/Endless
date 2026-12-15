@@ -1,5 +1,6 @@
 // Dashboard web di Endless: un piccolo server dentro il bot.
-// Si entra con /dashboard su Discord, che dà un link personale valido 10 minuti.
+// Si entra con /dashboard su Discord (link personale valido 10 minuti) o con
+// "Continua con Discord". Tutti i membri vedono la loro parte, lo staff anche le impostazioni.
 import http from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -14,6 +15,7 @@ import { logChannel } from '../lib/security.js';
 import { config } from '../config.js';
 import { e } from '../lib/theme.js';
 import { loadTranscript } from '../lib/transcript.js';
+import { memberRoute } from './member.js';
 
 // Render (e simili) decidono la porta con PORT.
 const PORT = Number(process.env.PORT || process.env.DASHBOARD_PORT || 3000);
@@ -35,6 +37,7 @@ export function dashboardUrl() {
 const loginTokens = new Map(); // token → { userId, expires }
 
 export function createLoginLink(userId) {
+  for (const [t, v] of loginTokens) if (v.expires < Date.now()) loginTokens.delete(t); // via quelli scaduti
   const token = randomBytes(24).toString('base64url');
   loginTokens.set(token, { userId, expires: Date.now() + 10 * 60_000 });
   return `${dashboardUrl()}/login?t=${token}`;
@@ -92,12 +95,14 @@ async function sessionUser(req) {
   return row.user_id;
 }
 
-// Livelli: "owner" (proprietario e whitelist) può tutto, "staff" (Gestire server) il resto.
+// Livelli: "owner" (proprietario e whitelist) può tutto, "staff" (Gestire server)
+// le impostazioni del bot, "member" solo la sua parte (profilo, colori, classifiche).
 async function accessLevel(guild, userId) {
   if (userId === guild.ownerId || getSettings('security').whitelistUsers.includes(userId)) return 'owner';
   const member = await guild.members.fetch(userId).catch(() => null);
-  if (member?.permissions.has(PermissionFlagsBits.ManageGuild)) return 'staff';
-  return null;
+  if (!member) return null;
+  if (member.permissions.has(PermissionFlagsBits.ManageGuild)) return 'staff';
+  return 'member';
 }
 
 // ─── Impostazioni: accettiamo solo campi che esistono, del tipo giusto ─────
@@ -277,14 +282,25 @@ async function api(req, res, url, client) {
   const userId = await sessionUser(req);
   if (!userId) return send(res, 401, { error: 'Non hai fatto l\'accesso' });
   const level = await accessLevel(guild, userId);
-  if (!level) return send(res, 403, { error: 'Non hai i permessi per la dashboard' });
+  if (!level) return send(res, 403, { error: 'Non sei nel server', reason: 'guild' });
 
   // Le modifiche arrivano solo dalla pagina stessa.
   if (req.method !== 'GET' && req.headers['x-endless'] !== '1') return send(res, 403, { error: 'Richiesta non valida' });
 
   const route = `${req.method} ${url.pathname}`;
 
-  if (route === 'GET /api/me') return send(res, 200, { user: await userInfo(client, userId), level });
+  if (route === 'GET /api/me') return send(res, 200, { user: await userInfo(client, userId), level, guild: { name: guild.name, icon: guild.iconURL({ size: 128 }), memberCount: guild.memberCount } });
+
+  if (route === 'POST /api/logout') {
+    await run('DELETE FROM sessions WHERE id = ?', cookies(req).endless_session);
+    return send(res, 200, { ok: true }, { 'Set-Cookie': 'endless_session=; Path=/; Max-Age=0' });
+  }
+
+  // La parte di tutti: profilo, colori, classifiche, preferenze.
+  if (await memberRoute({ req, res, url, guild, userId, send, readJson })) return;
+
+  // Da qui in giù solo lo staff.
+  if (level === 'member') return send(res, 403, { error: 'Questa parte è solo per lo staff' });
 
   if (route === 'GET /api/guild') return send(res, 200, guildInfo(guild));
 
@@ -338,11 +354,6 @@ async function api(req, res, url, client) {
   if (route === 'POST /api/welcome/capture') {
     const t = await captureTemplate(guild);
     return send(res, t ? 200 : 404, t ? { author: t.source.author } : { error: 'Nessun benvenuto trovato nelle chat general' });
-  }
-
-  if (route === 'POST /api/logout') {
-    await run('DELETE FROM sessions WHERE id = ?', cookies(req).endless_session);
-    return send(res, 200, { ok: true }, { 'Set-Cookie': 'endless_session=; Path=/; Max-Age=0' });
   }
 
   return send(res, 404, { error: 'Non trovato' });
