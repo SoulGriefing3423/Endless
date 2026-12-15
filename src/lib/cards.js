@@ -338,6 +338,16 @@ function topicIcon(ctx, kind, x, y, s) {
   } else if (kind === 'radar') {
     ctx.arc(0, 0, 42, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 22, 0, 7); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(30, -30); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 7, 0, 7); ctx.fill();
+  } else if (kind === 'flame') {
+    ctx.moveTo(0, 46); ctx.bezierCurveTo(-28, 46, -40, 26, -38, 6); ctx.bezierCurveTo(-36, -14, -22, -24, -16, -38); ctx.bezierCurveTo(-10, -26, -4, -22, 0, -20);
+    ctx.bezierCurveTo(2, -34, 8, -42, 14, -48); ctx.bezierCurveTo(18, -28, 38, -16, 38, 8); ctx.bezierCurveTo(38, 30, 24, 46, 0, 46); ctx.fill();
+  } else if (kind === 'snow') {
+    for (let k = 0; k < 3; k++) {
+      ctx.save(); ctx.rotate((k * Math.PI) / 3); ctx.moveTo(0, -44); ctx.lineTo(0, 44);
+      for (const d of [-1, 1]) { ctx.moveTo(0, d * 26); ctx.lineTo(-12, d * 38); ctx.moveTo(0, d * 26); ctx.lineTo(12, d * 38); }
+      ctx.restore();
+    }
+    ctx.stroke();
   } else if (kind === 'shield') {
     ctx.moveTo(0, -44); ctx.lineTo(36, -30); ctx.lineTo(36, 0); ctx.quadraticCurveTo(34, 30, 0, 44); ctx.quadraticCurveTo(-34, 30, -36, 0); ctx.lineTo(-36, -30); ctx.closePath(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-3, 11); ctx.lineTo(16, -10); ctx.stroke();
@@ -612,5 +622,231 @@ export async function weeklyPodium({ logo, top }) {
       ctx.fillStyle = dim(0.35); ctx.font = '36px MontB'; ctx.fillText('Posto libero', tx, y + h / 2 + 12);
     }
   }
+  return c.toBuffer('image/png');
+}
+
+// ─── Streak e "Il mio account" ────────────────────────────────────────────
+// Stile dei widget: nero, angoli molto tondi, fiamma con il bagliore, i sette
+// giorni della settimana a pallini e una barra luminosa verso il traguardo.
+export const FIRE = ['#ffb03a', '#ff3d6e'];
+const ICE = ['#a8e6ff', '#3d8bff'];
+const OFF = ['#4a4d5e', '#2c2e3a'];
+const WEEK = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
+const n = (v) => Number(v ?? 0).toLocaleString('it-IT');
+
+// Fiamma piena con la fiammella bianca dentro (x, y = centro; s = altezza).
+function flame(ctx, x, y, s, { off = false } = {}) {
+  const k = s / 100; const [c1, c2] = off ? OFF : FIRE;
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+  const g = ctx.createLinearGradient(0, -50, 0, 48); g.addColorStop(0, c1); g.addColorStop(1, c2);
+  if (!off) { ctx.shadowColor = 'rgba(255,70,60,0.75)'; ctx.shadowBlur = 46; }
+  ctx.fillStyle = g; ctx.beginPath();
+  ctx.moveTo(0, 48); ctx.bezierCurveTo(-30, 48, -42, 26, -40, 6); ctx.bezierCurveTo(-38, -14, -24, -24, -18, -38); ctx.bezierCurveTo(-12, -26, -6, -22, -2, -20);
+  ctx.bezierCurveTo(0, -34, 8, -44, 14, -50); ctx.bezierCurveTo(18, -30, 40, -18, 40, 8); ctx.bezierCurveTo(40, 32, 26, 48, 0, 48); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = off ? 'rgba(255,255,255,0.22)' : '#ffffff'; ctx.beginPath();
+  ctx.moveTo(0, 40); ctx.bezierCurveTo(-14, 40, -20, 30, -19, 20); ctx.bezierCurveTo(-18, 8, -8, 2, -4, -8); ctx.bezierCurveTo(2, 2, 18, 8, 19, 20); ctx.bezierCurveTo(20, 32, 12, 40, 0, 40); ctx.fill();
+  ctx.restore();
+}
+
+// Un giorno della settimana: fatto, salvato da una protezione, oggi, perso, futuro.
+function dayDot(ctx, x, y, r, state) {
+  ctx.save();
+  if (state === 'done' || state === 'frozen') {
+    const [c1, c2] = state === 'done' ? FIRE : ICE;
+    ctx.shadowColor = c2; ctx.shadowBlur = 18;
+    const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, c1); g.addColorStop(1, c2);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = g; ctx.fill(); ctx.shadowBlur = 0;
+    const gl = ctx.createLinearGradient(0, y - r, 0, y + r * 0.2); gl.addColorStop(0, dim(0.3)); gl.addColorStop(1, dim(0));
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = gl; ctx.fill();
+    if (state === 'done') {
+      ctx.strokeStyle = '#1a0d10'; ctx.lineWidth = r * 0.17; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(x - r * 0.38, y + r * 0.02); ctx.lineTo(x - r * 0.1, y + r * 0.3); ctx.lineTo(x + r * 0.4, y - r * 0.28); ctx.stroke();
+    } else {
+      ctx.restore(); ctx.save(); ctx.globalAlpha = 0.9; topicIcon(ctx, 'snow', x, y, r * 1.15); ctx.restore(); ctx.save();
+    }
+  } else if (state === 'today') {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = dim(0.04); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, r - r * 0.08, -Math.PI / 2, Math.PI * 1.25); ctx.strokeStyle = FIRE[1]; ctx.lineWidth = r * 0.14; ctx.lineCap = 'round';
+    ctx.shadowColor = FIRE[1]; ctx.shadowBlur = 14; ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = state === 'missed' ? 'rgba(255,255,255,0.035)' : dim(0.07); ctx.fill();
+    if (state === 'missed') { ctx.strokeStyle = dim(0.16); ctx.lineWidth = r * 0.1; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - r * 0.25, y - r * 0.25); ctx.lineTo(x + r * 0.25, y + r * 0.25); ctx.moveTo(x + r * 0.25, y - r * 0.25); ctx.lineTo(x - r * 0.25, y + r * 0.25); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+
+function weekRow(ctx, x, y, w, r, week, { labels = true, font = 24 } = {}) {
+  const step = (w - 2 * r) / 6;
+  week.forEach((d, i) => {
+    const cx = x + r + i * step;
+    dayDot(ctx, cx, y + r, r, d.state);
+    if (labels) {
+      ctx.fillStyle = d.today ? WHITE : dim(0.55); ctx.font = `${font}px ${d.today ? 'InterS' : 'InterM'}`; ctx.textAlign = 'center';
+      ctx.fillText(WEEK[i], cx, y + 2 * r + font + 14); ctx.textAlign = 'left';
+    }
+  });
+}
+
+function widget(ctx, x, y, w, h, r = 44, { fill = '#0d0d12', edge = 0.09 } = {}) {
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 18;
+  rr(ctx, x, y, w, h, r); ctx.fillStyle = fill; ctx.fill(); ctx.restore();
+  rr(ctx, x + 0.75, y + 0.75, w - 1.5, h - 1.5, r); ctx.strokeStyle = dim(edge); ctx.lineWidth = 1.5; ctx.stroke();
+}
+
+function warmBackground(ctx, W, H) {
+  ctx.fillStyle = '#060608'; ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(W * 0.18, -H * 0.1, 10, W * 0.18, -H * 0.1, W * 0.7);
+  g.addColorStop(0, 'rgba(255,61,110,0.28)'); g.addColorStop(1, 'rgba(255,61,110,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = dim(0.04);
+  for (let i = 0; i < 200; i++) ctx.fillRect((i * 9301 + 49297) % W, (i * 233280 + 1234) % H, 2, 2);
+}
+
+// Barra verso il prossimo traguardo: { have, need } in giorni.
+function progress(ctx, x, y, w, h, frac, colors = FIRE) {
+  rr(ctx, x, y, w, h, h / 2); ctx.fillStyle = dim(0.07); ctx.fill();
+  if (frac <= 0) return;
+  const fw = Math.max(h, w * Math.min(1, frac));
+  ctx.save(); ctx.shadowColor = colors[1]; ctx.shadowBlur = 26;
+  const g = ctx.createLinearGradient(x, 0, x + fw, 0); g.addColorStop(0, colors[0]); g.addColorStop(1, colors[1]);
+  rr(ctx, x, y, fw, h, h / 2); ctx.fillStyle = g; ctx.fill(); ctx.restore();
+  rr(ctx, x, y, fw, h / 2, h / 4); ctx.fillStyle = dim(0.2); ctx.fill();
+}
+
+// Scheda della streak (nei messaggi privati e con /streak).
+// { current, best, freezes, week: [{state, today}], next: { days, label } | null, title?, note? }
+export async function streakCard({ current, best, freezes, week, next, title = null }) {
+  const W = 1200, H = 560;
+  const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  warmBackground(ctx, W, H);
+  widget(ctx, 40, 40, W - 80, H - 80, 64);
+  // a sinistra: la fiamma e i giorni
+  const lx = 76, ly = 76, lw = 360, lh = H - 152;
+  rr(ctx, lx, ly, lw, lh, 44); ctx.fillStyle = '#17171d'; ctx.fill();
+  const off = !current;
+  if (!off) { const halo = ctx.createRadialGradient(lx + lw / 2, ly + 130, 10, lx + lw / 2, ly + 130, 200); halo.addColorStop(0, 'rgba(255,61,110,0.22)'); halo.addColorStop(1, 'rgba(255,61,110,0)'); ctx.fillStyle = halo; ctx.fillRect(lx, ly, lw, lh); }
+  flame(ctx, lx + lw / 2, ly + 128, 150, { off });
+  ctx.textAlign = 'center';
+  let size = 76; const big = `${n(current)} ${current === 1 ? 'giorno' : 'giorni'}`;
+  do { ctx.font = `${size}px MontB`; size -= 2; } while (size > 40 && ctx.measureText(big).width > lw - 40);
+  ctx.fillStyle = WHITE; ctx.fillText(big, lx + lw / 2, ly + 300);
+  ctx.fillStyle = dim(0.55); ctx.font = '28px InterM'; ctx.fillText(title ?? 'Streak di Endless', lx + lw / 2, ly + 346);
+  ctx.textAlign = 'left';
+  // a destra: traguardo e settimana
+  const rx = lx + lw + 44, rw = W - 76 - rx;
+  if (next) {
+    ctx.fillStyle = WHITE; ctx.font = '78px MontB'; const a = n(Math.min(current, next.days)); ctx.fillText(a, rx, ly + 74);
+    const aw = ctx.measureText(a).width; ctx.fillStyle = dim(0.45); ctx.font = '40px InterM'; ctx.fillText(` / ${n(next.days)}`, rx + aw, ly + 74);
+    ctx.textAlign = 'right'; ctx.fillStyle = FIRE[0]; ctx.font = '26px InterS'; ctx.fillText(fit(ctx, next.label, rw - aw - 190), rx + rw, ly + 70); ctx.textAlign = 'left';
+    progress(ctx, rx, ly + 108, rw, 34, current / next.days);
+  } else {
+    ctx.fillStyle = WHITE; ctx.font = '60px MontB'; ctx.fillText('Tutti i traguardi!', rx, ly + 74);
+    progress(ctx, rx, ly + 108, rw, 34, 1);
+  }
+  const wy = ly + 172, wh = lh - 172;
+  rr(ctx, rx, wy, rw, wh, 40); ctx.fillStyle = '#17171d'; ctx.fill();
+  weekRow(ctx, rx + 34, wy + 30, rw - 68, 33, week, { font: 25 });
+  // record e protezioni in basso a destra della scheda
+  ctx.font = '24px InterM'; ctx.fillStyle = dim(0.5);
+  ctx.save(); ctx.globalAlpha = 0.6; topicIcon(ctx, 'snow', rx + 46, wy + wh - 31, 26); ctx.restore();
+  ctx.fillText(`${n(freezes)} ${freezes === 1 ? 'protezione' : 'protezioni'}`, rx + 72, wy + wh - 22);
+  ctx.textAlign = 'right'; ctx.fillText(`Record ${n(best)} ${best === 1 ? 'giorno' : 'giorni'}`, rx + rw - 34, wy + wh - 22); ctx.textAlign = 'left';
+  return c.toBuffer('image/png');
+}
+
+// Scheda "Il mio account": tutte le statistiche, la streak in alto a destra.
+// d = { name, username, avatar, accent, since, badges: [{text, color}], level, into, need, xp, rank,
+//       stars, starsRank, messages, voice, invites, weekXp, weekPos, daily, best, freezes, current, week, next }
+const ACC = { gold: GOLD, blue: ['#6f7bff', '#4752e0'], green: ['#2fd5a0', '#159b74'], purple: ['#a77bff', '#7344e0'], orange: ['#ffb547', '#e2821b'], pink: ['#ff8fb1', '#e0457b'] };
+export async function accountCard(d) {
+  const W = 1500, H = 1190;
+  const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  background(ctx, W, H, { grid: true, beam: false });
+  const glowL = ctx.createRadialGradient(W - 260, 120, 10, W - 260, 120, 520); glowL.addColorStop(0, 'rgba(255,61,110,0.20)'); glowL.addColorStop(1, 'rgba(255,61,110,0)');
+  ctx.fillStyle = glowL; ctx.fillRect(0, 0, W, H);
+  widget(ctx, 40, 40, W - 80, H - 80, 64, { fill: 'rgba(12,12,17,0.94)' });
+  const X = 90, R = W - 90;
+
+  // ── intestazione: avatar, nome, distintivi
+  const av = await image(d.avatar); const as = 150, ay = 92;
+  ctx.save(); ctx.shadowColor = d.accent ?? BLURPLE; ctx.shadowBlur = 40; ctx.beginPath(); ctx.arc(X + as / 2, ay + as / 2, as / 2 + 5, 0, 7); ctx.fillStyle = d.accent ?? BLURPLE; ctx.fill(); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.arc(X + as / 2, ay + as / 2, as / 2, 0, 7); ctx.clip();
+  if (av) ctx.drawImage(av, X, ay, as, as); else { ctx.fillStyle = '#20212b'; ctx.fillRect(X, ay, as, as); }
+  ctx.restore();
+  const tx = X + as + 36, tw = R - 420 - tx;
+  let size = 62;
+  do { ctx.font = `${size}px MontX`; size -= 2; } while (size > 34 && ctx.measureText(d.name).width > tw);
+  ctx.fillStyle = WHITE; ctx.fillText(fit(ctx, d.name, tw), tx, ay + 62);
+  ctx.fillStyle = dim(0.5); ctx.font = '28px InterM'; ctx.fillText(fit(ctx, `@${d.username}${d.since ? `  ·  su Endless da ${d.since}` : ''}`, tw), tx, ay + 104);
+  let bx = tx;
+  for (const b of (d.badges ?? []).slice(0, 3)) {
+    ctx.font = '22px InterS'; const t = fit(ctx, b.text, 260); const bw = ctx.measureText(t).width + 50;
+    if (bx + bw > tx + tw) break;
+    rr(ctx, bx, ay + 124, bw, 40, 20); ctx.fillStyle = `${b.color}26`; ctx.fill();
+    ctx.beginPath(); ctx.arc(bx + 20, ay + 144, 6, 0, 7); ctx.fillStyle = b.color; ctx.fill();
+    ctx.fillStyle = WHITE; ctx.fillText(t, bx + 34, ay + 152); bx += bw + 12;
+  }
+
+  // ── in alto a destra: la streak
+  const sw = 380, sh = 190, sx = R - sw, sy = 80;
+  rr(ctx, sx, sy, sw, sh, 40); ctx.fillStyle = '#17171d'; ctx.fill();
+  if (d.current) { rr(ctx, sx + 1, sy + 1, sw - 2, sh - 2, 39); ctx.strokeStyle = 'rgba(255,90,90,0.35)'; ctx.lineWidth = 2; ctx.stroke(); }
+  flame(ctx, sx + 84, sy + sh / 2 + 4, 112, { off: !d.current });
+  ctx.fillStyle = dim(0.5); ctx.font = '22px InterS'; ctx.fillText('STREAK', sx + 160, sy + 58);
+  ctx.fillStyle = WHITE; ctx.font = '72px MontB'; const cur = n(d.current); ctx.fillText(cur, sx + 158, sy + 126);
+  const cw = ctx.measureText(cur).width; ctx.fillStyle = dim(0.8); ctx.font = '28px InterS'; ctx.fillText(d.current === 1 ? 'GIORNO' : 'GIORNI', sx + 170 + cw, sy + 124);
+  ctx.fillStyle = dim(0.45); ctx.font = '21px InterM'; ctx.fillText(`Record ${n(d.best)}`, sx + 160, sy + 162);
+
+  // ── livello
+  ctx.strokeStyle = dim(0.07); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X, 310); ctx.lineTo(R, 310); ctx.stroke();
+  ctx.fillStyle = dim(0.5); ctx.font = '24px InterS'; ctx.fillText('LIVELLO', X, 362);
+  ctx.fillStyle = WHITE; ctx.font = '92px MontB'; const lv = n(d.level); ctx.fillText(lv, X, 456);
+  const lw = ctx.measureText(lv).width;
+  pill(ctx, `#${n(d.rank)} nel server`, X + lw + 26, 404, { color: '#ffcf7a', bg: 'rgba(255,181,71,0.14)', font: '24px InterS' });
+  ctx.font = '46px MontB'; ctx.fillStyle = WHITE; ctx.textAlign = 'right';
+  const pct = d.need ? Math.floor((d.into / d.need) * 100) : 0;
+  ctx.fillText(`${pct}%`, R, 452);
+  ctx.font = '30px InterM'; ctx.fillStyle = dim(0.5); ctx.fillText(`${n(d.into)} / ${n(d.need)} XP per il ${n(d.level + 1)}`, R, 392); ctx.textAlign = 'left';
+  progress(ctx, X, 486, R - X, 30, d.need ? d.into / d.need : 0, ACC.orange);
+
+  // ── le statistiche, a tessere
+  const tiles = [
+    { icon: 'star', colors: ACC.gold, value: n(d.stars), label: 'Stelle', sub: `#${n(d.starsRank)} nel server` },
+    { icon: 'chat', colors: ACC.blue, value: n(d.messages), label: 'Messaggi', sub: 'scritti in chat' },
+    { icon: 'mic', colors: ACC.green, value: d.voice, label: 'Vocale', sub: 'in chiamata' },
+    { icon: 'users', colors: ACC.purple, value: n(d.invites), label: 'Inviti', sub: 'ancora nel server' },
+    { icon: 'bars', colors: ACC.orange, value: n(d.weekXp), label: 'XP settimana', sub: d.weekPos ? `#${n(d.weekPos)} in classifica` : 'fuori classifica' },
+    { icon: 'gift', colors: ACC.pink, value: n(d.daily), label: 'Giornaliero', sub: 'giorni di fila' },
+    { icon: 'flame', colors: FIRE, value: n(d.best), label: 'Record streak', sub: 'giorni di fila' },
+    { icon: 'snow', colors: ICE, value: n(d.freezes), label: 'Protezioni', sub: 'salvano un giorno' },
+  ];
+  const gap = 24, tW = (R - X - 3 * gap) / 4, tH = 176, ty0 = 558;
+  tiles.forEach((t, i) => {
+    const x = X + (i % 4) * (tW + gap), y = ty0 + Math.floor(i / 4) * (tH + gap);
+    rr(ctx, x, y, tW, tH, 34); ctx.fillStyle = '#16161c'; ctx.fill();
+    rr(ctx, x + 0.75, y + 0.75, tW - 1.5, tH - 1.5, 34); ctx.strokeStyle = dim(0.05); ctx.lineWidth = 1.5; ctx.stroke();
+    const s = 58, ix = x + 24, iy = y + 24;
+    ctx.save(); ctx.shadowColor = t.colors[1]; ctx.shadowBlur = 22;
+    rr(ctx, ix, iy, s, s, 18); const g = ctx.createLinearGradient(ix, iy, ix + s, iy + s); g.addColorStop(0, t.colors[0]); g.addColorStop(1, t.colors[1]); ctx.fillStyle = g; ctx.fill(); ctx.restore();
+    topicIcon(ctx, t.icon, ix + s / 2, iy + s / 2, s * 0.56);
+    ctx.fillStyle = dim(0.6); ctx.font = '23px InterS'; ctx.fillText(t.label, ix + s + 16, iy + 37);
+    let vs = 50;
+    do { ctx.font = `${vs}px MontB`; vs -= 2; } while (vs > 28 && ctx.measureText(String(t.value)).width > tW - 48);
+    ctx.fillStyle = WHITE; ctx.fillText(String(t.value), x + 24, y + 134);
+    ctx.fillStyle = dim(0.4); ctx.font = '20px InterM'; ctx.fillText(fit(ctx, t.sub, tW - 48), x + 24, y + 162);
+  });
+
+  // ── la settimana della streak e il prossimo traguardo
+  const by = ty0 + 2 * tH + gap + 26, bh = H - 80 - by;
+  rr(ctx, X, by, R - X, bh, 36); ctx.fillStyle = '#16161c'; ctx.fill();
+  weekRow(ctx, X + 36, by + 22, 640, 30, d.week, { font: 21 });
+  const nx = X + 740, nw = R - 36 - nx;
+  ctx.fillStyle = dim(0.5); ctx.font = '22px InterS'; ctx.fillText(d.next ? 'PROSSIMO TRAGUARDO' : 'TRAGUARDI', nx, by + 44);
+  const goal = d.next ? `${n(d.next.days)} giorni · ${d.next.label}` : 'Tutti raggiunti!';
+  let gs = 32;
+  do { ctx.font = `${gs}px MontB`; gs -= 1; } while (gs > 22 && ctx.measureText(goal).width > nw);
+  ctx.fillStyle = WHITE; ctx.fillText(fit(ctx, goal, nw), nx, by + 88);
+  progress(ctx, nx, by + 108, nw, 18, d.next ? d.current / d.next.days : 1);
   return c.toBuffer('image/png');
 }

@@ -55,6 +55,12 @@ const SCHEMA = (pg) => {
     user_id TEXT PRIMARY KEY, stars ${big} NOT NULL DEFAULT 0, daily_day TEXT, streak INTEGER NOT NULL DEFAULT 0,
     paid_day TEXT, paid_amount ${big} NOT NULL DEFAULT 0
   );
+  -- Streak: giorni di fila in cui hai scritto in chat (days/frozen = ultimi giorni, JSON).
+  CREATE TABLE IF NOT EXISTS streaks (
+    user_id TEXT PRIMARY KEY, current INTEGER NOT NULL DEFAULT 0, best INTEGER NOT NULL DEFAULT 0, last_day TEXT,
+    days TEXT, frozen TEXT, freezes INTEGER NOT NULL DEFAULT 0, total_days INTEGER NOT NULL DEFAULT 0,
+    messages ${big} NOT NULL DEFAULT 0, dm_off INTEGER NOT NULL DEFAULT 0, reminded_day TEXT, lost INTEGER NOT NULL DEFAULT 0, lost_day TEXT
+  );
   -- Ticket: uno per canale. answers = risposte del modulo (JSON).
   CREATE TABLE IF NOT EXISTS tickets (
     id ${id}, number INTEGER NOT NULL, channel_id TEXT, user_id TEXT NOT NULL, type TEXT NOT NULL,

@@ -14,6 +14,8 @@ import { publishRules } from '../lib/rulebook.js';
 import { loadOpenTickets, publishTicketPanel, startTicketTimer } from '../lib/tickets.js';
 import { publishDescription, publishRequirements, startPartnerTimer } from '../lib/partners.js';
 import { startWeeklyTimer } from '../lib/weekly.js';
+import { startStreakTimer } from '../lib/streak.js';
+import { publishAccountPanel } from '../lib/account.js';
 
 export default {
   name: Events.ClientReady,
@@ -25,6 +27,7 @@ export default {
     startTicketTimer(client, config.guildId);
     startPartnerTimer(client, config.guildId);
     startWeeklyTimer(client, config.guildId);
+    startStreakTimer(client, config.guildId);
     await loadOpenTickets().then((n) => n && console.log(`🎫 Ticket aperti: ${n}`)).catch((err) => console.error('Ticket:', err.message));
     const guild = client.guilds.cache.get(config.guildId);
     await registerCommands(client).catch((err) => console.error('Registrazione comandi fallita:', err.message));
@@ -82,5 +85,10 @@ export default {
     await publishColors(guild)
       .then((r) => console.log(r.skipped ? `🎨 Colori: ${r.skipped}` : `🎨 Colori pubblicati in #${r.channel} (${r.published} messaggi)`))
       .catch((err) => console.error('Colori:', err.message));
+
+    // "Il mio account": la prima volta crea il canale sotto i colori.
+    await publishAccountPanel(guild)
+      .then((r) => console.log(r.skipped ? `👤 Il mio account: ${r.skipped}` : `👤 Il mio account pubblicato in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
+      .catch((err) => console.error('Il mio account:', err.message));
   },
 };

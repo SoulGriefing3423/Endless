@@ -129,6 +129,32 @@ export const DEFAULTS = {
     blacklist: [], // server con cui non si fa partnership
   },
 
+  // Streak: scrivi almeno un messaggio al giorno (giorno italiano) e la fiamma cresce.
+  streak: {
+    enabled: true,
+    dm: true, // messaggio in privato ogni giorno che la streak sale
+    remind: true, // promemoria la sera se oggi non hai ancora scritto
+    remindHour: 21,
+    remindFrom: 3, // promemoria solo da 3 giorni di streak in su
+    dailyBase: 10, // stelle ogni giorno: 10, poi +3 per giorno di streak, fino a 100
+    dailyStep: 3,
+    dailyMax: 100,
+    freezeMax: 3, // protezioni (salvano un giorno saltato) che puoi tenere
+    rewards: { 3: 150, 7: 400, 14: 800, 30: 2000, 60: 4000, 100: 7500, 200: 12000, 365: 25000 }, // giorni: stelle
+    everyDays: 50, // dopo l'ultimo traguardo: ogni 50 giorni...
+    everyStars: 5000, // ...altre 5000 stelle e una protezione
+    fireDays: 30, // ruolo "Streak di Fuoco" da 30 giorni
+    legendDays: 100, // ruolo "Streak Leggendaria" da 100 giorni
+    fireRole: null,
+    legendRole: null,
+  },
+
+  // Canale "il mio account": grafica e pulsante per vedere le proprie statistiche.
+  account: {
+    channel: null,
+    panelMessageId: null,
+  },
+
   // Classifica settimanale: domenica alle 12 (ora italiana) in "・classifica".
   weekly: {
     enabled: true,

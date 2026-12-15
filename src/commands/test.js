@@ -1,15 +1,17 @@
 import { EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { MAX_STARS, fmt, setStars, setStreak } from '../lib/economy.js';
+import { MAX_STARS, fmt, romeDay, setStars, setStreak } from '../lib/economy.js';
 import { addXp, getLevelRow, levelFromXp, setXp, xpForLevel } from '../lib/levels.js';
 import { jailPanel } from '../lib/jail.js';
 import { publishColors } from '../lib/colors.js';
-import { saveFile } from '../lib/db.js';
+import { run, saveFile } from '../lib/db.js';
 import { updateSettings, getSettings } from '../lib/settings.js';
 import { clearTestJail, isOwner, isTester, testJailRow } from '../lib/testmode.js';
 import { fail } from '../lib/commandUtils.js';
 import { tag } from '../lib/banners.js';
 import { e } from '../lib/theme.js';
 import { runWeekly } from '../lib/weekly.js';
+import { addDays, expireStreaks, forgetSeen, giorni, syncStreakRoles } from '../lib/streak.js';
+import { publishAccountPanel } from '../lib/account.js';
 
 const reply = (i, text) => {
   const payload = { embeds: [tag(new EmbedBuilder(), 'test').setColor(0x8a90b8).setDescription(text)], flags: MessageFlags.Ephemeral };
@@ -30,6 +32,11 @@ export default {
       .addIntegerOption((o) => o.setName('serie').setDescription('Giorni di fila già fatti').setRequired(true).setMinValue(0).setMaxValue(365)))
     .addSubcommand((s) => s.setName('prigione').setDescription('Il pannello della prigione: puoi premere tutto con un ban finto'))
     .addSubcommand((s) => s.setName('colori').setDescription('Ripubblica il pannello del canale colori'))
+    .addSubcommand((s) => s.setName('streak').setDescription('Ti mette una streak: col prossimo messaggio arriva il DM con i premi')
+      .addIntegerOption((o) => o.setName('giorni').setDescription('A quanti giorni arrivi col prossimo messaggio (es. 7 = traguardo)').setMinValue(1).setMaxValue(1000).setRequired(true))
+      .addIntegerOption((o) => o.setName('protezioni').setDescription('Quante protezioni hai (di base 0)').setMinValue(0).setMaxValue(10))
+      .addBooleanOption((o) => o.setName('perdi').setDescription('Invece: fai finire subito una streak di quei giorni (arriva il DM di fine streak)')))
+    .addSubcommand((s) => s.setName('account').setDescription('Ripubblica il pannello del canale "il mio account"'))
     .addSubcommand((s) => s.setName('classifica').setDescription('La classifica settimanale: anteprima solo per te, o pubblicala adesso')
       .addBooleanOption((o) => o.setName('pubblica').setDescription('Pubblica davvero: ruoli, stelle e XP della settimana azzerati (di base no)')))
     .addSubcommand((s) => s.setName('reset').setDescription('Ti rimette a zero: livello, stelle, giornaliero e ban finto'))
@@ -92,13 +99,40 @@ export default {
       return reply(i, r.empty ? `${e.info} Nessuno aveva XP questa settimana: niente post, si riparte da adesso.`
         : `${e.spunta} Classifica ${r.posted ? `pubblicata in **#${r.channel}**` : '**non pubblicata** (canale classifica non trovato)'}: ${r.top.join(', ')}. XP della settimana azzerati.`);
     }
+    if (sub === 'streak') {
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
+      const n = i.options.getInteger('giorni'); const freezes = i.options.getInteger('protezioni') ?? 0;
+      const today = romeDay();
+      await run('INSERT INTO streaks (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING', me.id);
+      forgetSeen(me.id);
+      if (i.options.getBoolean('perdi')) {
+        const last = addDays(today, -3);
+        await run('UPDATE streaks SET current = ?, best = CASE WHEN best > ? THEN best ELSE ? END, last_day = ?, days = ?, frozen = ?, freezes = 0, dm_off = 0 WHERE user_id = ?',
+          n, n, n, last, JSON.stringify(Array.from({ length: Math.min(n, 40) }, (_, k) => addDays(last, -k)).reverse()), '[]', me.id);
+        await syncStreakRoles(me, n);
+        const lost = await expireStreaks(i.guild);
+        return reply(i, `${e.fiamma} Streak di ${giorni(n)} finita (${lost.length ? 'ti è arrivato il DM di fine streak' : 'niente DM: serve almeno 2 giorni'}). Ruoli della streak tolti. Col prossimo messaggio ne parte una nuova.`);
+      }
+      const prev = n - 1; const last = addDays(today, -1);
+      await run('UPDATE streaks SET current = ?, best = CASE WHEN best > ? THEN best ELSE ? END, last_day = ?, days = ?, frozen = ?, freezes = ?, dm_off = 0, reminded_day = NULL WHERE user_id = ?',
+        prev, prev, prev, prev ? last : null, JSON.stringify(Array.from({ length: Math.min(prev, 40) }, (_, k) => addDays(last, -k)).reverse()), '[]', freezes, me.id);
+      return reply(i, `${e.fiamma} Fatto: sei a ${giorni(prev)} di streak${freezes ? ` con ${freezes} protezioni` : ''}. **Scrivi un messaggio in chat**: arrivi a ${giorni(n)} e ti arriva il DM con i premi (messaggi privati riattivati).`);
+    }
+    if (sub === 'account') {
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
+      const r = await publishAccountPanel(i.guild, { force: true });
+      return reply(i, `${e.spunta} Pannello pubblicato in **#${r.channel}**${r.created ? ' (canale creato adesso)' : ''}.`);
+    }
     if (sub === 'reset') {
       await i.deferReply({ flags: MessageFlags.Ephemeral });
       await setXp(me, 0, { announce: false });
       await setStars(me.id, 0);
       await setStreak(me.id, 0);
       clearTestJail(me.id);
-      return reply(i, `${e.spunta} Tutto a zero: livello 0, nessuna stella, serie azzerata, ban finto tolto.`);
+      await run('DELETE FROM streaks WHERE user_id = ?', me.id);
+      forgetSeen(me.id);
+      await syncStreakRoles(me, 0);
+      return reply(i, `${e.spunta} Tutto a zero: livello 0, nessuna stella, serie e streak azzerate, ban finto tolto.`);
     }
     if (sub === 'accesso') {
       if (!isOwner(me)) return fail(i, 'Solo l\'owner del server può dare la modalità test.');

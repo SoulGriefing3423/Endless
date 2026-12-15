@@ -13,6 +13,7 @@ const GREEN = ['#2fd5a0', '#159b74'];
 const PURPLE = ['#a77bff', '#7344e0'];
 const GREY = ['#8a90b8', '#3a3f5c'];
 const GOLD = ['#ffdc73', '#e09a1f'];
+const FIRE = ['#ffb03a', '#ff3d6e'];
 
 export const TOPICS = {
   endless: { title: 'Endless', icon: 'sparkle', colors: BLUE, logo: true },
@@ -41,6 +42,8 @@ export const TOPICS = {
   premi: { title: 'Premi', icon: 'gift', colors: GOLD },
   partner: { title: 'Partnership', icon: 'link', colors: GREEN },
   'partner-rimossa': { title: 'Partnership tolta', icon: 'link', colors: RED },
+  streak: { title: 'Streak', icon: 'flame', colors: FIRE },
+  account: { title: 'Il mio account', icon: 'card', colors: BLUE },
 };
 
 const PREFIX = 'attachment://banner-';

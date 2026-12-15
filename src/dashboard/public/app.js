@@ -146,6 +146,7 @@ const ICONS = {
   security: "<path d=\"M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z\"/><path d=\"m9 12 2 2 4-4\"/>",
   jail: "<rect x=\"4\" y=\"10\" width=\"16\" height=\"11\" rx=\"2\"/><path d=\"M8 10V7a4 4 0 0 1 8 0v3\"/><path d=\"M12 14v3\"/>",
   welcome: "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M19 8v6M22 11h-6\"/>",
+  activity: "<path d=\"M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.4 1.2-4 2.5-5 .3 1.6 1 2.6 2 3 0-3 .2-5.6.5-8z\"/>",
   cases: "<path d=\"M4 4h6l2 2h8a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1z\"/>",
 };
 const icon = (name) => { const span = document.createElement('span'); span.className = 'ic'; span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`; return span; };
@@ -155,6 +156,7 @@ const PAGES = {
   security: { icon: 'security', title: 'Sicurezza', sub: 'Anti-nuke, anti-raid, anti-spam e log', render: renderSecurity },
   jail: { icon: 'jail', title: 'Prigione', sub: 'Chi è bannato, per quanto, e gli appelli', render: renderJail },
   welcome: { icon: 'welcome', title: 'Benvenuti', sub: 'Messaggio di benvenuto e log di entrata/uscita', render: renderWelcome },
+  activity: { icon: 'activity', title: 'Attività', sub: 'Classifica settimanale, streak e "il mio account"', render: renderActivity },
   cases: { icon: 'cases', title: 'Casi', sub: 'Tutte le azioni di moderazione, manuali e automatiche', render: renderCases },
 };
 
@@ -296,6 +298,46 @@ function renderWelcome() {
     card('welcome', { title: 'Entrate e uscite', fields: [
       { path: 'log', type: 'toggle', label: 'Log attivo', hint: 'Chi entra, chi esce e chi l\'ha invitato' },
       { path: 'logChannel', type: 'channel', label: 'Canale', hint: 'Automatico: "📁・join-leave"' },
+    ] }),
+  ];
+}
+
+function renderActivity() {
+  const prize = (k, label) => ({ path: k, type: 'number', label, max: 1000000 });
+  const days = (d) => ({ path: `rewards.${d}`, type: 'number', label: `Traguardo ${d} giorni`, hint: 'Stelle', max: 1000000 });
+  return [
+    card('weekly', { title: 'Classifica settimanale', desc: 'Ogni domenica i tre più attivi della settimana (XP di chat e vocale) prendono un ruolo per sette giorni, stelle e XP in più.', fields: [
+      { path: 'enabled', type: 'toggle', label: 'Classifica attiva' },
+      { path: 'channel', type: 'channel', label: 'Canale', hint: 'Automatico: "🏅・classifica"' },
+      { path: 'hour', type: 'number', label: 'Ora di pubblicazione', hint: 'Domenica, ora italiana', max: 23 },
+      { path: 'firstRole', type: 'role', label: 'Ruolo del 1°', hint: 'Automatico: "Member Of The Week"' },
+      { path: 'secondRole', type: 'role', label: 'Ruolo del 2°', hint: 'Automatico: "Argento della Settimana"' },
+      { path: 'thirdRole', type: 'role', label: 'Ruolo del 3°', hint: 'Automatico: "Bronzo della Settimana"' },
+      prize('prize1', 'Stelle al 1°'), prize('prize2', 'Stelle al 2°'), prize('prize3', 'Stelle al 3°'),
+      { path: 'boost1', type: 'number', label: 'XP in più al 1°', hint: 'In %', max: 500 },
+      { path: 'boost2', type: 'number', label: 'XP in più al 2°', hint: 'In %', max: 500 },
+      { path: 'boost3', type: 'number', label: 'XP in più al 3°', hint: 'In %', max: 500 },
+    ] }),
+    card('streak', { title: 'Streak', desc: 'Un messaggio in chat al giorno (giorno italiano) e la streak sale. Stelle ogni giorno, premi ai traguardi, protezioni e ruoli per le streak lunghe.', fields: [
+      { path: 'enabled', type: 'toggle', label: 'Streak attiva' },
+      { path: 'dm', type: 'toggle', label: 'Messaggio privato ogni giorno', hint: 'Ognuno può disattivarlo per sé' },
+      { path: 'remind', type: 'toggle', label: 'Promemoria la sera' },
+      { path: 'remindHour', type: 'number', label: 'Ora del promemoria', hint: 'Ora italiana', max: 23 },
+      { path: 'remindFrom', type: 'number', label: 'Promemoria da', hint: 'Giorni di streak', max: 1000 },
+      { path: 'dailyBase', type: 'number', label: 'Stelle il primo giorno', max: 100000 },
+      { path: 'dailyStep', type: 'number', label: 'Stelle in più per ogni giorno', max: 100000 },
+      { path: 'dailyMax', type: 'number', label: 'Stelle al giorno, massimo', max: 100000 },
+      { path: 'freezeMax', type: 'number', label: 'Protezioni massime', max: 20 },
+      days(3), days(7), days(14), days(30), days(60), days(100), days(200), days(365),
+      { path: 'everyDays', type: 'number', label: 'Dopo i 365: ogni quanti giorni', max: 1000 },
+      { path: 'everyStars', type: 'number', label: 'Dopo i 365: stelle', max: 1000000 },
+      { path: 'fireDays', type: 'number', label: 'Ruolo "Streak di Fuoco" da', hint: 'Giorni (0 = mai)', max: 10000 },
+      { path: 'fireRole', type: 'role', label: 'Ruolo "Streak di Fuoco"', hint: 'Automatico: lo crea il bot' },
+      { path: 'legendDays', type: 'number', label: 'Ruolo "Streak Leggendaria" da', hint: 'Giorni (0 = mai)', max: 10000 },
+      { path: 'legendRole', type: 'role', label: 'Ruolo "Streak Leggendaria"', hint: 'Automatico: lo crea il bot' },
+    ] }),
+    card('account', { title: 'Il mio account', fields: [
+      { path: 'channel', type: 'channel', label: 'Canale', hint: 'Automatico: "👤・il-mio-account" (lo crea il bot)' },
     ] }),
   ];
 }
