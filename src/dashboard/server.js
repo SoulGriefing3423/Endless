@@ -208,6 +208,12 @@ export function startDashboard(client) {
     const url = new URL(req.url, 'http://x');
     try {
       // Per UptimeRobot: tiene sveglio l'hosting e controlla che il bot sia online.
+      // Le immagini della descrizione partnership: link fissi da mettere nel testo.
+      if (url.pathname === '/partner/1.png' || url.pathname === '/partner/2.png') {
+        const { partnerArtImages } = await import('../lib/partnerart.js');
+        const images = await partnerArtImages(client.guilds?.cache.get(config.guildId));
+        return send(res, 200, images[url.pathname === '/partner/1.png' ? 0 : 1], { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' });
+      }
       // Cosa il bot ha preso da Sputnik Ticket (dati pubblici del suo profilo) e com'è andata.
       if (url.pathname === '/sputnik' || url.pathname === '/sputnik/avatar' || url.pathname === '/sputnik/banner') {
         const { sputnikReport, sputnikImage } = await import('../lib/profile.js');

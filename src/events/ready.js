@@ -14,7 +14,7 @@ import { publishColors } from '../lib/colors.js';
 import { publishRules } from '../lib/rulebook.js';
 import { publishStaffRules } from '../lib/staffrules.js';
 import { loadOpenTickets, publishTicketPanel, startTicketTimer } from '../lib/tickets.js';
-import { publishDescription, publishRequirements, startPartnerTimer } from '../lib/partners.js';
+import { descriptionChannel, publishDescription, publishRequirements, startPartnerTimer } from '../lib/partners.js';
 import { startWeeklyTimer } from '../lib/weekly.js';
 import { startStreakTimer } from '../lib/streak.js';
 import { startTempVoice } from '../lib/tempvoice.js';
@@ -64,6 +64,10 @@ export default {
     await publishTicketPanel(guild)
       .then((r) => console.log(r.skipped ? `🎫 Pannello ticket: ${r.skipped}` : `🎫 Pannello ticket pubblicato in #${r.channel}${moved(r)}`))
       .catch((err) => console.error('Pannello ticket:', err.message));
+    // Immagini della descrizione partnership: un messaggio nuovo, una volta sola.
+    await import('../lib/partnerart.js').then(({ publishPartnerArt }) => publishPartnerArt(guild, descriptionChannel(guild)))
+      .then((r) => console.log(r.skipped ? `🖼️ Immagini descrizione: ${r.skipped}` : `🖼️ Immagini descrizione pubblicate in #${r.channel}`))
+      .catch((err) => console.error('Immagini descrizione:', err.message));
     await publishDescription(guild)
       .then((r) => console.log(r.skipped ? `📃 Descrizione partnership: ${r.skipped}` : `📃 Descrizione partnership pubblicata in #${r.channel}`))
       .catch((err) => console.error('Descrizione partnership:', err.message));

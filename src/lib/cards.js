@@ -290,8 +290,8 @@ export async function rulesHeader(logoSrc, categories, recidivaGiorni, opts = {}
 export const CATEGORY_COLORS = [['#6f7bff', '#4752e0'], ['#2fd5a0', '#159b74'], ['#ffb547', '#e2821b'], ['#ff6b8a', '#d9346a'], ['#a77bff', '#7344e0'], ['#8a90b8', '#3a3f5c']];
 export const CATEGORY_ICONS = ['heart', 'chat', 'link', 'card', 'mic', 'shield'];
 
-function topicIcon(ctx, kind, x, y, s) {
-  ctx.save(); ctx.strokeStyle = WHITE; ctx.fillStyle = WHITE; ctx.lineWidth = s * 0.1; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+export function topicIcon(ctx, kind, x, y, s, color = WHITE) {
+  ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = s * 0.1; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.translate(x, y); ctx.scale(s / 100, s / 100); ctx.lineWidth = 9;
   ctx.beginPath();
   if (kind === 'heart') {
@@ -317,7 +317,7 @@ function topicIcon(ctx, kind, x, y, s) {
     ctx.roundRect(-14, -44, 28, 52, 14); ctx.fill();
     ctx.beginPath(); ctx.moveTo(-28, -4); ctx.quadraticCurveTo(-28, 26, 0, 26); ctx.quadraticCurveTo(28, 26, 28, -4); ctx.moveTo(0, 26); ctx.lineTo(0, 42); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-40, -40); ctx.lineTo(40, 40); ctx.strokeStyle = '#07070b'; ctx.lineWidth = 20; ctx.stroke();
-    ctx.strokeStyle = WHITE; ctx.lineWidth = 9; ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = 9; ctx.stroke();
   } else if (kind === 'alert') {
     ctx.moveTo(0, -42); ctx.lineTo(44, 36); ctx.lineTo(-44, 36); ctx.closePath(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(0, 10); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 24, 5, 0, 7); ctx.fill();

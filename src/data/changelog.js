@@ -7,6 +7,14 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-16-descrizione-partner',
+    date: '2026-12-16',
+    title: 'Nuova descrizione partner',
+    items: [
+      { icon: 'link', title: 'Immagini rinnovate', text: 'Nella descrizione per i partner ora si vede cosa trovi su Endless.' },
+    ],
+  },
+  {
     id: '2026-12-16-sputnik',
     date: '2026-12-16',
     title: 'Sputnik è tornato',
