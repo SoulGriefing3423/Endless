@@ -40,8 +40,11 @@ for (const event of await loadModules('events')) {
 }
 
 process.on('unhandledRejection', (err) => console.error('Errore non gestito:', err));
+// Un errore imprevisto finisce nei log invece di spegnere il bot.
+process.on('uncaughtException', (err) => console.error('Errore imprevisto:', err));
 
 // La dashboard parte subito: l'hosting vede il servizio attivo anche durante il login.
 startDashboard(client);
 
-await client.login(config.token);
+// Senza login il bot non serve a niente: meglio fermarsi e farsi riavviare.
+await client.login(config.token).catch((err) => { console.error('Login non riuscito:', err.message); process.exit(1); });

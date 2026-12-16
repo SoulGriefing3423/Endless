@@ -208,6 +208,10 @@ export function startDashboard(client) {
     const url = new URL(req.url, 'http://x');
     try {
       // Per UptimeRobot: tiene sveglio l'hosting e controlla che il bot sia online.
+      // Quale versione è online (Render mette il commit nelle variabili d'ambiente).
+      if (url.pathname === '/version') {
+        return send(res, 200, `${(process.env.RENDER_GIT_COMMIT ?? 'locale').slice(0, 7)} · ${client.isReady?.() ? 'online' : 'avvio in corso'}`, { 'Cache-Control': 'no-store' });
+      }
       if (url.pathname === '/health') {
         const online = client.isReady?.();
         return send(res, 200, online ? 'ok' : 'avvio in corso', { 'Cache-Control': 'no-store' });
