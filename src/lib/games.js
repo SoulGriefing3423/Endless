@@ -7,7 +7,7 @@ import {
 } from 'discord.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { all, run, loadFile, saveFile } from './db.js';
-import { addStars, fmt, getStars, wallet } from './economy.js';
+import { MAX_STARS, addStars, fmt, getStars, wallet } from './economy.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { e } from './theme.js';
@@ -28,7 +28,14 @@ const fail = (message) => { throw new GameError(message); };
 // ─── Puntate e stelle ─────────────────────────────────────────────────────
 
 // "100", "1.000", "1,5k", "metà", "tutto"
-export function parseBet(raw, balance) {
+// Il saldo serve solo per «metà» e «tutto»: per un numero il controllo lo fa
+// direttamente il database quando toglie le stelle (una richiesta in meno).
+export const needsBalance = (raw) => !/^[\d.,]+k?$/i.test(String(raw ?? '').trim().replace(/\s+/g, ''));
+export async function readBet(raw, userId) {
+  return parseBet(raw, needsBalance(raw) ? await getStars(userId) : null);
+}
+
+export function parseBet(raw, balance = null) {
   const { minBet, maxBet } = cfg();
   const s = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, '');
   let n;
@@ -41,17 +48,25 @@ export function parseBet(raw, balance) {
   }
   if (!Number.isFinite(n) || n < minBet) fail(`La puntata minima è **${fmt(minBet)}** stelle.`);
   if (n > maxBet) fail(`La puntata massima è **${fmt(maxBet)}** stelle.`);
-  if (n > balance) fail(`Non hai abbastanza stelle: ne hai **${fmt(balance)}**.`);
+  if (balance !== null && n > balance) fail(`Non hai abbastanza stelle: ne hai **${fmt(balance)}**.`);
   return n;
 }
 
 // Toglie la puntata in un colpo solo, così due giocate insieme non vanno sotto zero.
-export async function takeStars(userId, amount) {
-  await wallet(userId);
-  const row = await run('UPDATE economy SET stars = stars - ? WHERE user_id = ? AND stars >= ? RETURNING stars', amount, userId, amount);
+// Se la riga non c'è ancora (mai avuto stelle) la creiamo e riproviamo.
+async function moveStars(userId, sql, ...args) {
+  let row = await run(sql, ...args);
+  if (!row) { await wallet(userId); row = await run(sql, ...args); }
   if (!row) fail(`Non hai abbastanza stelle: ne hai **${fmt(await getStars(userId))}**.`);
   return Number(row.stars);
 }
+export const takeStars = (userId, amount) => moveStars(userId,
+  'UPDATE economy SET stars = stars - ? WHERE user_id = ? AND stars >= ? RETURNING stars', amount, userId, amount);
+
+// Giochi istantanei: puntata tolta e vincita aggiunta in una sola richiesta.
+const settleBet = (userId, bet, back) => moveStars(userId,
+  'UPDATE economy SET stars = CASE WHEN stars - ? + ? > ? THEN CAST(? AS BIGINT) ELSE stars - ? + ? END WHERE user_id = ? AND stars >= ? RETURNING stars',
+  bet, back, MAX_STARS, MAX_STARS, bet, back, userId, bet);
 
 // Puntate di partite ancora aperte: le segniamo, così se il bot si riavvia a metà
 // partita (es. a ogni aggiornamento) tornano a chi le aveva puntate.
@@ -140,24 +155,20 @@ const outcomeOf = (diff) => (diff > 0 ? 'win' : diff < 0 ? 'lose' : 'push');
 
 export async function playCoin(user, bet, choice) {
   cooldown(user.id);
-  await takeStars(user.id, bet);
   const side = Math.random() < 0.5 ? 'testa' : 'croce';
   const win = side === choice;
-  if (win) await addStars(user.id, bet * 2);
-  const balance = await getStars(user.id);
+  const balance = await settleBet(user.id, bet, win ? bet * 2 : 0);
   const img = await coinCard({ bet, choice, side, outcome: win ? 'win' : 'lose', delta: win ? bet : -bet, balance });
-  return payload('moneta.png', img, [againRow(user.id, 'moneta', bet, choice)]);
+  return payload('moneta.jpg', img, [againRow(user.id, 'moneta', bet, choice)]);
 }
 
 export async function playDice(user, bet, member, bank) {
   cooldown(user.id);
-  await takeStars(user.id, bet);
   const mine = [rand(1, 6), rand(1, 6)], theirs = [rand(1, 6), rand(1, 6)];
   const outcome = outcomeOf(mine[0] + mine[1] - theirs[0] - theirs[1]);
-  if (outcome !== 'lose') await addStars(user.id, outcome === 'win' ? bet * 2 : bet);
-  const balance = await getStars(user.id);
+  const balance = await settleBet(user.id, bet, outcome === 'win' ? bet * 2 : outcome === 'push' ? bet : 0);
   const img = await diceCard({ you: who(user, member), bank, bet, mine, theirs, outcome, delta: outcome === 'win' ? bet : outcome === 'lose' ? -bet : 0, balance });
-  return payload('dadi.png', img, [againRow(user.id, 'dadi', bet)]);
+  return payload('dadi.jpg', img, [againRow(user.id, 'dadi', bet)]);
 }
 
 // Più un simbolo è raro, più paga. Restituisce circa il 95% delle puntate.
@@ -187,15 +198,13 @@ export function slotResult(line) {
 
 export async function playSlot(user, bet) {
   cooldown(user.id);
-  await takeStars(user.id, bet);
   const reels = [0, 1, 2].map(() => [spinOne(), spinOne(), spinOne()]);
   const { mult, combo } = slotResult(reels.map((r) => r[1]));
   const won = Math.floor(bet * mult);
-  if (won) await addStars(user.id, won);
-  const balance = await getStars(user.id);
+  const balance = await settleBet(user.id, bet, won);
   const outcome = won > bet ? 'win' : won === bet ? 'push' : 'lose';
   const img = await slotCard({ bet, reels, outcome, delta: won - bet, balance, combo });
-  return payload('slot.png', img, [againRow(user.id, 'slot', bet)]);
+  return payload('slot.jpg', img, [againRow(user.id, 'slot', bet)]);
 }
 
 // ─── Blackjack ────────────────────────────────────────────────────────────
@@ -229,13 +238,13 @@ function bjButtons(t) {
 }
 
 async function bjRender(t, final = null) {
-  const balance = await getStars(t.user.id);
+  const balance = t.balance;
   const img = await blackjackCard({
     bet: t.bet, dealer: t.dealer, player: t.player, hideDealer: !final,
     dealerTotal: handValue(t.dealer), playerTotal: handValue(t.player),
     outcome: final?.outcome ?? null, delta: final?.delta ?? 0, balance, note: final?.note ?? null,
   });
-  return payload('blackjack.png', img, [final ? againRow(t.user.id, 'blackjack', t.baseBet) : bjButtons(t)]);
+  return payload('blackjack.jpg', img, [final ? againRow(t.user.id, 'blackjack', t.baseBet) : bjButtons(t)]);
 }
 
 async function bjFinish(t, { natural = false } = {}) {
@@ -252,7 +261,7 @@ async function bjFinish(t, { natural = false } = {}) {
   else if (d > 21 || p > d) { outcome = 'win'; back = t.bet * 2; }
   else if (p === d) { outcome = 'push'; back = t.bet; }
   else { outcome = 'lose'; back = 0; }
-  if (back) await addStars(t.user.id, back);
+  if (back) t.balance = await addStars(t.user.id, back);
   return bjRender(t, { outcome, delta: back - t.bet });
 }
 
@@ -270,10 +279,10 @@ function bjIdle(t) {
 export async function startBlackjack(user, bet) {
   if (tables.has(user.id)) fail('Hai già una partita di blackjack aperta: finiscila prima.');
   cooldown(user.id);
-  await takeStars(user.id, bet);
+  const balance = await takeStars(user.id, bet);
   await release(`bj:${user.id}`); await hold(`bj:${user.id}`, user.id, bet);
   const deck = newDeck();
-  const t = { user: { id: user.id }, bet, baseBet: bet, deck, player: [deck.pop()], dealer: [deck.pop()], message: null, timer: null };
+  const t = { user: { id: user.id }, bet, baseBet: bet, balance, deck, player: [deck.pop()], dealer: [deck.pop()], message: null, timer: null };
   t.player.push(deck.pop()); t.dealer.push(deck.pop());
   tables.set(user.id, t);
   if (isBlackjack(t.player) || isBlackjack(t.dealer)) return { payload: await bjFinish(t, { natural: isBlackjack(t.player) }), table: null };
@@ -286,7 +295,7 @@ export async function blackjackAction(userId, action) {
   if (!t) fail('Questa partita è già finita.');
   if (action === 'double') {
     if (t.player.length !== 2) fail('Puoi raddoppiare solo con le prime due carte.');
-    await takeStars(userId, t.bet);
+    t.balance = await takeStars(userId, t.bet);
     await hold(`bj:${userId}`, userId, t.bet);
     t.bet *= 2;
     t.player.push(t.deck.pop());
@@ -329,7 +338,7 @@ async function duelRender(d, { final = false } = {}) {
       return mark ? b.setEmoji(mark === 'x' ? '✖️' : '⭕') : b.setLabel(String(i + 1));
     })));
     if (final) rows.push(new ActionRowBuilder().addComponents(btn(`game:d:rematch:${d.id}`, 'Rivincita', ButtonStyle.Primary, '🔁')));
-    return payload('tris.png', img, rows);
+    return payload('tris.jpg', img, rows);
   }
   const img = await duelCard({
     a: { ...d.a, ready: Boolean(d.choices[d.a.id]), choice: d.choices[d.a.id] }, b: { ...d.b, ready: Boolean(d.choices[d.b.id]), choice: d.choices[d.b.id] },
@@ -350,7 +359,7 @@ async function duelRender(d, { final = false } = {}) {
   } else if (d.phase === 'done') {
     rows = [new ActionRowBuilder().addComponents(btn(`game:d:rematch:${d.id}`, 'Rivincita', ButtonStyle.Primary, '🔁'))];
   }
-  return payload('sfida.png', img, rows, { mention: d.phase === 'invite' ? [d.b.id] : null });
+  return payload('sfida.jpg', img, rows, { mention: d.phase === 'invite' ? [d.b.id] : null });
 }
 
 export async function createDuel(a, b, game, bet) {
@@ -361,7 +370,7 @@ export async function createDuel(a, b, game, bet) {
   if (bet) {
     const { minBet, maxBet } = cfg();
     if (bet < minBet || bet > maxBet) fail(`La puntata va da **${fmt(minBet)}** a **${fmt(maxBet)}** stelle.`);
-    if (await getStars(a.id) < bet) fail(`Non hai abbastanza stelle: ne hai **${fmt(await getStars(a.id))}**.`);
+    { const have = await getStars(a.id); if (have < bet) fail(`Non hai abbastanza stelle: ne hai **${fmt(have)}**.`); }
   }
   const d = { id: randomBytes(4).toString('hex'), game, a, b, bet, phase: 'invite', choices: {}, winner: null, message: null, timer: null };
   duels.set(d.id, d);
@@ -499,13 +508,13 @@ function chestRow(open = true) {
 export async function spawnChest(channel, amount = null) {
   const s = cfg().drop;
   const value = amount ?? rand(s.min, s.max);
-  const msg = await channel.send(payload('forziere.png', await chestCard({ amount: value }), [chestRow()]));
+  const msg = await channel.send(payload('forziere.jpg', await chestCard({ amount: value }), [chestRow()]));
   const entry = { amount: value, claimed: false, message: msg };
   chests.set(msg.id, entry);
   const t = setTimeout(async () => {
     if (entry.claimed) return;
     entry.claimed = true; chests.delete(msg.id);
-    await msg.edit({ ...payload('forziere.png', await chestCard({ amount: value, expired: true })), attachments: [] }).catch(() => {});
+    await msg.edit({ ...payload('forziere.jpg', await chestCard({ amount: value, expired: true })), attachments: [] }).catch(() => {});
   }, s.lifetimeMinutes * 60_000);
   t.unref?.();
   chest.last = Date.now(); chest.count = 0; chest.wait = null;
@@ -532,7 +541,7 @@ export async function claimChest(messageId, user, member) {
   entry.claimed = true; // prima di ogni await: chi arriva dopo trova già preso
   chests.delete(messageId);
   await addStars(user.id, entry.amount);
-  return payload('forziere.png', await chestCard({ amount: entry.amount, winner: who(user, member) }));
+  return payload('forziere.jpg', await chestCard({ amount: entry.amount, winner: who(user, member) }));
 }
 
 // ─── Il pannello del canale ───────────────────────────────────────────────

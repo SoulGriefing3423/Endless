@@ -1,6 +1,5 @@
 import { SlashCommandBuilder } from 'discord.js';
-import { checkChannel, parseBet } from '../lib/games.js';
-import { getStars } from '../lib/economy.js';
+import { checkChannel, readBet } from '../lib/games.js';
 import { fail } from '../lib/commandUtils.js';
 import { runGame } from '../components/game.js';
 
@@ -18,9 +17,11 @@ export default {
     try {
       await checkChannel(interaction);
       const game = interaction.options.getSubcommand();
-      const amount = parseBet(interaction.options.getString('puntata'), await getStars(interaction.user.id));
+      const amount = await readBet(interaction.options.getString('puntata'), interaction.user.id);
+      const work = runGame(interaction, game, amount, interaction.options.getString('scelta'));
+      work.catch(() => {});
       await interaction.deferReply();
-      const { payload, table } = await runGame(interaction, game, amount, interaction.options.getString('scelta'));
+      const { payload, table } = await work;
       const msg = await interaction.editReply(payload);
       if (table) table.message = msg;
     } catch (err) {

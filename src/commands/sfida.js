@@ -1,6 +1,5 @@
 import { SlashCommandBuilder } from 'discord.js';
-import { checkChannel, createDuel, parseBet, who } from '../lib/games.js';
-import { getStars } from '../lib/economy.js';
+import { checkChannel, createDuel, readBet, who } from '../lib/games.js';
 import { fail } from '../lib/commandUtils.js';
 
 export default {
@@ -14,7 +13,7 @@ export default {
       await checkChannel(interaction);
       const target = interaction.options.getUser('utente');
       const raw = interaction.options.getString('puntata');
-      const bet = raw ? parseBet(raw, await getStars(interaction.user.id)) : 0;
+      const bet = raw ? await readBet(raw, interaction.user.id) : 0;
       const member = interaction.options.getMember('utente');
       const { duel, payload } = await createDuel(who(interaction.user, interaction.member), { ...who(target, member), bot: target.bot }, interaction.options.getString('gioco'), bet);
       await interaction.deferReply();

@@ -30,16 +30,31 @@ function fit(ctx, text, max) {
 // Canvas non ha le emoji: le togliamo dai nomi.
 export const plainName = (s) => String(s ?? '').replace(/[\p{Extended_Pictographic}️‍]/gu, '').replace(/[・|]/g, ' ').replace(/\s+/g, ' ').trim() || 'Utente';
 
+// JPEG invece di PNG: 10 volte più veloce da salvare e 5 volte più leggero da
+// caricare su Discord (sul piano gratuito di Render è la parte più lenta).
+// encode() lavora fuori dal filo principale, così il bot intanto risponde agli altri.
+export const IMAGE_EXT = 'jpg';
+const encode = (c) => c.encode('jpeg', 92);
+
+// Immagini già caricate: le emoji per sempre, gli avatar per 10 minuti (massimo 300).
 const cache = new Map();
+const AVATAR_TTL = 600_000;
 async function img(src) {
   if (!src) return null;
-  if (typeof src === 'string' && cache.has(src)) return cache.get(src);
+  const key = typeof src === 'string' ? src : null;
+  const hit = key && cache.get(key);
+  if (hit && (!hit.until || hit.until > Date.now())) return hit.img;
   try {
     let out;
     if (Buffer.isBuffer(src)) out = await loadImage(src);
-    else if (/^https?:/.test(src)) { const r = await fetch(src); out = r.ok ? await loadImage(Buffer.from(await r.arrayBuffer())) : null; }
-    else out = await loadImage(src);
-    if (typeof src === 'string' && !/^https?:/.test(src)) cache.set(src, out);
+    else if (/^https?:/.test(src)) {
+      const r = await fetch(src, { signal: AbortSignal.timeout(2500) }); // un avatar lento non blocca la partita
+      out = r.ok ? await loadImage(Buffer.from(await r.arrayBuffer())) : null;
+    } else out = await loadImage(src);
+    if (key && out) {
+      if (cache.size > 300) cache.delete([...cache.keys()].find((k) => cache.get(k).until) ?? cache.keys().next().value);
+      cache.set(key, { img: out, until: /^https?:/.test(key) ? Date.now() + AVATAR_TTL : null });
+    }
     return out;
   } catch { return null; }
 }
@@ -272,16 +287,31 @@ function coin(ctx, side, cx, cy, r) {
 
 // Simboli della slot: le emoji di Endless + il 7 disegnato.
 export const SLOT_SYMBOLS = ['seven', 'Gemma', 'Corona', 'Trofeo', 'Moneta', 'Stella', 'Fulmine'];
-async function slotSymbol(ctx, sym, cx, cy, s, alpha = 1) {
-  ctx.save(); ctx.globalAlpha = alpha;
+// Ogni simbolo con la sua ombra si disegna una volta sola e poi si riusa:
+// le ombre sfocate sono la parte più lenta del disegno.
+const sprites = new Map();
+async function symbolSprite(sym, s) {
+  const key = `${sym}:${s}`;
+  if (sprites.has(key)) return sprites.get(key);
+  const pad = 60, c = createCanvas(s + pad * 2, s + pad * 2), ctx = c.getContext('2d');
+  const cx = c.width / 2, cy = c.height / 2;
   if (sym === 'seven') {
     ctx.textAlign = 'center'; font(ctx, s * 1.05, 'MontX');
     const g = ctx.createLinearGradient(0, cy - s / 2, 0, cy + s / 2); g.addColorStop(0, '#ff8aa0'); g.addColorStop(1, '#e0244a');
-    ctx.fillStyle = g; ctx.shadowColor = 'rgba(224,36,74,0.6)'; ctx.shadowBlur = 30; ctx.fillText('7', cx, cy + s * 0.38); ctx.textAlign = 'left';
+    ctx.fillStyle = g; ctx.shadowColor = 'rgba(224,36,74,0.6)'; ctx.shadowBlur = 30; ctx.fillText('7', cx, cy + s * 0.38);
   } else {
     const im = await emoji(sym);
-    if (im) { ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 20; ctx.drawImage(im, cx - s / 2, cy - s / 2, s, s); }
+    if (!im) return null; // riproviamo la prossima volta
+    ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 20; ctx.drawImage(im, cx - s / 2, cy - s / 2, s, s);
   }
+  sprites.set(key, c);
+  return c;
+}
+async function slotSymbol(ctx, sym, cx, cy, s, alpha = 1) {
+  const sp = await symbolSprite(sym, s);
+  if (!sp) return;
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.drawImage(sp, cx - sp.width / 2, cy - sp.height / 2);
   ctx.restore();
 }
 
@@ -342,7 +372,7 @@ export async function coinCard({ bet, choice, side, outcome, delta, balance }) {
   });
   ctx.textAlign = 'center'; ctx.fillStyle = dim(0.45); font(ctx, 28, 'InterM'); ctx.fillText('la tua scelta è colorata', W / 2, 1230); ctx.textAlign = 'left';
   bottom(ctx, result({ outcome, delta }), balance, { y: H - 90 });
-  return c.toBuffer('image/png');
+  return encode(c);
 }
 
 // Dadi: tu contro il banco, due dadi a testa, vince il totale più alto.
@@ -365,7 +395,7 @@ export async function diceCard({ you, bank, bet, mine, theirs, outcome, delta, b
   await side(bank, theirs, W / 2 + 250, st(flip[outcome]));
   ctx.textAlign = 'center'; ctx.fillStyle = dim(0.3); font(ctx, 54, 'MontX'); ctx.fillText('VS', W / 2, 740); ctx.textAlign = 'left';
   bottom(ctx, result({ outcome, delta }), balance, { y: H - 90 });
-  return c.toBuffer('image/png');
+  return encode(c);
 }
 
 // Slot: tre rulli, la riga centrale è quella che paga.
@@ -400,7 +430,7 @@ export async function slotCard({ bet, reels, outcome, delta, balance, combo = nu
   ctx.beginPath(); ctx.moveTo(mx + mw + 6, ly - 22); ctx.lineTo(mx + mw - 20, ly); ctx.lineTo(mx + mw + 6, ly + 22); ctx.fill();
   if (combo) { ctx.textAlign = 'center'; ctx.fillStyle = outcome === 'win' ? GREEN : dim(0.55); font(ctx, 44, 'InterS'); ctx.fillText(combo, W / 2, my + mh + 80); ctx.textAlign = 'left'; }
   bottom(ctx, result({ outcome, delta }), balance, { y: H - 90 });
-  return c.toBuffer('image/png');
+  return encode(c);
 }
 
 // Blackjack: il banco in alto, le tue carte grandi in basso (come il 9♥ Q♠ del riferimento).
@@ -417,7 +447,7 @@ export async function blackjackCard({ bet, dealer, player, hideDealer, dealerTot
   hand(ctx, player, W / 2, 905, 225, { spread: 0.5, tilt: 0.1 });
   const st = outcome ? result({ outcome, delta }) : { kind: 'turn', text: note ?? 'Tocca a te' };
   bottom(ctx, st, balance, { y: H - 90 });
-  return c.toBuffer('image/png');
+  return encode(c);
 }
 
 // Sasso, carta, forbici: due giocatori uno contro l'altro.
@@ -459,7 +489,7 @@ export async function duelCard({ a, b, bet, phase, winner = null, title = 'Sasso
     ctx.fillText(phase === 'invite' ? 'Chi vince prende tutto il piatto' : phase === 'declined' ? 'Sfida rifiutata' : 'Nessuno ha accettato in tempo', W / 2, 1100);
   }
   ctx.textAlign = 'left';
-  return c.toBuffer('image/png');
+  return encode(c);
 }
 
 // Tris: i due giocatori in alto, la griglia grande sotto.
@@ -498,7 +528,7 @@ export async function trisCard({ x, o, board, turn, winner = null, line = null, 
       ctx.textAlign = 'center'; ctx.fillStyle = dim(0.12); font(ctx, 60, 'MontX'); ctx.fillText(String(i + 1), mx, my + 22); ctx.textAlign = 'left';
     }
   }
-  return c.toBuffer('image/png');
+  return encode(c);
 }
 
 // Forziere in chat: chiuso con il premio scritto, poi aperto con chi l'ha preso.
@@ -550,5 +580,5 @@ export async function chestCard({ amount, winner = null, expired = false }) {
   } else if (!expired) {
     pill(ctx, 'Il primo che lo apre vince', W / 2, 1220, { color: WHITE, size: 40, solid: ['#ffb547', '#e2821b'], padX: 50 });
   }
-  return c.toBuffer('image/png');
+  return encode(c);
 }

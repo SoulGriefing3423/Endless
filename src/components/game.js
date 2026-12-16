@@ -2,9 +2,8 @@
 import { MessageFlags } from 'discord.js';
 import {
   acceptDuel, betModal, blackjackAction, blackjackTable, busyComponents, checkChannel, chestOpen, claimChest, declineDuel, getDuel, sameComponents,
-  parseBet, playCoin, playDice, playSlot, rematch, rpsChoose, startBlackjack, trisMove,
+  parseBet, playCoin, readBet, playDice, playSlot, rematch, rpsChoose, startBlackjack, trisMove,
 } from '../lib/games.js';
-import { getStars } from '../lib/economy.js';
 import { e } from '../lib/theme.js';
 
 const say = (i, text) => {
@@ -21,6 +20,14 @@ export async function runGame(interaction, game, bet, choice) {
   if (game === 'slot') return { payload: await playSlot(user, bet) };
   if (game === 'blackjack') return startBlackjack(user, bet);
   return { payload: null };
+}
+
+// La partita parte subito, insieme alla risposta a Discord: così l'attesa è
+// quella più lunga delle due, non la somma. Un errore viene letto dopo.
+function start(i, game, bet, choice) {
+  const work = runGame(i, game, bet, choice);
+  work.catch(() => {});
+  return work;
 }
 
 // Appena premi: pulsanti spenti e "⏳ Sto giocando…" sul pulsante premuto.
@@ -46,15 +53,19 @@ export default {
         if (action === 'play') {
           [game, choice] = args;
           await checkChannel(i);
-          bet = parseBet(i.fields.getTextInputValue('puntata'), await getStars(i.user.id));
+          bet = await readBet(i.fields.getTextInputValue('puntata'), i.user.id);
+          const work = start(i, game, bet, choice);
           await i.deferReply();
+          i.work = work;
         } else {
           const [owner, g, b, c] = args;
           if (owner !== i.user.id) return say(i, 'Questa è la partita di qualcun altro: gioca con il pannello o con /gioca.');
-          game = g; choice = c; bet = parseBet(String(b), await getStars(i.user.id));
+          game = g; choice = c; bet = parseBet(String(b));
+          const work = start(i, game, bet, choice);
           await wait(i, 'Sto giocando…');
+          i.work = work;
         }
-        const { payload, table } = await runGame(i, game, bet, choice);
+        const { payload, table } = await i.work;
         const msg = await i.editReply({ ...payload, attachments: [] });
         if (table) table.message = msg;
         return;
@@ -64,10 +75,12 @@ export default {
         const [act, owner] = args;
         if (owner !== i.user.id) return say(i, 'Questa è la partita di qualcun altro.');
         if (!blackjackTable(owner)) return say(i, 'Questa partita è già finita.');
-        await wait(i, act === 'hit' ? 'Pesco…' : 'Un attimo…');
         const table = blackjackTable(owner);
-        if (table) table.message = i.message;
-        return i.editReply({ ...(await blackjackAction(owner, act)), attachments: [] });
+        table.message = i.message;
+        const work = blackjackAction(owner, act);
+        work.catch(() => {});
+        await wait(i, act === 'hit' ? 'Pesco…' : 'Un attimo…');
+        return i.editReply({ ...(await work), attachments: [] });
       }
 
       if (action === 'd') {
