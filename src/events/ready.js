@@ -1,6 +1,7 @@
 import { Events } from 'discord.js';
 import { registerCommands } from '../lib/registerCommands.js';
 import { setupJail, startJailTimer } from '../lib/jail.js';
+import { publishChangelog } from '../lib/changelog.js';
 import { cacheInvites, captureTemplate, welcomeChannel } from '../lib/welcome.js';
 import { getSettings } from '../lib/settings.js';
 import { loadFile } from '../lib/db.js';
@@ -107,5 +108,10 @@ export default {
     await publishGamesPanel(guild)
       .then((r) => console.log(r.skipped ? `🎰 Giochi: ${r.skipped}` : `🎰 Giochi pubblicati in #${r.channel}`))
       .catch((err) => console.error('Giochi:', err.message));
+
+    // Changelog: le novità di questo aggiornamento (solo quelle non ancora pubblicate).
+    await publishChangelog(guild)
+      .then((r) => console.log(r.skipped ? `📝 Changelog: ${r.skipped}` : `📝 Changelog: ${r.published} novità pubblicate in #${r.channel}`))
+      .catch((err) => console.error('Changelog:', err.message));
   },
 };

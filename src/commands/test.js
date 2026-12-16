@@ -81,7 +81,7 @@ export default {
       await i.deferReply({ flags: MessageFlags.Ephemeral });
       clearTestJail(me.id);
       testJailRow(me.id, i.client.user.id);
-      const panel = await jailPanel(i.guild);
+      const { version, ...panel } = await jailPanel(i.guild);
       await i.editReply({ ...panel, flags: MessageFlags.IsComponentsV2 });
       return i.followUp({ embeds: [tag(new EmbedBuilder(), 'test').setColor(0x8a90b8).setDescription(
         `${e.info} Hai un **ban finto** di 1 giorno (regola 1.1): premi i pulsanti qui sopra come farebbe un bannato.\n${e.reply} L'appello arriva davvero allo staff, con scritto **[PROVA]**. Accettarlo o rifiutarlo non tocca i tuoi ruoli.`)], flags: MessageFlags.Ephemeral });

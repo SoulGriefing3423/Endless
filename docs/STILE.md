@@ -93,3 +93,7 @@ Indicazione dell'owner: **il server deve basarsi su immagini, come la guida turi
 - Canali: `emoji・nome` (es. `📖・general`); vocali `▸ Nome`; categorie `›› Nome ›━━━━`.
 - Ruoli: `emoji・Nome` (es. `🛡️・Moderatore`); intestazioni dei ruoli con spazi invisibili.
 - Webhook: `Endless | Sezione`.
+
+## Changelog
+
+Ogni modifica al bot va scritta in cima a `src/data/changelog.js`: al riavvio esce nel canale del changelog come immagine (massimo 4 novità per immagine, poi si divide da sola).

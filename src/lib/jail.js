@@ -4,7 +4,8 @@ import {
 } from 'discord.js';
 import { banCard, verticalCover, verticalInfo } from './cards.js';
 import { getRule } from './rules.js';
-import { get, all, run } from './db.js';
+import { createHash } from 'node:crypto';
+import { get, all, run, loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { recordAction } from './security.js';
 import { e } from './theme.js';
@@ -102,14 +103,20 @@ export async function jailPanel(guild) {
     new ButtonBuilder().setCustomId('rules:show').setLabel('Regolamento').setStyle(ButtonStyle.Secondary).setEmoji('📜'),
   ];
   const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
+  const components = [gallery(PANEL_FILE), gallery('prigione-info.png'), new ActionRowBuilder().addComponents(...buttons)];
   return {
-    components: [gallery(PANEL_FILE), gallery('prigione-info.png'), new ActionRowBuilder().addComponents(...buttons)],
+    components,
     files: [new AttachmentBuilder(cover, { name: PANEL_FILE }), new AttachmentBuilder(info, { name: 'prigione-info.png' })],
     flags: MessageFlags.IsComponentsV2,
+    // Il logo del server resta fuori: se Discord è lento a darlo, l'immagine
+    // cambierebbe e il pannello verrebbe ripubblicato a ogni riavvio.
+    version: createHash('sha1').update(PANEL_FILE).update(info).update(JSON.stringify(components.map((c) => c.toJSON()))).digest('hex'),
   };
 }
 
-const isCurrentPanel = (message) => message.attachments.some((a) => a.name === PANEL_FILE);
+// Il pannello già pubblicato ha la stessa immagine principale?
+const showsPanel = (message) => JSON.stringify(message.components.map((c) => c.toJSON?.() ?? c)).includes(PANEL_FILE)
+  || message.attachments.some((a) => a.name === PANEL_FILE);
 
 // ─── Azioni ───────────────────────────────────────────────────────────────
 
@@ -217,13 +224,15 @@ export async function setupJail(guild) {
     .filter((c) => c.type !== ChannelType.GuildCategory && !c.isThread() && c.permissionsFor(role)?.has('ViewChannel'))
     .map((c) => c.name);
 
-  // Pannello: lo aggiorniamo se c'è già, altrimenti lo pubblichiamo.
-  const old = cfg().panelMessageId && (await channel.messages.fetch(cfg().panelMessageId).catch(() => null));
+  // Pannello: se è già quello giusto non lo tocchiamo; se è cambiato lo
+  // modifichiamo sul posto (niente messaggio cancellato e rimandato).
+  const old = cfg().panelMessageId ? await channel.messages.fetch(cfg().panelMessageId).catch(() => null) : null;
+  const { version, ...payload } = await jailPanel(guild);
+  const meta = JSON.parse((await loadFile('meta/jail-panel'))?.toString() ?? 'null');
   let panel = old;
-  if (!old || !isCurrentPanel(old)) {
-    await old?.delete().catch(() => {});
-    panel = await channel.send(await jailPanel(guild));
-  }
+  const current = old && (meta ? meta.version === version : showsPanel(old));
+  if (!current) panel = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
+  if (meta?.version !== version) await saveFile('meta/jail-panel', Buffer.from(JSON.stringify({ version })));
   updateSettings('jail', (v) => { v.panelMessageId = panel.id; v.role = role.id; v.channel = channel.id; });
   return { changed, role, channel, visible };
 }
