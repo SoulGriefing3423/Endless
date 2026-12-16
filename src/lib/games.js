@@ -6,7 +6,7 @@ import {
   MediaGalleryItemBuilder, MessageFlags, ModalBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import { createHash, randomBytes } from 'node:crypto';
-import { run, loadFile, saveFile } from './db.js';
+import { all, run, loadFile, saveFile } from './db.js';
 import { addStars, fmt, getStars, wallet } from './economy.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
@@ -51,6 +51,17 @@ export async function takeStars(userId, amount) {
   const row = await run('UPDATE economy SET stars = stars - ? WHERE user_id = ? AND stars >= ? RETURNING stars', amount, userId, amount);
   if (!row) fail(`Non hai abbastanza stelle: ne hai **${fmt(await getStars(userId))}**.`);
   return Number(row.stars);
+}
+
+// Puntate di partite ancora aperte: le segniamo, così se il bot si riavvia a metà
+// partita (es. a ogni aggiornamento) tornano a chi le aveva puntate.
+const hold = (key, userId, amount) => run('INSERT INTO game_escrow (game_key, user_id, amount, created_at) VALUES (?, ?, ?, ?)', key, userId, amount, Date.now());
+const release = (key) => run('DELETE FROM game_escrow WHERE game_key = ?', key);
+export async function refundOpenGames() {
+  const rows = await all('SELECT user_id, amount FROM game_escrow');
+  for (const r of rows) await addStars(r.user_id, Number(r.amount));
+  await run('DELETE FROM game_escrow');
+  return rows.length;
 }
 
 // Una giocata ogni 2 secondi a testa: niente spam di pulsanti.
@@ -230,6 +241,7 @@ async function bjRender(t, final = null) {
 async function bjFinish(t, { natural = false } = {}) {
   clearTimeout(t.timer);
   tables.delete(t.user.id);
+  await release(`bj:${t.user.id}`);
   const p = handValue(t.player);
   if (p <= 21 && !natural) while (handValue(t.dealer) < 17) t.dealer.push(t.deck.pop());
   const d = handValue(t.dealer);
@@ -259,6 +271,7 @@ export async function startBlackjack(user, bet) {
   if (tables.has(user.id)) fail('Hai già una partita di blackjack aperta: finiscila prima.');
   cooldown(user.id);
   await takeStars(user.id, bet);
+  await release(`bj:${user.id}`); await hold(`bj:${user.id}`, user.id, bet);
   const deck = newDeck();
   const t = { user: { id: user.id }, bet, baseBet: bet, deck, player: [deck.pop()], dealer: [deck.pop()], message: null, timer: null };
   t.player.push(deck.pop()); t.dealer.push(deck.pop());
@@ -274,6 +287,7 @@ export async function blackjackAction(userId, action) {
   if (action === 'double') {
     if (t.player.length !== 2) fail('Puoi raddoppiare solo con le prime due carte.');
     await takeStars(userId, t.bet);
+    await hold(`bj:${userId}`, userId, t.bet);
     t.bet *= 2;
     t.player.push(t.deck.pop());
     return bjFinish(t);
@@ -362,6 +376,7 @@ export async function acceptDuel(d, userId) {
   if (d.bet) {
     await takeStars(d.a.id, d.bet).catch(() => fail(`${d.a.name} non ha più abbastanza stelle per questa sfida.`));
     await takeStars(d.b.id, d.bet).catch(async () => { await addStars(d.a.id, d.bet); fail(`Non hai abbastanza stelle: servono **${fmt(d.bet)}**.`); });
+    await hold(`d:${d.id}`, d.a.id, d.bet); await hold(`d:${d.id}`, d.b.id, d.bet);
   }
   if (d.game === 'rps') {
     d.phase = 'choose';
@@ -393,6 +408,7 @@ async function settle(d, winnerId) {
   d.rematch = { game: d.game, a: d.a, b: d.b, bet: d.bet };
   rememberRematch(d);
   if (!d.bet) return;
+  await release(`d:${d.id}`);
   if (winnerId) await addStars(winnerId, d.bet * 2);
   else { await addStars(d.a.id, d.bet); await addStars(d.b.id, d.bet); }
 }

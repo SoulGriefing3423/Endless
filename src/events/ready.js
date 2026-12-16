@@ -18,7 +18,7 @@ import { startWeeklyTimer } from '../lib/weekly.js';
 import { startStreakTimer } from '../lib/streak.js';
 import { startTempVoice } from '../lib/tempvoice.js';
 import { publishAccountPanel } from '../lib/account.js';
-import { publishGamesPanel } from '../lib/games.js';
+import { publishGamesPanel, refundOpenGames } from '../lib/games.js';
 
 export default {
   name: Events.ClientReady,
@@ -33,6 +33,8 @@ export default {
     startStreakTimer(client, config.guildId);
     const vcGuild = client.guilds.cache.get(config.guildId);
     if (vcGuild) await startTempVoice(vcGuild).then((r) => console.log(`🔊 Vocali temporanee: ${r.hubs} canali "crea", ${r.active} attive${r.created ? `, ${r.created} create adesso` : ''}`)).catch((err) => console.error('Vocali temporanee:', err.message));
+    // Partite di blackjack e sfide rimaste a metà quando il bot si è spento: puntate restituite.
+    await refundOpenGames().then((n) => n && console.log(`🎰 Puntate restituite di partite interrotte: ${n}`)).catch((err) => console.error('Giochi:', err.message));
     await loadOpenTickets().then((n) => n && console.log(`🎫 Ticket aperti: ${n}`)).catch((err) => console.error('Ticket:', err.message));
     const guild = client.guilds.cache.get(config.guildId);
     await registerCommands(client).catch((err) => console.error('Registrazione comandi fallita:', err.message));
