@@ -53,6 +53,12 @@ Indicazione dell'owner: **il server deve basarsi su immagini, come la guida turi
   e sotto i pulsanti. Le informazioni stanno dentro l'immagine, non nel testo.
 - Per i pannelli dei canali: prima immagine = copertina ("Endless" + "#Sezione"),
   seconda = righe grandi con icona nel cerchio (come "Ben atterrato/a"), poi i pulsanti.
+- **Gerarchia** nella seconda immagine (`verticalInfo`):
+  1. titolo grande colorato (es. "SCEGLI IL TICKET", "COSA PUOI FARE");
+  2. `rows` = riquadri grandi separati: **solo le scelte che hanno un pulsante sotto**, una per pulsante;
+  3. `facts` = informazioni: un unico blocco raggruppato con righe più piccole divise da una linea;
+  4. `steps` = 3 passaggi numerati senza riquadro ("Come funziona", "Come si esce"…).
+  Un'informazione non va mai in un riquadro grande, sennò sembra un'altra opzione.
 - **Niente testo alternativo** sulle immagini (`setDescription` della galleria): Discord
   ci mette sopra il bollino "ALT".
 - In `src/lib/cards.js`: `verticalCover`, `verticalInfo`, `streakCard`, `accountCard`.

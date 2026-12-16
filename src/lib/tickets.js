@@ -26,7 +26,7 @@ import { colorsChannel } from './colors.js';
 import { jailChannel } from './jail.js';
 import { fmtMs } from './rules.js';
 
-const LAYOUT = 'v2';
+const LAYOUT = 'v3';
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const quote = (text) => String(text).trim().split('\n').map((l) => `> ${l}`).join('\n');
 const HOUR = 3_600_000;

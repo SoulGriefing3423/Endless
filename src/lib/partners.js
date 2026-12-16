@@ -23,7 +23,7 @@ import { verticalCover, verticalInfo } from './cards.js';
 import { logChannel } from './security.js';
 import { e } from './theme.js';
 
-const LAYOUT = 'v2';
+const LAYOUT = 'v3';
 const HOUR = 3_600_000;
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const fmt = (n) => Number(n ?? 0).toLocaleString('it-IT');
@@ -453,22 +453,23 @@ async function requirementsPayload(guild) {
     },
     rules: {
       colors: GREEN, heading: 'REQUISITI',
-      footer: 'Premete «Richiedi una partnership»: si apre un ticket',
-      rows: [
-        { icon: 'link', colors: GREEN, title: 'Invito permanente', text: 'Un invito al vostro server che non scade mai.' },
-        { icon: 'doc', colors: ['#6f7bff', '#4752e0'], title: 'La vostra descrizione', text: 'Con il vostro invito dentro, al massimo 2000 caratteri.' },
-        { icon: 'shield', colors: ['#ff6b8a', '#d9346a'], title: 'Server pulito', text: 'Niente NSFW e niente contro i Termini di Discord.' },
-        { icon: 'chat', colors: ['#ffb547', '#e2821b'], title: 'La nostra descrizione', text: 'Pubblicata nel vostro canale delle partnership.' },
-        ...(s.minMembers > 0 ? [{ icon: 'users', colors: ['#a77bff', '#7344e0'], title: 'Membri', text: `Almeno ${fmt(s.minMembers)} membri nel vostro server.` }] : []),
+      facts: [
+        { icon: 'link', colors: GREEN, text: 'Un invito permanente al vostro server' },
+        { icon: 'doc', colors: ['#6f7bff', '#4752e0'], text: 'La vostra descrizione con l\'invito, massimo 2000 caratteri' },
+        { icon: 'shield', colors: ['#ff6b8a', '#d9346a'], text: 'Niente NSFW e niente contro i Termini di Discord' },
+        { icon: 'chat', colors: ['#ffb547', '#e2821b'], text: 'La nostra descrizione nel vostro canale partnership' },
+        ...(s.minMembers > 0 ? [{ icon: 'users', colors: ['#a77bff', '#7344e0'], text: `Almeno ${fmt(s.minMembers)} membri nel vostro server` }] : []),
       ],
+      stepsHeading: 'COME SI RICHIEDE',
+      steps: ['Aprite il ticket', 'Il bot controlla', 'Lo staff approva'],
     },
     levels: {
       colors: GREEN, heading: 'LIVELLI E CONTROLLI',
-      rows: [
-        { icon: 'users', colors: ['#6f7bff', '#4752e0'], title: 'Livello 1', text: `Fino a ${max} membri: pubblichiamo senza ping.` },
-        { icon: 'star', colors: ['#a77bff', '#7344e0'], title: 'Livello 2', text: `Da ${fmt(s.level2Members)} membri: pubblichiamo con il ping${pingName ? ` @${pingName}` : ''}.` },
-        { icon: 'radar', colors: GREEN, title: 'Controllo inviti', text: `Il bot ricontrolla il vostro invito ogni ${s.checkHours} ore.` },
-        { icon: 'clock', colors: ['#ff6b8a', '#d9346a'], title: 'Invito rotto', text: `Avete ${s.graceHours} ore per mandarne uno nuovo con /partner invito.` },
+      facts: [
+        { icon: 'users', colors: ['#6f7bff', '#4752e0'], title: 'Livello 1', text: `Fino a ${max} membri, senza ping` },
+        { icon: 'star', colors: ['#a77bff', '#7344e0'], title: 'Livello 2', text: `Da ${fmt(s.level2Members)} membri, con il ping${pingName ? ` @${pingName}` : ''}` },
+        { icon: 'radar', colors: GREEN, title: 'Controllo inviti', text: `Il bot ricontrolla il vostro invito ogni ${s.checkHours} ore` },
+        { icon: 'clock', colors: ['#ff6b8a', '#d9346a'], title: 'Invito rotto', text: `Avete ${s.graceHours} ore per mandarne uno nuovo con /partner invito` },
       ],
     },
   };

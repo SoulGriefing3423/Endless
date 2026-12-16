@@ -923,27 +923,61 @@ export async function verticalCover({ logo, title, kicker, icon: kind = 'sparkle
   return c.toBuffer('image/png');
 }
 
-// Seconda immagine: righe grandi con l'icona in un cerchio (come "Ben atterrato/a" della guida).
-// { rows: [{ icon, colors, title, text }], footer?, heading? (titoletto in alto, es. "REQUISITI"),
-//   steps? (fino a 3 passaggi numerati in fondo, staccati dalle righe: non sembrano un'altra opzione) }
-export async function verticalInfo({ rows, footer = null, heading = null, steps = null, colors = ['#6f7bff', '#4752e0'] }) {
+// Seconda immagine di un pannello, con una gerarchia chiara:
+//   heading  → titolo grande colorato (es. "SCEGLI IL TICKET")
+//   rows     → riquadri grandi separati con icona: SOLO le cose che hanno un pulsante sotto (le scelte)
+//   facts    → informazioni: un unico blocco raggruppato, righe più piccole divise da una linea
+//   steps    → fino a 3 passaggi numerati, senza riquadro
+//   footer   → riga piccola in fondo
+// { heading?, rows?, factsHeading?, facts?: [{ icon, colors, title?, text }], stepsHeading?, steps?, footer?, colors }
+export async function verticalInfo({
+  rows = [], footer = null, heading = null, steps = null, stepsHeading = 'COME FUNZIONA',
+  facts = null, factsHeading = null, colors = ['#6f7bff', '#4752e0'],
+}) {
   const W = VW, H = VH, X = 60, R = W - 60;
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
   background(ctx, W, H, { grid: true, beam: false, tint: rgbOf(colors[0]) });
   glowAt(ctx, W, H, 700, rgbOf(colors[1]), 0.3);
-  const list = rows.slice(0, 5);
-  const stepsH = steps?.length ? 250 : 0;
-  const gap = 26, top = heading ? 160 : 60, bottom = (footer ? 150 : 60) + stepsH;
+  const list = rows.slice(0, 5), info = (facts ?? []).slice(0, 6), steps3 = (steps ?? []).slice(0, 3);
+  const gap = 26, top = heading ? 160 : 60, footH = footer ? 150 : 60, stepsH = steps3.length ? 250 : 0;
   if (heading) {
     ctx.textAlign = 'center'; ctx.fillStyle = colors[0];
     ctx.fillText(shrinkText(ctx, heading, W - 160, 60, 36, 'MontX'), W / 2, 115); ctx.textAlign = 'left';
   }
-  const rh = (H - top - bottom - gap * (list.length - 1)) / list.length;
+  const subHeading = (text, y) => {
+    ctx.textAlign = 'center'; ctx.fillStyle = dim(0.5); ctx.font = '30px MontX'; ctx.fillText(text, W / 2, y); ctx.textAlign = 'left';
+  };
+
+  // Blocco informazioni: misura prima le righe (vanno a capo fino a 2 volte)
+  const alone = !list.length; // senza scelte le informazioni sono il contenuto principale: più grandi
+  const fSize = alone ? 38 : 34, fLine = alone ? 50 : 44, fIcon = alone ? 84 : 64, fX = X + 30, fTx = fX + fIcon + 28, fTw = R - 30 - fTx;
+  ctx.font = `${fSize}px InterM`;
+  const fRows = info.map((f) => {
+    const all = wrapLines(ctx, f.text ?? '', fTw); const lines = all.slice(0, 2);
+    if (all.length > 2) lines[1] = fit(ctx, `${lines[1]}…`, fTw);
+    const tH = f.title ? fSize + 22 : 0;
+    return { ...f, lines, tH, h: Math.max(fIcon + 36, tH + lines.length * fLine + 40) };
+  });
+  const fHead = info.length && factsHeading ? 70 : 0;
+  let factsH = info.length ? fHead + fRows.reduce((t, r) => t + r.h, 0) + 20 : 0;
+  const avail = H - top - footH - stepsH;
+  if (alone && info.length) {
+    // niente scelte: le righe si allargano per riempire lo spazio
+    const extra = Math.max(0, (avail - factsH) / fRows.length);
+    fRows.forEach((r) => (r.h += Math.min(extra, 90)));
+    factsH = fHead + fRows.reduce((t, r) => t + r.h, 0) + 20;
+  }
+
+  // Le scelte: riquadri grandi nello spazio che resta
+  const rowsArea = avail - (factsH ? factsH + 30 : 0);
+  const rh = list.length ? Math.min(320, (rowsArea - gap * (list.length - 1)) / list.length) : 0;
+  const used = list.length ? rh * list.length + gap * (list.length - 1) : 0;
+  // tutto il contenuto (scelte + informazioni) centrato nello spazio disponibile
+  let y0 = top + Math.max(0, (avail - used - (factsH ? factsH + (list.length ? 30 : 0) : 0)) / 2);
   list.forEach((r, i) => {
-    const y = top + i * (rh + gap);
+    const y = y0 + i * (rh + gap);
     panel(ctx, X, y, R - X, rh, { r: 48, fill: 'rgba(22,22,30,0.92)' });
     const s = 96, tx = X + 34 + s + 30, tw = R - 40 - tx;
-    // il testo va a capo da solo; titolo e righe centrati in altezza nella riga
     ctx.font = '34px InterM';
     const max = Math.max(1, Math.floor((rh - 100) / 46));
     const all = wrapLines(ctx, r.text ?? '', tw);
@@ -956,14 +990,39 @@ export async function verticalInfo({ rows, footer = null, heading = null, steps 
     ctx.fillStyle = dim(0.7); ctx.font = '34px InterM';
     lines.forEach((l, k) => ctx.fillText(l, tx, by + 50 + 16 + 34 + k * 46));
   });
+
+  if (info.length) {
+    let y = y0 + used + (list.length ? 30 : 0);
+    if (fHead) { subHeading(factsHeading, y + 40); y += fHead; }
+    const bh = fRows.reduce((t, r) => t + r.h, 0);
+    // un solo blocco, più scuro e senza bagliore: si legge come "informazioni", non come pulsanti
+    panel(ctx, X, y, R - X, bh, { r: 40, fill: 'rgba(16,16,22,0.85)', edge: 0.05 });
+    fRows.forEach((f, i) => {
+      if (i) { ctx.fillStyle = dim(0.07); ctx.fillRect(fTx, y, R - 30 - fTx, 2); }
+      const cy = y + f.h / 2;
+      ctx.save(); ctx.globalAlpha = 0.9;
+      const [c1, c2] = f.colors ?? colors; ctx.beginPath(); ctx.arc(fX + fIcon / 2, cy, fIcon / 2, 0, 7);
+      const g = ctx.createLinearGradient(fX, cy - fIcon / 2, fX + fIcon, cy + fIcon / 2); g.addColorStop(0, c1); g.addColorStop(1, c2); ctx.fillStyle = g; ctx.fill();
+      ctx.restore();
+      topicIcon(ctx, f.icon, fX + fIcon / 2, cy, fIcon * 0.56);
+      // titolo (facoltativo) e testo, centrati in altezza nella riga
+      const blockH = f.tH + (f.lines.length - 1) * fLine;
+      let ty = cy - blockH / 2 + fSize * 0.36;
+      if (f.title) { ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, f.title, fTw, fSize + 6, 26, 'MontX'), fTx, ty); ty += f.tH; }
+      ctx.fillStyle = f.title ? dim(0.7) : dim(0.85); ctx.font = `${fSize}px InterM`;
+      f.lines.forEach((l, k) => ctx.fillText(l, fTx, ty + k * fLine));
+      y += f.h;
+    });
+  }
+
   if (stepsH) {
-    // "Come funziona": niente riquadro, solo cerchi numerati uniti da una linea
-    const sy = H - bottom + 30, list2 = steps.slice(0, 3), n = list2.length, step = 330;
+    // passaggi numerati: niente riquadro, solo cerchi uniti da una linea
+    const sy = H - footH - stepsH + 30, n = steps3.length, step = 330;
+    subHeading(stepsHeading, sy + 40);
     ctx.textAlign = 'center';
-    ctx.fillStyle = dim(0.5); ctx.font = '30px MontX'; ctx.fillText('COME FUNZIONA', W / 2, sy + 40);
     const cy = sy + 110, x0 = W / 2 - ((n - 1) * step) / 2;
     ctx.strokeStyle = dim(0.18); ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x0, cy); ctx.lineTo(x0 + (n - 1) * step, cy); ctx.stroke();
-    list2.forEach((t, i) => {
+    steps3.forEach((t, i) => {
       const cx = x0 + i * step;
       ctx.save(); ctx.shadowColor = colors[1]; ctx.shadowBlur = 30;
       ctx.beginPath(); ctx.arc(cx, cy, 38, 0, 7);

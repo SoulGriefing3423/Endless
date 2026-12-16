@@ -17,7 +17,7 @@ import { effective, getStreak, giorni, milestones, nextMilestone, rewardLabel, s
 import { colorsChannel } from './colors.js';
 import { e } from './theme.js';
 
-const LAYOUT = 'v2'; // verticale, come la guida
+const LAYOUT = 'v3'; // verticale, come la guida
 
 const voice = (min) => { const m = Number(min ?? 0); const h = Math.floor(m / 60); return h ? `${fmt(h)}h ${m % 60}m` : `${m}m`; };
 function since(ms) {
@@ -110,7 +110,7 @@ export async function accountChannel(guild) {
 }
 
 // Il pannello del canale, come la guida: due immagini verticali grandi e i pulsanti, niente riquadro.
-async function panelPayload(guild) {
+export async function panelPayload(guild) {
   const c = getSettings('streak');
   const list = milestones();
   const max = list.length ? Math.max(...list.map((m) => m.stars)) : 0;
@@ -119,14 +119,17 @@ async function panelPayload(guild) {
     lines: ['Livello, stelle, streak e statistiche', 'in una scheda che vedi solo tu'],
   };
   const info = {
-    colors: FIRE,
-    footer: `Dalle ${c.remindHour}:00 un promemoria in privato se non hai ancora scritto`,
+    colors: FIRE, heading: 'COSA PUOI FARE',
     rows: [
-      { icon: 'card', colors: ['#6f7bff', '#4752e0'], title: 'La tua scheda', text: 'Premi "Vedi il mio account": livello, stelle, messaggi, vocale e inviti. La vedi solo tu.' },
-      { icon: 'flame', colors: FIRE, title: 'La streak', text: 'Un messaggio al giorno in chat e la fiamma cresce. Il giorno finisce a mezzanotte.' },
-      { icon: 'star', colors: ['#ffe08a', '#e09a1f'], title: 'Stelle ogni giorno', text: `Da ${fmt(c.dailyBase)} a ${fmt(c.dailyMax)} stelle al giorno, di più se la streak è lunga.` },
-      { icon: 'gift', colors: ['#ff8fb1', '#e0457b'], title: 'Traguardi', text: `${list.map((m) => m.days).join(', ').replace(/, (\d+)$/, ' e $1')} giorni: fino a ${fmt(max)} stelle.` },
-      { icon: 'snow', colors: ['#a8e6ff', '#3d8bff'], title: 'Protezioni e ruoli', text: `Dai 7 giorni le protezioni salvano un giorno saltato. Da ${c.fireDays} giorni il ruolo Streak di Fuoco.` },
+      { icon: 'card', colors: ['#6f7bff', '#4752e0'], title: 'Vedi il mio account', text: 'Livello, stelle, messaggi, vocale e inviti. La vedi solo tu.' },
+      { icon: 'mail', colors: ['#8a90b8', '#3a3f5c'], title: 'Messaggi della streak', text: `Accendi o spegni il promemoria in privato delle ${c.remindHour}:00.` },
+    ],
+    factsHeading: 'COME FUNZIONA LA STREAK',
+    facts: [
+      { icon: 'flame', colors: FIRE, text: 'Un messaggio al giorno e la fiamma cresce.' },
+      { icon: 'star', colors: ['#ffe08a', '#e09a1f'], text: `Da ${fmt(c.dailyBase)} a ${fmt(c.dailyMax)} stelle al giorno, di più se è lunga.` },
+      { icon: 'gift', colors: ['#ff8fb1', '#e0457b'], text: `Traguardi a ${list.map((m) => m.days).join(', ').replace(/, (\d+)$/, ' e $1')} giorni: fino a ${fmt(max)} stelle.` },
+      { icon: 'snow', colors: ['#a8e6ff', '#3d8bff'], text: `Dai 7 giorni le protezioni salvano un giorno saltato, dai ${c.fireDays} hai il ruolo Streak di Fuoco.` },
     ],
   };
   const version = createHash('sha1').update(LAYOUT + JSON.stringify({ cover: { ...cover, logo: null }, info })).digest('hex');

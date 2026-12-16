@@ -75,7 +75,7 @@ export async function jailCard(row, user, client) {
 // Pannello fisso nel canale prigione, come la guida: copertina e immagine con
 // le spiegazioni (verticali, scritte grandi), sotto i pulsanti. Il nome del file
 // fa da "versione": se cambia, il pannello vecchio viene sostituito.
-const PANEL_FILE = 'prigione-v4.png';
+const PANEL_FILE = 'prigione-v5.png';
 const RED = ['#ff6b8a', '#d9346a'];
 
 export async function jailPanel(guild) {
@@ -85,14 +85,14 @@ export async function jailPanel(guild) {
       lines: ['Hai infranto il regolamento.', 'Qui trovi il tuo ban e puoi fare appello.'],
     }),
     verticalInfo({
-      colors: RED,
-      footer: 'Quando esci ti ridiamo tutti i ruoli che avevi',
+      colors: RED, heading: 'COSA PUOI FARE',
       rows: [
-        { icon: 'clock', colors: ['#6f7bff', '#4752e0'], title: 'Il mio ban', text: 'Premi «Il mio ban»: vedi la regola infranta e quanto manca. Lo vedi solo tu.' },
+        { icon: 'clock', colors: ['#6f7bff', '#4752e0'], title: 'Il mio ban', text: 'La regola infranta e quanto manca. Lo vedi solo tu.' },
         { icon: 'mail', colors: RED, title: 'Fai appello', text: 'Pensi sia un errore? Scrivi allo staff: ti risponde in privato.' },
-        { icon: 'book', colors: ['#8a90b8', '#3a3f5c'], title: 'Regolamento', text: 'Rileggi le regole qui: la Guida Turistica per ora non la vedi.' },
-        { icon: 'check', colors: ['#2fd5a0', '#159b74'], title: 'Quando esci', text: 'Allo scadere del timer esci da solo, senza fare niente.' },
+        { icon: 'book', colors: ['#8a90b8', '#3a3f5c'], title: 'Regolamento', text: 'Rileggi le regole: la Guida Turistica per ora non la vedi.' },
       ],
+      stepsHeading: 'COME SI ESCE',
+      steps: ['Finisce il timer', 'Esci da solo/a', 'Riavrai i ruoli'],
     }),
   ]);
   const buttons = [
