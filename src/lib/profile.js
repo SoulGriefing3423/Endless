@@ -2,23 +2,29 @@
 // Foto e banner (anche animati) vengono dal vecchio bot "Sputnik Ticket", il nome è
 // "Sputnik | Endless", la descrizione ("Info") è qui sotto. Ogni cosa si applica una
 // volta sola e di nuovo solo se cambia: Discord limita i cambi di foto e di nome.
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { loadFile, saveFile } from './db.js';
 import { dashboardUrl } from '../dashboard/server.js';
 
 export const PROFILE_NAME = 'Sputnik | Endless';
 const SOURCE_BOT = '1252531374406238320'; // Sputnik Ticket#6974, la mascotte
 
+// Banner animato di Sputnik, rimpicciolito (600 px, 12,5 fotogrammi al secondo):
+// l'originale pesa 22 MB e Discord accetta al massimo 10 MB.
+const BANNER_FILE = fileURLToPath(new URL('../../assets/sputnik/banner.gif', import.meta.url));
+
+// Come quella di Sputnik Ticket: righe corte, emoji del server, parole in grassetto.
 const description = () => [
-  '🌙 Il bot ufficiale di **Endless**, fatto su misura per il server.',
+  '<:ES_Endless:1065062748569993317> **Sputnik | Endless**',
+  '<:ES_Verified:1205275977828012103> **Official Endless Bot**',
+  '<a:ES_Developer:1206029813446484039> **kezaaaa**',
   '',
-  '🛡️ Protegge da raid, nuke e spam',
-  '👋 Dà il benvenuto ai nuovi membri',
-  '🔨 Gestisce la prigione e gli appelli',
-  '✨ E presto economia, minigame, shop e ticket',
+  '🛡️ **Sicurezza** · 🎫 **Ticket** · 🤝 **Partnership**',
+  '⭐ **Livelli e stelle** · 🎰 **Giochi** · 🔊 **Vocali**',
   '',
-  `🌐 Dashboard: ${dashboardUrl()}`,
-  '',
-  'Fatto con amore per la community 🤍',
+  `🌐 ${dashboardUrl()}`,
 ].join('\n');
 
 const readJson = async (key) => JSON.parse((await loadFile(key))?.toString() ?? 'null');
@@ -65,9 +71,13 @@ export async function syncProfile(client, guild) {
       .then(() => { done.avatar = sp.source.avatar; notes.push('foto'); })
       .catch((err) => notes.push(`foto non cambiata (${err.message})`));
   }
-  if (sp?.banner && done.banner !== sp.source.banner) {
-    await me.edit({ banner: dataUri(sp.banner) })
-      .then(() => { done.banner = sp.source.banner; notes.push('banner'); })
+  // Banner: quello rimpicciolito nel progetto (se manca, quello di Sputnik così com'è).
+  const local = await readFile(BANNER_FILE).catch(() => null);
+  const banner = local ? { buffer: local, type: 'image/gif' } : sp?.banner;
+  const bannerId = banner && createHash('sha1').update(banner.buffer).digest('hex');
+  if (banner && done.banner !== bannerId) {
+    await me.edit({ banner: dataUri(banner) })
+      .then(() => { done.banner = bannerId; notes.push('banner'); })
       .catch((err) => notes.push(`banner non cambiato (${err.message})`));
   }
   if (me.username !== PROFILE_NAME) {
