@@ -24,7 +24,7 @@ export default {
     await interaction.editReply({
       flags: MessageFlags.IsComponentsV2,
       components: [
-        new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://streak.png').setDescription(`Streak di ${name}: ${giorni(eff.current)}`)),
+        new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://streak.png')),
         new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('account:me').setLabel('Vedi il mio account').setStyle(ButtonStyle.Secondary).setEmoji(e.fiamma)),
       ],
       files: [new AttachmentBuilder(img, { name: 'streak.png' })],

@@ -53,6 +53,8 @@ Indicazione dell'owner: **il server deve basarsi su immagini, come la guida turi
   e sotto i pulsanti. Le informazioni stanno dentro l'immagine, non nel testo.
 - Per i pannelli dei canali: prima immagine = copertina ("Endless" + "#Sezione"),
   seconda = righe grandi con icona nel cerchio (come "Ben atterrato/a"), poi i pulsanti.
+- **Niente testo alternativo** sulle immagini (`setDescription` della galleria): Discord
+  ci mette sopra il bollino "ALT".
 - In `src/lib/cards.js`: `verticalCover`, `verticalInfo`, `streakCard`, `accountCard`.
 
 ## Struttura dei messaggi

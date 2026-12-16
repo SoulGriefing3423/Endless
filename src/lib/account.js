@@ -71,7 +71,7 @@ export async function accountData(member) {
 export async function accountPayload(member, { own = true, site = null } = {}) {
   const d = await accountData(member);
   const img = await accountCard(d);
-  const components = [new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://account.png').setDescription(`Account di ${d.name}`))];
+  const components = [new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://account.png'))];
   if (own) {
     components.push(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('account:me').setLabel('Aggiorna').setStyle(ButtonStyle.Secondary).setEmoji('🔄'),
@@ -131,11 +131,11 @@ async function panelPayload(guild) {
   };
   const version = createHash('sha1').update(LAYOUT + JSON.stringify({ cover: { ...cover, logo: null }, info })).digest('hex');
   const [a, b] = await Promise.all([verticalCover(cover), verticalInfo(info)]);
-  const gallery = (name, alt) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`).setDescription(alt));
+  const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
   return {
     flags: MessageFlags.IsComponentsV2,
     components: [
-      gallery('account.png', 'Il mio account'), gallery('account-info.png', 'Come funzionano la scheda e la streak'),
+      gallery('account.png'), gallery('account-info.png'),
       new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('account:me').setLabel('Vedi il mio account').setStyle(ButtonStyle.Primary).setEmoji(e.fiamma),
         new ButtonBuilder().setCustomId('account:dm').setLabel('Messaggi della streak').setStyle(ButtonStyle.Secondary).setEmoji(e.campanella),

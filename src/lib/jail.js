@@ -64,7 +64,7 @@ export async function jailCard(row, user, client) {
   if (!row.appeal_status) buttons.push(new ButtonBuilder().setCustomId('jail:appeal').setLabel('Fai appello').setStyle(ButtonStyle.Primary).setEmoji('✉️'));
   return {
     components: [
-      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://ban.png').setDescription(row.expires_at ? 'Il tuo ban e quanto manca' : 'Il tuo ban (permanente)')),
+      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://ban.png')),
       new ActionRowBuilder().addComponents(...buttons),
     ],
     files: [new AttachmentBuilder(png, { name: 'ban.png' })],
@@ -75,7 +75,7 @@ export async function jailCard(row, user, client) {
 // Pannello fisso nel canale prigione, come la guida: copertina e immagine con
 // le spiegazioni (verticali, scritte grandi), sotto i pulsanti. Il nome del file
 // fa da "versione": se cambia, il pannello vecchio viene sostituito.
-const PANEL_FILE = 'prigione-v3.png';
+const PANEL_FILE = 'prigione-v4.png';
 const RED = ['#ff6b8a', '#d9346a'];
 
 export async function jailPanel(guild) {
@@ -101,9 +101,9 @@ export async function jailPanel(guild) {
     // Chi è in prigione non vede la Guida Turistica: il regolamento si apre qui.
     new ButtonBuilder().setCustomId('rules:show').setLabel('Regolamento').setStyle(ButtonStyle.Secondary).setEmoji('📜'),
   ];
-  const gallery = (name, alt) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`).setDescription(alt));
+  const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
   return {
-    components: [gallery(PANEL_FILE, 'Sei in prigione'), gallery('prigione-info.png', 'Come funziona la prigione'), new ActionRowBuilder().addComponents(...buttons)],
+    components: [gallery(PANEL_FILE), gallery('prigione-info.png'), new ActionRowBuilder().addComponents(...buttons)],
     files: [new AttachmentBuilder(cover, { name: PANEL_FILE }), new AttachmentBuilder(info, { name: 'prigione-info.png' })],
     flags: MessageFlags.IsComponentsV2,
   };

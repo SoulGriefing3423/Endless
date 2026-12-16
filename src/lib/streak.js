@@ -189,7 +189,7 @@ async function dmPayload(guild, row, card, { chat = false, today } = {}) {
   const img = await streakImage(row, today, card);
   return {
     flags: MessageFlags.IsComponentsV2,
-    components: [new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://streak.png').setDescription(card.alt ?? card.title ?? 'Streak')), buttons(guild, { chat })],
+    components: [new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://streak.png')), buttons(guild, { chat })],
     files: [new AttachmentBuilder(img, { name: 'streak.png' })],
   };
 }
@@ -204,7 +204,7 @@ export function checkInCard(res) {
   notes.push({ ...NOTE.stars, text: `+${fmt(res.daily)} stelle per la streak di oggi` });
   if (res.lost && res.current === 1) notes.push({ ...NOTE.info, text: `Quella di prima era di ${giorni(res.lost)}` });
   const title = res.first ? 'Hai acceso la tua prima streak!' : res.current === 1 ? 'Nuova streak: si riparte da oggi' : 'Hai scritto anche oggi!';
-  return { title, kicker: 'STREAK DI OGGI', notes: notes.slice(0, 3), alt: `Streak di ${giorni(res.current)}` };
+  return { title, kicker: 'STREAK DI OGGI', notes: notes.slice(0, 3) };
 }
 
 export async function checkInPayload(member, res, today) {
@@ -268,7 +268,6 @@ export async function expireStreaks(guild, now = Date.now()) {
       const payload = await dmPayload(guild, row, {
         big: 'Streak finita', kicker: `ERA DI ${giorni(r.current).toUpperCase()}`, off: true, title: 'Scrivi in chat oggi per accenderne una nuova',
         notes: [{ ...NOTE.record, text: `Il tuo record resta di ${giorni(Math.max(Number(r.best), r.current))}` }, { ...NOTE.gift, text: 'I premi dei traguardi tornano tutti' }],
-        alt: 'Streak finita',
       }, { chat: true, today });
       await member.send(payload).catch(() => {});
     }
@@ -292,7 +291,6 @@ export async function remindStreaks(guild, now = Date.now()) {
     const payload = await dmPayload(guild, r, {
       kicker: 'STA PER FINIRE', title: 'Oggi non hai ancora scritto: si spegne a mezzanotte',
       notes: [spare > 0 ? { ...NOTE.ice, text: `Hai ${plural(spare, 'protezione', 'protezioni')}: se salti oggi ne usi una` } : { ...NOTE.time, text: 'Basta un messaggio in qualsiasi chat' }],
-      alt: 'La tua streak sta per finire',
     }, { chat: true, today });
     if (await member.send(payload).then(() => true).catch(() => false)) out.push(r.user_id);
   }

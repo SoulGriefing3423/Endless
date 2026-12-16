@@ -473,11 +473,11 @@ async function requirementsPayload(guild) {
     },
   };
   const [cover, rules, levels] = await Promise.all([verticalCover(spec.cover), verticalInfo(spec.rules), verticalInfo(spec.levels)]);
-  const gallery = (name, alt) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`).setDescription(alt));
+  const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
   const components = [
-    gallery('partnership.png', 'Partnership con Endless'),
-    gallery('partnership-requisiti.png', 'Requisiti per la partnership'),
-    gallery('partnership-livelli.png', 'Livelli e controlli delle partnership'),
+    gallery('partnership.png'),
+    gallery('partnership-requisiti.png'),
+    gallery('partnership-livelli.png'),
     new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('ticket:open:partnership').setLabel('Richiedi una partnership').setStyle(ButtonStyle.Success).setEmoji(e.partner),
       ...(ticket ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(channelUrl(guild, ticket)).setLabel('Altri ticket')] : []),

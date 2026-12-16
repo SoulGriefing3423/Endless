@@ -547,8 +547,8 @@ async function panelPayload(guild) {
   const [cover, info] = await Promise.all([verticalCover(spec.cover), verticalInfo(spec.info)]);
   const row = panelButtons();
   if (req) row.addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(channelUrl(guild, req)).setLabel('Requisiti partner'));
-  const gallery = (name, alt) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`).setDescription(alt));
-  const components = [gallery('ticket.png', 'Ticket di Endless'), gallery('ticket-tipi.png', 'Scegli il ticket: Supporto, Segnalazione, Partnership, Premi'), row];
+  const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
+  const components = [gallery('ticket.png'), gallery('ticket-tipi.png'), row];
   const { logo, ...stable } = spec.cover;
   return {
     flags: MessageFlags.IsComponentsV2,
