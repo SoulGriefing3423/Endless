@@ -16,10 +16,11 @@ const SOURCE_BOT = '1252531374406238320'; // Sputnik Ticket#6974, la mascotte
 const BANNER_FILE = fileURLToPath(new URL('../../assets/sputnik/banner.gif', import.meta.url));
 
 // Come quella di Sputnik Ticket: righe corte, emoji del server, parole in grassetto.
-const description = () => [
+// owner = il tag dell'owner del server (es. "@nome"), letto da Discord a ogni avvio.
+const description = (owner) => [
   '<:ES_Endless:1065062748569993317> **Sputnik | Endless**',
   '<:ES_Verified:1205275977828012103> **Official Endless Bot**',
-  '<a:ES_Developer:1206029813446484039> **kezaaaa**',
+  ...(owner ? [`<a:ES_Developer:1206029813446484039> **${owner}**`] : []),
   '',
   '🛡️ **Sicurezza** · 🎫 **Ticket** · 🤝 **Partnership**',
   '⭐ **Livelli e stelle** · 🎰 **Giochi** · 🔊 **Vocali**',
@@ -90,8 +91,9 @@ export async function syncProfile(client, guild) {
   if (member?.nickname && member.nickname !== PROFILE_NAME) {
     await member.setNickname(PROFILE_NAME, 'Il bot è Sputnik').then(() => notes.push('soprannome')).catch(() => {});
   }
-  const text = description();
-  if (done.text !== text) {
+  const owner = await guild.fetchOwner().then((m) => `@${m.user.username}`).catch(() => null);
+  const text = description(owner);
+  if (owner && done.text !== text) { // senza owner (Discord non risponde) la lasciamo com'è
     await client.application.edit({ description: text })
       .then(() => { done.text = text; notes.push('descrizione'); })
       .catch((err) => notes.push(`descrizione non cambiata (${err.message})`));
@@ -99,7 +101,7 @@ export async function syncProfile(client, guild) {
   await saveFile('meta/profile-v2', Buffer.from(JSON.stringify(done)));
   if (notes.length) console.log(`🛰️ Profilo del bot: ${notes.join(', ')}`);
   done.notes = notes;
-  await saveFile('meta/profile-log', Buffer.from(JSON.stringify({ at: new Date().toISOString(), notes })));
+  await saveFile('meta/profile-log', Buffer.from(JSON.stringify({ at: new Date().toISOString(), notes, descrizione: done.text ?? null })));
 }
 
 // Per il sito (/sputnik): cosa abbiamo preso da Sputnik Ticket. Sono informazioni
