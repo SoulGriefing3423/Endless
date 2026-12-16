@@ -1,0 +1,33 @@
+// Le novità del bot, dalla più nuova alla più vecchia.
+// A ogni modifica si aggiunge una voce in cima: al riavvio il bot la pubblica
+// da solo nel canale del changelog (una volta sola, grazie all'id).
+//
+// { id: unico e mai riusato, date: 'AAAA-MM-GG', title, items: [{ icon, title, text }] (max 6) }
+// Icone: alert bars book card cards chat check chest clock coin dice doc door drop flag
+//        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
+export const CHANGELOG = [
+  {
+    id: '2026-12-16-tavoli-thread',
+    date: '2026-12-16',
+    title: 'Un tavolo tutto tuo',
+    items: [
+      { icon: 'lock', title: 'Si gioca in privato', text: 'Ogni partita si apre in un thread che vedi solo tu.' },
+      { icon: 'users', title: 'Sfide', text: 'Premi «Sfida qualcuno», scegli gioco e avversario: entra nel thread con te.' },
+      { icon: 'clock', title: 'Si chiude da solo', text: 'Con il pulsante Chiudi, o dopo 2 giorni senza giocare.' },
+      { icon: 'chat', title: 'Canale dei giochi pulito', text: 'Lì resta solo il pannello: non si scrive più.' },
+    ],
+  },
+  {
+    id: '2026-12-16-giochi-veloci',
+    date: '2026-12-16',
+    title: 'Giochi e prigione',
+    items: [
+      { icon: 'flame', title: 'Risultati più rapidi', text: 'Le immagini dei giochi si creano fino a 9 volte più in fretta e pesano un quinto.' },
+      { icon: 'check', title: 'Vinto o perso a colpo d\'occhio', text: 'Il tavolo diventa verde quando vinci e rosso quando perdi.' },
+      { icon: 'clock', title: '«Sto giocando…»', text: 'Quando premi Rigioca vedi subito che il bot sta lavorando.' },
+      { icon: 'star', title: 'Nuovo livello', text: 'Gli annunci dei livelli arrivano nel loro canale.' },
+      { icon: 'hammer', title: 'Prigione', text: 'Il pannello non viene più cancellato e rimandato a ogni riavvio.' },
+      { icon: 'doc', title: 'Changelog', text: 'Da oggi ogni novità del bot viene scritta qui.' },
+    ],
+  },
+];
