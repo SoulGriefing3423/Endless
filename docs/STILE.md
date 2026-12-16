@@ -57,6 +57,7 @@ Indicazione dell'owner: **il server deve basarsi su immagini, come la guida turi
   1. titolo grande colorato (es. "SCEGLI IL TICKET", "COSA PUOI FARE");
   2. `rows` = riquadri grandi separati: **solo le scelte che hanno un pulsante sotto**, una per pulsante;
   3. `facts` = informazioni: un unico blocco raggruppato con righe più piccole divise da una linea;
+  - `tiers` = 2 rettangoli alti affiancati per confrontare due livelli (es. Livello 1 / Livello 2 partnership);
   4. `steps` = 3 passaggi numerati senza riquadro ("Come funziona", "Come si esce"…).
   Un'informazione non va mai in un riquadro grande, sennò sembra un'altra opzione.
 - **Niente testo alternativo** sulle immagini (`setDescription` della galleria): Discord

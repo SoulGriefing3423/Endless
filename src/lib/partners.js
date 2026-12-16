@@ -23,7 +23,7 @@ import { verticalCover, verticalInfo } from './cards.js';
 import { logChannel } from './security.js';
 import { e } from './theme.js';
 
-const LAYOUT = 'v3';
+const LAYOUT = 'v4';
 const HOUR = 3_600_000;
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const fmt = (n) => Number(n ?? 0).toLocaleString('it-IT');
@@ -464,10 +464,13 @@ async function requirementsPayload(guild) {
       steps: ['Aprite il ticket', 'Il bot controlla', 'Lo staff approva'],
     },
     levels: {
-      colors: GREEN, heading: 'LIVELLI E CONTROLLI',
+      colors: GREEN, heading: 'LIVELLI',
+      tiers: [
+        { icon: 'users', colors: ['#6f7bff', '#4752e0'], title: 'Livello 1', pre: 'fino a', big: max, post: 'membri', pill: 'Senza ping' },
+        { icon: 'star', colors: ['#a77bff', '#7344e0'], title: 'Livello 2', pre: 'da', big: fmt(s.level2Members), post: 'membri', pill: 'Con ping', note: pingName ? `@${pingName}` : null, highlight: true },
+      ],
+      factsHeading: 'CONTROLLI',
       facts: [
-        { icon: 'users', colors: ['#6f7bff', '#4752e0'], title: 'Livello 1', text: `Fino a ${max} membri, senza ping` },
-        { icon: 'star', colors: ['#a77bff', '#7344e0'], title: 'Livello 2', text: `Da ${fmt(s.level2Members)} membri, con il ping${pingName ? ` @${pingName}` : ''}` },
         { icon: 'radar', colors: GREEN, title: 'Controllo inviti', text: `Il bot ricontrolla il vostro invito ogni ${s.checkHours} ore` },
         { icon: 'clock', colors: ['#ff6b8a', '#d9346a'], title: 'Invito rotto', text: `Avete ${s.graceHours} ore per mandarne uno nuovo con /partner invito` },
       ],

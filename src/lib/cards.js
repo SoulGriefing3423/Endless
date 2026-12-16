@@ -927,12 +927,13 @@ export async function verticalCover({ logo, title, kicker, icon: kind = 'sparkle
 //   heading  → titolo grande colorato (es. "SCEGLI IL TICKET")
 //   rows     → riquadri grandi separati con icona: SOLO le cose che hanno un pulsante sotto (le scelte)
 //   facts    → informazioni: un unico blocco raggruppato, righe più piccole divise da una linea
+//   tiers    → 2 rettangoli alti affiancati, per confrontare due livelli (es. Livello 1 / Livello 2)
 //   steps    → fino a 3 passaggi numerati, senza riquadro
 //   footer   → riga piccola in fondo
 // { heading?, rows?, factsHeading?, facts?: [{ icon, colors, title?, text }], stepsHeading?, steps?, footer?, colors }
 export async function verticalInfo({
   rows = [], footer = null, heading = null, steps = null, stepsHeading = 'COME FUNZIONA',
-  facts = null, factsHeading = null, colors = ['#6f7bff', '#4752e0'],
+  facts = null, factsHeading = null, tiers = null, colors = ['#6f7bff', '#4752e0'],
 }) {
   const W = VW, H = VH, X = 60, R = W - 60;
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
@@ -949,14 +950,15 @@ export async function verticalInfo({
   };
 
   // Blocco informazioni: misura prima le righe (vanno a capo fino a 2 volte)
-  const alone = !list.length; // senza scelte le informazioni sono il contenuto principale: più grandi
+  const tierList = (tiers ?? []).slice(0, 2);
+  const alone = !list.length && !tierList.length; // senza scelte le informazioni sono il contenuto principale: più grandi
   const fSize = alone ? 38 : 34, fLine = alone ? 50 : 44, fIcon = alone ? 84 : 64, fX = X + 30, fTx = fX + fIcon + 28, fTw = R - 30 - fTx;
   ctx.font = `${fSize}px InterM`;
   const fRows = info.map((f) => {
     const all = wrapLines(ctx, f.text ?? '', fTw); const lines = all.slice(0, 2);
     if (all.length > 2) lines[1] = fit(ctx, `${lines[1]}…`, fTw);
     const tH = f.title ? fSize + 22 : 0;
-    return { ...f, lines, tH, h: Math.max(fIcon + 36, tH + lines.length * fLine + 40) };
+    return { ...f, lines, tH, h: Math.max(fIcon + 36, tH + lines.length * fLine + (f.title ? 64 : 40)) };
   });
   const fHead = info.length && factsHeading ? 70 : 0;
   let factsH = info.length ? fHead + fRows.reduce((t, r) => t + r.h, 0) + 20 : 0;
@@ -971,9 +973,42 @@ export async function verticalInfo({
   // Le scelte: riquadri grandi nello spazio che resta
   const rowsArea = avail - (factsH ? factsH + 30 : 0);
   const rh = list.length ? Math.min(320, (rowsArea - gap * (list.length - 1)) / list.length) : 0;
-  const used = list.length ? rh * list.length + gap * (list.length - 1) : 0;
+  const tierH = tierList.length ? Math.min(700, rowsArea) : 0;
+  const main = list.length || tierList.length;
+  const used = list.length ? rh * list.length + gap * (list.length - 1) : tierH;
   // tutto il contenuto (scelte + informazioni) centrato nello spazio disponibile
-  let y0 = top + Math.max(0, (avail - used - (factsH ? factsH + (list.length ? 30 : 0) : 0)) / 2);
+  let y0 = top + Math.max(0, (avail - used - (factsH ? factsH + (main ? 30 : 0) : 0)) / 2);
+  if (tierList.length) {
+    // due rettangoli alti affiancati: icona, nome, numero grande, "membri" e la pillola in fondo
+    const tw = (R - X - gap) / 2;
+    tierList.forEach((t, i) => {
+      const x = X + i * (tw + gap), y = y0, cx = x + tw / 2, [c1, c2] = t.colors ?? colors;
+      if (t.highlight) { ctx.save(); ctx.shadowColor = c2; ctx.shadowBlur = 60; rr(ctx, x, y, tw, tierH, 48); ctx.fillStyle = 'rgba(22,22,30,1)'; ctx.fill(); ctx.restore(); }
+      panel(ctx, x, y, tw, tierH, { r: 48, fill: 'rgba(22,22,30,0.92)', edge: t.highlight ? 0.14 : 0.07 });
+      // velo colorato in alto
+      ctx.save(); rr(ctx, x, y, tw, tierH, 48); ctx.clip();
+      const v = ctx.createLinearGradient(0, y, 0, y + tierH * 0.6);
+      const [r1, g1, b1] = rgbOf(c1); v.addColorStop(0, `rgba(${r1},${g1},${b1},0.22)`); v.addColorStop(1, `rgba(${r1},${g1},${b1},0)`);
+      ctx.fillStyle = v; ctx.fillRect(x, y, tw, tierH); ctx.restore();
+      const k = tierH / 700; // tutto in proporzione all'altezza
+      iconBadge(ctx, t.icon, [c1, c2], cx - 60 * k, y + 50 * k, 120 * k, { round: true });
+      ctx.textAlign = 'center';
+      ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, t.title, tw - 60, 54 * k, 30, 'MontX'), cx, y + 250 * k);
+      ctx.fillStyle = dim(0.6); ctx.font = `${Math.round(34 * k)}px InterS`; ctx.fillText(t.pre ?? '', cx, y + 330 * k);
+      ctx.fillStyle = c1; ctx.fillText(shrinkText(ctx, t.big, tw - 60, 120 * k, 50, 'MontX'), cx, y + 450 * k);
+      ctx.fillStyle = dim(0.75); ctx.font = `${Math.round(36 * k)}px InterM`; ctx.fillText(t.post ?? '', cx, y + 505 * k);
+      if (t.pill) {
+        ctx.font = `${Math.round(32 * k)}px MontB`;
+        const pw = Math.min(tw - 60, ctx.measureText(t.pill).width + 64 * k), ph = 64 * k, py = y + 560 * k;
+        rr(ctx, cx - pw / 2, py, pw, ph, ph / 2);
+        if (t.highlight) { const g = ctx.createLinearGradient(cx - pw / 2, 0, cx + pw / 2, 0); g.addColorStop(0, c1); g.addColorStop(1, c2); ctx.fillStyle = g; } else ctx.fillStyle = dim(0.1);
+        ctx.fill();
+        ctx.fillStyle = t.highlight ? WHITE : dim(0.75); ctx.fillText(t.pill, cx, py + ph / 2 + 11 * k);
+        if (t.note) { ctx.fillStyle = dim(0.55); ctx.fillText(shrinkText(ctx, t.note, tw - 60, 30 * k, 20, 'InterM'), cx, py + ph + 50 * k); }
+      }
+      ctx.textAlign = 'left';
+    });
+  }
   list.forEach((r, i) => {
     const y = y0 + i * (rh + gap);
     panel(ctx, X, y, R - X, rh, { r: 48, fill: 'rgba(22,22,30,0.92)' });
@@ -992,7 +1027,7 @@ export async function verticalInfo({
   });
 
   if (info.length) {
-    let y = y0 + used + (list.length ? 30 : 0);
+    let y = y0 + used + (main ? 30 : 0);
     if (fHead) { subHeading(factsHeading, y + 40); y += fHead; }
     const bh = fRows.reduce((t, r) => t + r.h, 0);
     // un solo blocco, più scuro e senza bagliore: si legge come "informazioni", non come pulsanti
