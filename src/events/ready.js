@@ -18,6 +18,7 @@ import { startWeeklyTimer } from '../lib/weekly.js';
 import { startStreakTimer } from '../lib/streak.js';
 import { startTempVoice } from '../lib/tempvoice.js';
 import { publishAccountPanel } from '../lib/account.js';
+import { publishGamesPanel } from '../lib/games.js';
 
 export default {
   name: Events.ClientReady,
@@ -99,5 +100,10 @@ export default {
     await publishAccountPanel(guild)
       .then((r) => console.log(r.skipped ? `👤 Il mio account: ${r.skipped}` : `👤 Il mio account pubblicato in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
       .catch((err) => console.error('Il mio account:', err.message));
+
+    // Minigiochi: la prima volta crea "🎰・giochi" vicino a ・bots.
+    await publishGamesPanel(guild)
+      .then((r) => console.log(r.skipped ? `🎰 Giochi: ${r.skipped}` : `🎰 Giochi pubblicati in #${r.channel}`))
+      .catch((err) => console.error('Giochi:', err.message));
   },
 };

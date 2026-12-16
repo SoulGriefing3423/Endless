@@ -105,6 +105,24 @@ export const DEFAULTS = {
     payDailyLimit: 5000, // quante stelle si possono regalare al giorno
   },
 
+  // Minigiochi: si gioca con le stelle nel canale dei giochi; il forziere compare in chat.
+  games: {
+    channel: null, // se vuoto: "・giochi" (se non c'è lo crea il bot vicino a ・bots)
+    panelMessageId: null,
+    minBet: 10,
+    maxBet: 5000,
+    drop: {
+      enabled: true,
+      channel: null, // se vuoto: "・general"
+      minMinutes: 45, // tra un forziere e l'altro: almeno…
+      maxMinutes: 120, // …e al massimo (a caso nel mezzo)
+      minMessages: 15, // messaggi in chat dall'ultimo forziere
+      min: 50, // stelle nel forziere
+      max: 300,
+      lifetimeMinutes: 10, // dopo quanto sparisce se nessuno lo apre
+    },
+  },
+
   // Canale colori: pannello con le grafiche e i menu.
   colors: {
     channel: null, // se vuoto: il canale "colori" creato per ultimo (la copia)

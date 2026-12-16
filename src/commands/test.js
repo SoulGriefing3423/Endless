@@ -13,6 +13,7 @@ import { runWeekly } from '../lib/weekly.js';
 import { addDays, expireStreaks, forgetSeen, giorni, syncStreakRoles } from '../lib/streak.js';
 import { publishAccountPanel } from '../lib/account.js';
 import { publishStaffRules } from '../lib/staffrules.js';
+import { dropChannel, publishGamesPanel, spawnChest } from '../lib/games.js';
 
 const reply = (i, text) => {
   const payload = { embeds: [tag(new EmbedBuilder(), 'test').setColor(0x8a90b8).setDescription(text)], flags: MessageFlags.Ephemeral };
@@ -39,6 +40,9 @@ export default {
       .addBooleanOption((o) => o.setName('perdi').setDescription('Invece: fai finire subito una streak di quei giorni (arriva il DM di fine streak)')))
     .addSubcommand((s) => s.setName('staff').setDescription('Ripubblica il regolamento dello staff'))
     .addSubcommand((s) => s.setName('account').setDescription('Ripubblica il pannello del canale "il mio account"'))
+    .addSubcommand((s) => s.setName('giochi').setDescription('Ripubblica il pannello del canale dei giochi'))
+    .addSubcommand((s) => s.setName('forziere').setDescription('Fa comparire subito un forziere in chat')
+      .addIntegerOption((o) => o.setName('stelle').setDescription('Quante stelle dentro (di base a caso)').setMinValue(1).setMaxValue(100000)))
     .addSubcommand((s) => s.setName('classifica').setDescription('La classifica settimanale: anteprima solo per te, o pubblicala adesso')
       .addBooleanOption((o) => o.setName('pubblica').setDescription('Pubblica davvero: ruoli, stelle e XP della settimana azzerati (di base no)')))
     .addSubcommand((s) => s.setName('reset').setDescription('Ti rimette a zero: livello, stelle, giornaliero e ban finto'))
@@ -129,6 +133,18 @@ export default {
       await i.deferReply({ flags: MessageFlags.Ephemeral });
       const r = await publishAccountPanel(i.guild, { force: true });
       return reply(i, `${e.spunta} Pannello pubblicato in **#${r.channel}**${r.created ? ' (canale creato adesso)' : ''}.`);
+    }
+    if (sub === 'giochi') {
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
+      const r = await publishGamesPanel(i.guild, { force: true });
+      return reply(i, r.skipped ? `${e.attenzione} ${r.skipped}` : `${e.spunta} Pannello dei giochi pubblicato in **#${r.channel}**.`);
+    }
+    if (sub === 'forziere') {
+      const channel = dropChannel(i.guild);
+      if (!channel) return reply(i, `${e.attenzione} Non trovo la chat dove far comparire il forziere.`);
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
+      await spawnChest(channel, i.options.getInteger('stelle'));
+      return reply(i, `${e.spunta} Forziere comparso in ${channel}: il primo che lo apre vince.`);
     }
     if (sub === 'reset') {
       await i.deferReply({ flags: MessageFlags.Ephemeral });

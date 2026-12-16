@@ -364,6 +364,23 @@ function topicIcon(ctx, kind, x, y, s) {
   } else if (kind === 'users') {
     ctx.arc(-14, -16, 16, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(-44, 38); ctx.quadraticCurveTo(-44, 6, -14, 6); ctx.quadraticCurveTo(16, 6, 16, 38); ctx.closePath(); ctx.fill();
     ctx.beginPath(); ctx.arc(22, -24, 13, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(28, 0); ctx.quadraticCurveTo(46, 2, 46, 28); ctx.stroke();
+  } else if (kind === 'dice') {
+    ctx.roundRect(-40, -40, 80, 80, 18); ctx.stroke();
+    ctx.beginPath(); for (const [dx, dy] of [[-18, -18], [18, -18], [0, 0], [-18, 18], [18, 18]]) { ctx.moveTo(dx + 7, dy); ctx.arc(dx, dy, 7, 0, 7); } ctx.fill();
+  } else if (kind === 'cards') {
+    ctx.save(); ctx.rotate(-0.22); ctx.roundRect(-44, -38, 52, 74, 10); ctx.stroke(); ctx.restore();
+    ctx.beginPath(); ctx.save(); ctx.rotate(0.12); ctx.roundRect(-6, -40, 52, 74, 10); ctx.fill(); ctx.restore();
+  } else if (kind === 'coin') {
+    ctx.arc(0, 0, 42, 0, 7); ctx.stroke(); ctx.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 9 : 22; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r + 2); }
+    ctx.closePath(); ctx.fill();
+  } else if (kind === 'slot') {
+    ctx.roundRect(-44, -34, 88, 68, 14); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-15, -22); ctx.lineTo(-15, 22); ctx.moveTo(15, -22); ctx.lineTo(15, 22); ctx.stroke();
+    ctx.beginPath(); for (const dx of [-30, 0, 30]) { ctx.moveTo(dx + 7, 0); ctx.arc(dx, 0, 7, 0, 7); } ctx.fill();
+  } else if (kind === 'chest') {
+    ctx.roundRect(-42, -8, 84, 46, 8); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-42, -8); ctx.quadraticCurveTo(-42, -40, 0, -40); ctx.quadraticCurveTo(42, -40, 42, -8); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(-9, -12, 18, 22, 4); ctx.fill();
   } else if (kind === 'radar') {
     ctx.arc(0, 0, 42, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 22, 0, 7); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(30, -30); ctx.stroke(); ctx.beginPath(); ctx.arc(0, 0, 7, 0, 7); ctx.fill();
