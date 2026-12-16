@@ -924,14 +924,16 @@ export async function verticalCover({ logo, title, kicker, icon: kind = 'sparkle
 }
 
 // Seconda immagine: righe grandi con l'icona in un cerchio (come "Ben atterrato/a" della guida).
-// { rows: [{ icon, colors, title, text }], footer?, heading? (titoletto in alto, es. "REQUISITI") }
-export async function verticalInfo({ rows, footer = null, heading = null, colors = ['#6f7bff', '#4752e0'] }) {
+// { rows: [{ icon, colors, title, text }], footer?, heading? (titoletto in alto, es. "REQUISITI"),
+//   steps? (fino a 3 passaggi numerati in fondo, staccati dalle righe: non sembrano un'altra opzione) }
+export async function verticalInfo({ rows, footer = null, heading = null, steps = null, colors = ['#6f7bff', '#4752e0'] }) {
   const W = VW, H = VH, X = 60, R = W - 60;
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
   background(ctx, W, H, { grid: true, beam: false, tint: rgbOf(colors[0]) });
   glowAt(ctx, W, H, 700, rgbOf(colors[1]), 0.3);
   const list = rows.slice(0, 5);
-  const gap = 26, top = heading ? 160 : 60, bottom = footer ? 150 : 60;
+  const stepsH = steps?.length ? 250 : 0;
+  const gap = 26, top = heading ? 160 : 60, bottom = (footer ? 150 : 60) + stepsH;
   if (heading) {
     ctx.textAlign = 'center'; ctx.fillStyle = colors[0];
     ctx.fillText(shrinkText(ctx, heading, W - 160, 60, 36, 'MontX'), W / 2, 115); ctx.textAlign = 'left';
@@ -954,6 +956,24 @@ export async function verticalInfo({ rows, footer = null, heading = null, colors
     ctx.fillStyle = dim(0.7); ctx.font = '34px InterM';
     lines.forEach((l, k) => ctx.fillText(l, tx, by + 50 + 16 + 34 + k * 46));
   });
+  if (stepsH) {
+    // "Come funziona": niente riquadro, solo cerchi numerati uniti da una linea
+    const sy = H - bottom + 30, list2 = steps.slice(0, 3), n = list2.length, step = 330;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = dim(0.5); ctx.font = '30px MontX'; ctx.fillText('COME FUNZIONA', W / 2, sy + 40);
+    const cy = sy + 110, x0 = W / 2 - ((n - 1) * step) / 2;
+    ctx.strokeStyle = dim(0.18); ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x0, cy); ctx.lineTo(x0 + (n - 1) * step, cy); ctx.stroke();
+    list2.forEach((t, i) => {
+      const cx = x0 + i * step;
+      ctx.save(); ctx.shadowColor = colors[1]; ctx.shadowBlur = 30;
+      ctx.beginPath(); ctx.arc(cx, cy, 38, 0, 7);
+      const g = ctx.createLinearGradient(cx - 38, cy - 38, cx + 38, cy + 38); g.addColorStop(0, colors[0]); g.addColorStop(1, colors[1]);
+      ctx.fillStyle = g; ctx.fill(); ctx.restore();
+      ctx.fillStyle = WHITE; ctx.font = '40px MontX'; ctx.fillText(String(i + 1), cx, cy + 14);
+      ctx.fillStyle = dim(0.8); ctx.fillText(shrinkText(ctx, t, step - 30, 32, 24, 'InterS'), cx, cy + 92);
+    });
+    ctx.textAlign = 'left';
+  }
   if (footer) {
     ctx.textAlign = 'center'; ctx.fillStyle = dim(0.55); ctx.fillText(shrinkText(ctx, footer, W - 140, 34, 24, 'InterS'), W / 2, H - 70); ctx.textAlign = 'left';
   }

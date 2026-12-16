@@ -522,9 +522,9 @@ export function panelButtons() {
 const ORANGE = ['#ffb547', '#e2821b'];
 const TICKET_TEXT = {
   supporto: 'Domande e problemi, con il server o con il bot.',
-  segnalazione: 'Qualcuno infrange le regole? Apri e porta le prove.',
-  partnership: 'Il bot controlla da solo il vostro invito. Prima leggete i requisiti.',
-  premi: 'Riscatta un perk, un ruolo o un premio che hai vinto.',
+  segnalazione: 'Qualcuno infrange le regole? Porta le prove.',
+  partnership: 'Il bot controlla da solo il vostro invito.',
+  premi: 'Riscatta un perk, un ruolo o un premio vinto.',
 };
 
 async function panelPayload(guild) {
@@ -538,10 +538,8 @@ async function panelPayload(guild) {
     info: {
       colors: ORANGE, heading: 'SCEGLI IL TICKET',
       footer: 'Un ticket per tipo alla volta · alla fine ricevi la trascrizione',
-      rows: [
-        ...Object.entries(TYPES).map(([k, t]) => ({ icon: t.art, colors: t.tile, title: t.name, text: TICKET_TEXT[k] ?? t.about })),
-        { icon: 'lock', colors: ['#8a90b8', '#3a3f5c'], title: 'Solo tu e lo staff', text: 'Rispondi a due domande: lo staff sa già di cosa si parla.' },
-      ],
+      rows: Object.entries(TYPES).map(([k, t]) => ({ icon: t.art, colors: t.tile, title: t.name, text: TICKET_TEXT[k] ?? t.about })),
+      steps: ['Premi il pulsante', 'Rispondi a 2 domande', 'Parli con lo staff'],
     },
   };
   const [cover, info] = await Promise.all([verticalCover(spec.cover), verticalInfo(spec.info)]);
