@@ -924,14 +924,18 @@ export async function verticalCover({ logo, title, kicker, icon: kind = 'sparkle
 }
 
 // Seconda immagine: righe grandi con l'icona in un cerchio (come "Ben atterrato/a" della guida).
-// { rows: [{ icon, colors, title, text }], footer? }
-export async function verticalInfo({ rows, footer = null, colors = ['#6f7bff', '#4752e0'] }) {
+// { rows: [{ icon, colors, title, text }], footer?, heading? (titoletto in alto, es. "REQUISITI") }
+export async function verticalInfo({ rows, footer = null, heading = null, colors = ['#6f7bff', '#4752e0'] }) {
   const W = VW, H = VH, X = 60, R = W - 60;
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
   background(ctx, W, H, { grid: true, beam: false, tint: rgbOf(colors[0]) });
   glowAt(ctx, W, H, 700, rgbOf(colors[1]), 0.3);
   const list = rows.slice(0, 5);
-  const gap = 26, top = 60, bottom = footer ? 150 : 60;
+  const gap = 26, top = heading ? 160 : 60, bottom = footer ? 150 : 60;
+  if (heading) {
+    ctx.textAlign = 'center'; ctx.fillStyle = colors[0];
+    ctx.fillText(shrinkText(ctx, heading, W - 160, 60, 36, 'MontX'), W / 2, 115); ctx.textAlign = 'left';
+  }
   const rh = (H - top - bottom - gap * (list.length - 1)) / list.length;
   list.forEach((r, i) => {
     const y = top + i * (rh + gap);

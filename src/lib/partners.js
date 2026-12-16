@@ -18,12 +18,12 @@ import { all, get, loadFile, run, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText, channelUrl } from './channels.js';
 import { freshChannel } from './relocate.js';
-import { bannerFile, tag } from './banners.js';
-import { panelCover } from './cards.js';
+import { tag } from './banners.js';
+import { verticalCover, verticalInfo } from './cards.js';
 import { logChannel } from './security.js';
 import { e } from './theme.js';
 
-const LAYOUT = 'v1';
+const LAYOUT = 'v2';
 const HOUR = 3_600_000;
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const fmt = (n) => Number(n ?? 0).toLocaleString('it-IT');
@@ -435,49 +435,63 @@ export async function managerStats(days = 30) {
 
 // ─── Pannelli: requisiti e descrizione ────────────────────────────────────
 
+// Come la guida turistica: copertina, requisiti e livelli in tre immagini verticali grandi.
+const GREEN = ['#2fd5a0', '#159b74'];
+const plain = (text) => String(text ?? '').replace(/[^\p{L}\p{N} '-]/gu, '').replace(/\s+/g, ' ').trim();
+
 async function requirementsPayload(guild) {
   const s = getSettings('partners');
   const ping = pingRole(guild);
   const { ticketPanelChannel } = await import('./tickets.js');
   const ticket = (await ticketPanelChannel(guild).catch(() => ({})))?.channel;
   const max = fmt(s.level2Members - 1);
-  const cover = await panelCover({
-    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: 'Endless  —  Partnership', title: 'Partnership.', dot: '#2fd5a0',
-    lines: ['Il bot controlla da solo il vostro invito e il server:', 'a un Partner Manager resta solo da approvare.'],
-    tiles: [
-      { name: 'Livello 1', sub: `Fino a ${max} membri`, colors: ['#6f7bff', '#4752e0'], icon: 'users' },
-      { name: 'Livello 2', sub: `Da ${fmt(s.level2Members)} membri · ping`, colors: ['#a77bff', '#7344e0'], icon: 'star' },
-      { name: 'Controllo', sub: `Inviti verificati ogni ${s.checkHours} ore`, colors: ['#2fd5a0', '#159b74'], icon: 'radar' },
-    ],
-  });
-  const container = new ContainerBuilder().setAccentColor(0x159b74)
-    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://partnership.png')))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent([
-      '## Partnership',
-      'Volete fare partnership con Endless? Premete **Richiedi una partnership**: si apre un ticket, il bot controlla da solo invito e requisiti e un Partner Manager deve solo approvare.',
-      '',
-      '### Requisiti',
-      `${e.verificato} Un invito **permanente** al vostro server`,
-      `${e.verificato} Una descrizione con il vostro invito, al massimo 2000 caratteri`,
-      `${e.verificato} Niente server NSFW o contro i Termini di Discord`,
-      `${e.verificato} La nostra descrizione pubblicata nel vostro canale partnership`,
-      ...(s.minMembers > 0 ? [`${e.verificato} Almeno ${fmt(s.minMembers)} membri`] : []),
-      '',
-      '### Livelli',
-      `${e.stella} **Livello 1** · fino a ${max} membri · senza ping`,
-      `${e.corona} **Livello 2** · da ${fmt(s.level2Members)} membri · con ping${ping ? ` ${ping}` : ''}`,
-    ].join('\n')))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Gli inviti si ricontrollano ogni ${s.checkHours} ore: se il vostro smette di funzionare avete ${s.graceHours} ore per mandarne uno nuovo con /partner invito, poi la partnership si toglie da sola.`))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
+  const pingName = ping ? plain(ping.name) : '';
+  const spec = {
+    cover: {
+      logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Partnership', icon: 'link', colors: GREEN,
+      lines: ['Il bot controlla da solo invito e server:', 'al Partner Manager resta solo da approvare.'],
+    },
+    rules: {
+      colors: GREEN, heading: 'REQUISITI',
+      footer: 'Premete «Richiedi una partnership»: si apre un ticket',
+      rows: [
+        { icon: 'link', colors: GREEN, title: 'Invito permanente', text: 'Un invito al vostro server che non scade mai.' },
+        { icon: 'doc', colors: ['#6f7bff', '#4752e0'], title: 'La vostra descrizione', text: 'Con il vostro invito dentro, al massimo 2000 caratteri.' },
+        { icon: 'shield', colors: ['#ff6b8a', '#d9346a'], title: 'Server pulito', text: 'Niente NSFW e niente contro i Termini di Discord.' },
+        { icon: 'chat', colors: ['#ffb547', '#e2821b'], title: 'La nostra descrizione', text: 'Pubblicata nel vostro canale delle partnership.' },
+        ...(s.minMembers > 0 ? [{ icon: 'users', colors: ['#a77bff', '#7344e0'], title: 'Membri', text: `Almeno ${fmt(s.minMembers)} membri nel vostro server.` }] : []),
+      ],
+    },
+    levels: {
+      colors: GREEN, heading: 'LIVELLI E CONTROLLI',
+      rows: [
+        { icon: 'users', colors: ['#6f7bff', '#4752e0'], title: 'Livello 1', text: `Fino a ${max} membri: pubblichiamo senza ping.` },
+        { icon: 'star', colors: ['#a77bff', '#7344e0'], title: 'Livello 2', text: `Da ${fmt(s.level2Members)} membri: pubblichiamo con il ping${pingName ? ` @${pingName}` : ''}.` },
+        { icon: 'radar', colors: GREEN, title: 'Controllo inviti', text: `Il bot ricontrolla il vostro invito ogni ${s.checkHours} ore.` },
+        { icon: 'clock', colors: ['#ff6b8a', '#d9346a'], title: 'Invito rotto', text: `Avete ${s.graceHours} ore per mandarne uno nuovo con /partner invito.` },
+      ],
+    },
+  };
+  const [cover, rules, levels] = await Promise.all([verticalCover(spec.cover), verticalInfo(spec.rules), verticalInfo(spec.levels)]);
+  const gallery = (name, alt) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`).setDescription(alt));
+  const components = [
+    gallery('partnership.png', 'Partnership con Endless'),
+    gallery('partnership-requisiti.png', 'Requisiti per la partnership'),
+    gallery('partnership-livelli.png', 'Livelli e controlli delle partnership'),
+    new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('ticket:open:partnership').setLabel('Richiedi una partnership').setStyle(ButtonStyle.Success).setEmoji(e.partner),
       ...(ticket ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(channelUrl(guild, ticket)).setLabel('Altri ticket')] : []),
-    ))
-    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://banner-partnership.png')));
+    ),
+  ];
+  const { logo, ...stable } = spec.cover;
   return {
-    flags: MessageFlags.IsComponentsV2, components: [container], allowedMentions: { parse: [] },
-    files: [new AttachmentBuilder(cover, { name: 'partnership.png' }), bannerFile('partnership')],
-    version: createHash('sha1').update(LAYOUT + JSON.stringify(container.toJSON())).digest('hex'),
+    flags: MessageFlags.IsComponentsV2, components, allowedMentions: { parse: [] },
+    files: [
+      new AttachmentBuilder(cover, { name: 'partnership.png' }),
+      new AttachmentBuilder(rules, { name: 'partnership-requisiti.png' }),
+      new AttachmentBuilder(levels, { name: 'partnership-livelli.png' }),
+    ],
+    version: createHash('sha1').update(LAYOUT + JSON.stringify([stable, spec.rules, spec.levels, components.map((c) => c.toJSON())])).digest('hex'),
   };
 }
 

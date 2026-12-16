@@ -15,10 +15,10 @@ import {
 import { createHash } from 'node:crypto';
 import { all, get, loadFile, run, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
-import { findText } from './channels.js';
+import { channelUrl, findText } from './channels.js';
 import { freshChannel } from './relocate.js';
 import { bannerFile, tag } from './banners.js';
-import { panelCover } from './cards.js';
+import { verticalCover, verticalInfo } from './cards.js';
 import { e } from './theme.js';
 import { logChannel } from './security.js';
 import { fetchAll, saveTranscript, transcriptHtml } from './transcript.js';
@@ -26,7 +26,7 @@ import { colorsChannel } from './colors.js';
 import { jailChannel } from './jail.js';
 import { fmtMs } from './rules.js';
 
-const LAYOUT = 'v1';
+const LAYOUT = 'v2';
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const quote = (text) => String(text).trim().split('\n').map((l) => `> ${l}`).join('\n');
 const HOUR = 3_600_000;
@@ -518,32 +518,43 @@ export function panelButtons() {
     new ButtonBuilder().setCustomId(`ticket:open:${key}`).setLabel(t.name).setStyle(ButtonStyle.Secondary).setEmoji(e[t.icon])));
 }
 
+// Come la guida turistica: due immagini verticali grandi e i pulsanti sotto, niente riquadro.
+const ORANGE = ['#ffb547', '#e2821b'];
+const TICKET_TEXT = {
+  supporto: 'Domande e problemi, con il server o con il bot.',
+  segnalazione: 'Qualcuno infrange le regole? Apri e porta le prove.',
+  partnership: 'Il bot controlla da solo il vostro invito. Prima leggete i requisiti.',
+  premi: 'Riscatta un perk, un ruolo o un premio che hai vinto.',
+};
+
 async function panelPayload(guild) {
   const { requirementsChannel } = await import('./partners.js');
   const req = requirementsChannel(guild);
-  const cover = await panelCover({
-    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: 'Endless  —  Ticket', title: 'Ticket.', dot: '#ffb547',
-    lines: ['Scegli qui sotto di cosa hai bisogno: si apre un canale', 'privato, solo tra te e lo staff.'],
-    tiles: Object.values(TYPES).map((t) => ({ name: t.name, sub: t.sub, colors: t.tile, icon: t.art })),
-  });
-  const list = Object.entries(TYPES).map(([k, t]) => `${e[t.icon]} **${t.name}** · ${k === 'partnership' && req ? `${t.about}: prima leggete i requisiti in ${req}` : t.about}`);
-  const container = new ContainerBuilder().setAccentColor(0xe2821b)
-    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://ticket.png')))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent([
-      '## Ticket',
-      'Hai bisogno dello staff? Premi il pulsante giusto e rispondi a due domande: si apre un canale privato e lo staff sa già di cosa si parla.',
-      '',
-      ...list,
-    ].join('\n')))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Un ticket per tipo alla volta. Alla chiusura ricevi in privato la trascrizione e puoi dare un voto.`))
-    .addActionRowComponents(panelButtons())
-    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://banner-ticket.png')));
+  const spec = {
+    cover: {
+      logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Ticket', icon: 'ticket', colors: ORANGE,
+      lines: ['Hai bisogno dello staff?', 'Scegli qui sotto: si apre un canale privato.'],
+    },
+    info: {
+      colors: ORANGE, heading: 'SCEGLI IL TICKET',
+      footer: 'Un ticket per tipo alla volta · alla fine ricevi la trascrizione',
+      rows: [
+        ...Object.entries(TYPES).map(([k, t]) => ({ icon: t.art, colors: t.tile, title: t.name, text: TICKET_TEXT[k] ?? t.about })),
+        { icon: 'lock', colors: ['#8a90b8', '#3a3f5c'], title: 'Solo tu e lo staff', text: 'Rispondi a due domande: lo staff sa già di cosa si parla.' },
+      ],
+    },
+  };
+  const [cover, info] = await Promise.all([verticalCover(spec.cover), verticalInfo(spec.info)]);
+  const row = panelButtons();
+  if (req) row.addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(channelUrl(guild, req)).setLabel('Requisiti partner'));
+  const gallery = (name, alt) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`).setDescription(alt));
+  const components = [gallery('ticket.png', 'Ticket di Endless'), gallery('ticket-tipi.png', 'Scegli il ticket: Supporto, Segnalazione, Partnership, Premi'), row];
+  const { logo, ...stable } = spec.cover;
   return {
     flags: MessageFlags.IsComponentsV2,
-    components: [container],
-    files: [new AttachmentBuilder(cover, { name: 'ticket.png' }), bannerFile('ticket')],
-    version: createHash('sha1').update(LAYOUT + JSON.stringify(container.toJSON())).digest('hex'),
+    components,
+    files: [new AttachmentBuilder(cover, { name: 'ticket.png' }), new AttachmentBuilder(info, { name: 'ticket-tipi.png' })],
+    version: createHash('sha1').update(LAYOUT + JSON.stringify([stable, spec.info, components.map((c) => c.toJSON())])).digest('hex'),
   };
 }
 
