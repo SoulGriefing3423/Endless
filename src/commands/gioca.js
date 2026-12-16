@@ -1,7 +1,7 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { checkChannel, readBet } from '../lib/games.js';
 import { fail } from '../lib/commandUtils.js';
-import { runGame } from '../components/game.js';
+import { deliver } from '../components/game.js';
 
 const bet = (s) => s.addStringOption((o) => o.setName('puntata').setDescription('Quante stelle: un numero, «metà» o «tutto»').setRequired(true).setMaxLength(12));
 
@@ -18,12 +18,8 @@ export default {
       await checkChannel(interaction);
       const game = interaction.options.getSubcommand();
       const amount = await readBet(interaction.options.getString('puntata'), interaction.user.id);
-      const work = runGame(interaction, game, amount, interaction.options.getString('scelta'));
-      work.catch(() => {});
-      await interaction.deferReply();
-      const { payload, table } = await work;
-      const msg = await interaction.editReply(payload);
-      if (table) table.message = msg;
+      // dal canale dei giochi si gioca al proprio tavolo (thread privato)
+      await deliver(interaction, game, amount, interaction.options.getString('scelta'));
     } catch (err) {
       if (err.userMessage) return fail(interaction, err.userMessage);
       throw err;

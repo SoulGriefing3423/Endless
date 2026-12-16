@@ -1,5 +1,9 @@
 import { SlashCommandBuilder } from 'discord.js';
+import { MessageFlags } from 'discord.js';
 import { checkChannel, createDuel, readBet, who } from '../lib/games.js';
+import { addGuest, isGameThread, tableThread, threadRow } from '../lib/gamethreads.js';
+import { getSettings } from '../lib/settings.js';
+import { e } from '../lib/theme.js';
 import { fail } from '../lib/commandUtils.js';
 
 export default {
@@ -14,8 +18,25 @@ export default {
       const target = interaction.options.getUser('utente');
       const raw = interaction.options.getString('puntata');
       const bet = raw ? await readBet(raw, interaction.user.id) : 0;
-      const member = interaction.options.getMember('utente');
-      const { duel, payload } = await createDuel(who(interaction.user, interaction.member), { ...who(target, member), bot: target.bot }, interaction.options.getString('gioco'), bet);
+      if (target.bot) return fail(interaction, 'I bot non giocano: sfida una persona.');
+      if (target.id === interaction.user.id) return fail(interaction, 'Non puoi sfidare te stesso/a.');
+      const member = await interaction.guild?.members?.fetch(target.id).catch(() => null) ?? interaction.options.getMember('utente');
+      const game = interaction.options.getString('gioco');
+      const challenger = who(interaction.user, interaction.member), rival = { ...who(target, member), bot: false };
+
+      // Dal canale dei giochi: thread della sfida, ci entra anche l'avversario.
+      if (interaction.channelId === getSettings('games').channel) {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const thread = await tableThread(interaction.guild, interaction.user, interaction.member, 'duel');
+        await addGuest(thread, member);
+        const { duel, payload } = await createDuel(challenger, rival, game, bet);
+        duel.message = await thread.send(payload);
+        return interaction.editReply({ content: `${e.spunta} Sfida lanciata qui: ${thread}` });
+      }
+      // Già nel proprio thread delle sfide: l'avversario entra qui.
+      const row = isGameThread(interaction.channel) ? await threadRow(interaction.channelId) : null;
+      if (row?.kind === 'duel' && row.owner_id === interaction.user.id) await addGuest(interaction.channel, member);
+      const { duel, payload } = await createDuel(challenger, rival, game, bet);
       await interaction.deferReply();
       duel.message = await interaction.editReply(payload);
     } catch (err) {

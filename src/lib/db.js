@@ -59,6 +59,10 @@ const SCHEMA = (pg) => {
   CREATE TABLE IF NOT EXISTS game_escrow (
     game_key TEXT NOT NULL, user_id TEXT NOT NULL, amount ${big} NOT NULL, created_at ${big} NOT NULL
   );
+  -- Minigiochi: i tavoli (thread privati) di ogni giocatore; si cancellano dopo giorni senza giocare.
+  CREATE TABLE IF NOT EXISTS game_threads (
+    thread_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, kind TEXT NOT NULL, guest_id TEXT, last_at ${big} NOT NULL
+  );
   -- Streak: giorni di fila in cui hai scritto in chat (days/frozen = ultimi giorni, JSON).
   CREATE TABLE IF NOT EXISTS streaks (
     user_id TEXT PRIMARY KEY, current INTEGER NOT NULL DEFAULT 0, best INTEGER NOT NULL DEFAULT 0, last_day TEXT,

@@ -20,6 +20,7 @@ import { startStreakTimer } from '../lib/streak.js';
 import { startTempVoice } from '../lib/tempvoice.js';
 import { publishAccountPanel } from '../lib/account.js';
 import { publishGamesPanel, refundOpenGames } from '../lib/games.js';
+import { startThreadSweeper } from '../lib/gamethreads.js';
 
 export default {
   name: Events.ClientReady,
@@ -108,6 +109,7 @@ export default {
     await publishGamesPanel(guild)
       .then((r) => console.log(r.skipped ? `🎰 Giochi: ${r.skipped}` : `🎰 Giochi pubblicati in #${r.channel}`))
       .catch((err) => console.error('Giochi:', err.message));
+    startThreadSweeper(client); // tavoli fermi da 2 giorni: via
 
     // Changelog: le novità di questo aggiornamento (solo quelle non ancora pubblicate).
     await publishChangelog(guild)

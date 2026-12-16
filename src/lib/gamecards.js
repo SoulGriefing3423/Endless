@@ -465,13 +465,15 @@ export async function blackjackCard({ bet, dealer, player, hideDealer, dealerTot
 
 // Sasso, carta, forbici: due giocatori uno contro l'altro.
 // a/b = { name, avatar, choice?, ready }; phase: 'invite' | 'choose' | 'done'
-export async function duelCard({ a, b, bet, phase, winner = null, title = 'Sasso, carta, forbici', hands = true }) {
+// phase 'setup': la sfida si sta preparando (b = { name: '?' }), headline e note dicono cosa fare.
+export async function duelCard({ a, b, bet, phase, winner = null, title = 'Sasso, carta, forbici', hands = true, headline = null, note = null }) {
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
   stage(ctx, { dome: 470 });
   topBar(ctx, title, null);
   pot(ctx, bet ? 'In palio' : 'Sfida', bet ? bet * 2 : 0, 180, { color: bet ? WHITE : 'rgba(0,0,0,0)' });
-  if (!bet) { ctx.textAlign = 'center'; ctx.fillStyle = WHITE; font(ctx, 110, 'InterS'); ctx.fillText('Amichevole', W / 2, 340); ctx.textAlign = 'left'; }
+  if (!bet) { ctx.textAlign = 'center'; ctx.fillStyle = WHITE; font(ctx, 110, 'InterS'); ctx.fillText(headline ?? 'Amichevole', W / 2, 340); ctx.textAlign = 'left'; }
   const status = (p, other) => {
+    if (phase === 'setup') return p === a ? { text: 'Sfida', color: VIOLET, ring: '#7344e0' } : { text: 'Chi sfidi?', color: GOLD, ring: '#b8720f' };
     if (phase === 'invite') return p === a ? { text: 'Sfida', color: VIOLET, ring: '#7344e0' } : { text: 'Deve accettare', color: GOLD, ring: '#b8720f' };
     if (phase === 'expired') return { text: 'Scaduta', color: dim(0.6), ring: '#4a4f72' };
     if (phase === 'declined') return p === a ? { text: 'Sfida', color: dim(0.6), ring: '#4a4f72' } : { text: 'Ha rifiutato', color: RED, ring: '#d9346a' };
@@ -499,7 +501,7 @@ export async function duelCard({ a, b, bet, phase, winner = null, title = 'Sasso
   ctx.textAlign = 'center'; ctx.fillStyle = dim(0.3); font(ctx, 54, 'MontX'); ctx.fillText('VS', W / 2, hands ? 1100 : 740);
   if (!hands) {
     ctx.fillStyle = dim(0.6); font(ctx, 40, 'InterM');
-    ctx.fillText(phase === 'invite' ? 'Chi vince prende tutto il piatto' : phase === 'declined' ? 'Sfida rifiutata' : 'Nessuno ha accettato in tempo', W / 2, 1100);
+    ctx.fillText(note ?? (phase === 'invite' ? 'Chi vince prende tutto il piatto' : phase === 'declined' ? 'Sfida rifiutata' : 'Nessuno ha accettato in tempo'), W / 2, 1100);
   }
   ctx.textAlign = 'left';
   return encode(c);

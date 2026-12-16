@@ -3,7 +3,8 @@
 // compare in chat. Ogni messaggio è un'immagine grande con i pulsanti sotto.
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, MediaGalleryBuilder,
-  MediaGalleryItemBuilder, MessageFlags, ModalBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle,
+  MediaGalleryItemBuilder, MessageFlags, ModalBuilder, OverwriteType, PermissionFlagsBits, TextDisplayBuilder, TextInputBuilder,
+  TextInputStyle, UserSelectMenuBuilder,
 } from 'discord.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { all, run, loadFile, saveFile } from './db.js';
@@ -18,7 +19,7 @@ import { blackjackCard, chestCard, coinCard, diceCard, duelCard, slotCard, trisC
 const cfg = () => getSettings('games');
 const rand = (min, max) => Math.floor(min + Math.random() * (max - min + 1));
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
-const LAYOUT = 'v1';
+const LAYOUT = 'v2'; // v2: si gioca nei thread, pulsante Sfida
 
 export class GameError extends Error {
   constructor(message) { super(message); this.userMessage = message; }
@@ -117,8 +118,12 @@ function againRow(userId, game, bet, choice = '') {
     btn(`game:again:${userId}:${game}:${bet}:${choice}`, 'Rigioca', ButtonStyle.Primary, '🔁'),
     btn(`game:again:${userId}:${game}:${bet * 2}:${choice}`, `Raddoppia (${fmt(bet * 2)})`, ButtonStyle.Secondary, '✖️', bet * 2 > max),
     ...(game === 'moneta' ? [btn(`game:again:${userId}:moneta:${bet}:${choice === 'testa' ? 'croce' : 'testa'}`, choice === 'testa' ? 'Punta su croce' : 'Punta su testa')] : []),
+    closeButton(),
   );
 }
+
+// "Chiudi": cancella il tavolo (il thread) quando hai finito di giocare.
+export const closeButton = () => btn('game:close', 'Chiudi', ButtonStyle.Danger, '🚪');
 
 // ─── Canale dei giochi ────────────────────────────────────────────────────
 
@@ -145,7 +150,7 @@ export async function gamesChannel(guild, { create = false } = {}) {
 // Si gioca solo nel canale dei giochi (chi prova il bot può ovunque).
 export async function checkChannel(interaction) {
   const channel = interaction.guild && await gamesChannel(interaction.guild);
-  if (!channel || interaction.channelId === channel.id || isTester(interaction.member)) return;
+  if (!channel || interaction.channelId === channel.id || interaction.channel?.parentId === channel.id || isTester(interaction.member)) return;
   fail(`Si gioca in ${channel}.`);
 }
 
@@ -337,7 +342,7 @@ async function duelRender(d, { final = false } = {}) {
       const b = new ButtonBuilder().setCustomId(`game:d:t:${d.id}:${i}`).setStyle(mark === 'x' ? ButtonStyle.Primary : mark === 'o' ? ButtonStyle.Danger : ButtonStyle.Secondary).setDisabled(Boolean(mark) || final);
       return mark ? b.setEmoji(mark === 'x' ? '✖️' : '⭕') : b.setLabel(String(i + 1));
     })));
-    if (final) rows.push(new ActionRowBuilder().addComponents(btn(`game:d:rematch:${d.id}`, 'Rivincita', ButtonStyle.Primary, '🔁')));
+    if (final) rows.push(doneRow(d));
     return payload('tris.jpg', img, rows);
   }
   const img = await duelCard({
@@ -357,9 +362,46 @@ async function duelRender(d, { final = false } = {}) {
       btn(`game:d:rps:${d.id}:forbici`, 'Forbici', ButtonStyle.Secondary, '✂️'),
     )];
   } else if (d.phase === 'done') {
-    rows = [new ActionRowBuilder().addComponents(btn(`game:d:rematch:${d.id}`, 'Rivincita', ButtonStyle.Primary, '🔁'))];
+    rows = [doneRow(d)];
   }
   return payload('sfida.jpg', img, rows, { mention: d.phase === 'invite' ? [d.b.id] : null });
+}
+
+// Finita la sfida: rivincita, un'altra sfida (anche con un'altra persona) o chiudi.
+const doneRow = (d) => new ActionRowBuilder().addComponents(
+  btn(`game:d:rematch:${d.id}`, 'Rivincita', ButtonStyle.Primary, '🔁'),
+  btn('game:duel', 'Nuova sfida', ButtonStyle.Secondary, '⚔️'),
+  closeButton(),
+);
+
+// ─── Preparare una sfida (nel thread) ─────────────────────────────────────
+// 1. scegli il gioco → 2. la puntata (vuota = amichevole) → 3. chi sfidi.
+
+export async function duelSetupPayload(user, member) {
+  const img = await duelCard({ a: who(user, member), b: { id: '?', name: '?' }, bet: 0, phase: 'setup', title: 'Nuova sfida', hands: false, headline: 'Nuova sfida', note: 'Prima scegli il gioco qui sotto' });
+  return payload('sfida.jpg', img, [new ActionRowBuilder().addComponents(
+    btn(`game:dset:g:${user.id}:rps`, DUEL_GAMES.rps, ButtonStyle.Primary, '✂️'),
+    btn(`game:dset:g:${user.id}:tris`, DUEL_GAMES.tris, ButtonStyle.Primary, '⭕'),
+    closeButton(),
+  )]);
+}
+
+export function duelBetModal(userId, game) {
+  return new ModalBuilder().setCustomId(`game:dset:bet:${userId}:${game}`).setTitle(`${DUEL_GAMES[game]} · puntata`).addComponents(
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder().setCustomId('puntata').setLabel('Quante stelle a testa? (vuoto = amichevole)').setStyle(TextInputStyle.Short)
+        .setPlaceholder(`es. 100 (da ${fmt(cfg().minBet)} a ${fmt(cfg().maxBet)}), o lascia vuoto`).setRequired(false).setMaxLength(12),
+    ),
+  );
+}
+
+export async function duelPickPayload(user, member, game, bet) {
+  if (!DUEL_GAMES[game]) fail('Gioco non valido.');
+  const img = await duelCard({ a: who(user, member), b: { id: '?', name: '?' }, bet, phase: 'setup', title: DUEL_GAMES[game], hands: false, note: 'Scegli chi sfidare qui sotto' });
+  return payload('sfida.jpg', img, [
+    new ActionRowBuilder().addComponents(new UserSelectMenuBuilder().setCustomId(`game:dset:who:${user.id}:${game}:${bet}`).setPlaceholder('Chi vuoi sfidare?').setMinValues(1).setMaxValues(1)),
+    new ActionRowBuilder().addComponents(btn('game:duel:back', 'Cambia gioco', ButtonStyle.Secondary, '↩️'), closeButton()),
+  ]);
 }
 
 export async function createDuel(a, b, game, bet) {
@@ -560,11 +602,12 @@ async function panelPayload(guild) {
       { icon: 'dice', colors: ['#6f7bff', '#4752e0'], title: 'Dadi', text: 'Due dadi a testa contro il banco.' },
       { icon: 'slot', colors: ['#ff8fb1', '#e0457b'], title: 'Slot', text: 'Tre uguali: fino a 100 volte la puntata.' },
       { icon: 'cards', colors: ['#2fd5a0', '#159b74'], title: 'Blackjack', text: 'Arriva più vicino a 21 del banco senza sballare.' },
+      { icon: 'users', colors: ['#ff9b6b', '#e0602b'], title: 'Sfida qualcuno', text: 'Sasso carta forbici o tris contro qualcuno.' },
     ],
-    factsHeading: 'E POI',
+    factsHeading: 'COME FUNZIONA',
     facts: [
-      { icon: 'users', colors: VIOLET, title: 'Sfide', text: '/sfida: sasso carta forbici o tris contro qualcuno' },
-      { icon: 'chest', colors: ['#ffb547', '#e2821b'], title: 'Forziere', text: 'Ogni tanto in chat: il primo che lo apre vince' },
+      { icon: 'lock', colors: VIOLET, title: 'Il tuo tavolo', text: 'Si gioca in un thread privato che vedi solo tu' },
+      { icon: 'clock', colors: ['#8a90b8', '#3a3f5c'], title: 'Si chiude da solo', text: 'Con il pulsante Chiudi o dopo 2 giorni di pausa' },
     ],
     footer: `Puntate da ${fmt(minBet)} a ${fmt(maxBet)} stelle`,
   };
@@ -578,6 +621,7 @@ async function panelPayload(guild) {
       btn('game:bet:slot', 'Slot', ButtonStyle.Secondary, '🎰'),
       btn('game:bet:blackjack', 'Blackjack', ButtonStyle.Secondary, '🃏'),
     ),
+    new ActionRowBuilder().addComponents(btn('game:duel', 'Sfida qualcuno', ButtonStyle.Primary, '⚔️')),
   ];
   const { logo, ...stable } = cover;
   const version = createHash('sha1').update(LAYOUT + JSON.stringify([stable, info, components.map((c) => c.toJSON())])).digest('hex');
@@ -591,40 +635,52 @@ async function panelPayload(guild) {
 export async function publishGamesPanel(guild, { force = false } = {}) {
   const channel = await gamesChannel(guild, { create: true });
   if (!channel) return { skipped: 'canale dei giochi non trovato' };
+  const locked = await lockGamesChannel(channel).catch((err) => { console.error('Canale dei giochi:', err.message); return 0; });
   const { version, ...p } = await panelPayload(guild);
   const meta = JSON.parse((await loadFile('meta/giochi-panel'))?.toString() ?? 'null');
   const old = cfg().panelMessageId ? await channel.messages.fetch(cfg().panelMessageId).catch(() => null) : null;
-  if (!force && old && meta?.version === version) return { skipped: 'già aggiornato', channel: channel.name };
+  if (locked) await clearOldMessages(channel, old?.id).catch(() => {});
+  if (!force && old && meta?.version === version) return { skipped: locked ? 'già aggiornato (canale chiuso)' : 'già aggiornato', channel: channel.name };
   const msg = old ? await old.edit({ ...p, attachments: [] }) : await channel.send(p);
   updateSettings('games', (v) => { v.panelMessageId = msg.id; });
   await saveFile('meta/giochi-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
   return { published: true, channel: channel.name };
 }
 
-// Il pannello resta sempre l'ultimo messaggio: quando nel canale non si gioca
-// da un po', il vecchio si cancella e se ne manda uno nuovo in fondo.
-export const PANEL_BUMP_MS = 60_000;
-let bumpTimer = null;
-export function onGamesMessage(message) {
-  if (!message.guild) return;
-  const id = cfg().channel;
-  if (!id || message.channelId !== id) return;
-  if (message.author?.id === message.client?.user?.id && message.attachments?.some?.((a) => a.name === 'giochi.png')) return; // è il pannello
-  clearTimeout(bumpTimer);
-  bumpTimer = setTimeout(() => bumpPanel(message.guild).catch((err) => console.error('Pannello giochi:', err.message)), PANEL_BUMP_MS);
-  bumpTimer.unref?.();
+// Il canale dei giochi è chiuso: nessuno ci scrive né apre thread o mette
+// reazioni (si gioca nei thread privati, dove invece si può scrivere).
+// Restituisce quante modifiche ha fatto (0 = era già chiuso).
+const CLOSED = { SendMessages: false, CreatePublicThreads: false, CreatePrivateThreads: false, AddReactions: false };
+const CLOSED_BITS = [PermissionFlagsBits.SendMessages, PermissionFlagsBits.CreatePublicThreads, PermissionFlagsBits.CreatePrivateThreads, PermissionFlagsBits.AddReactions];
+export async function lockGamesChannel(channel) {
+  const guild = channel.guild, me = guild.members.me ?? { id: guild.client.user.id };
+  let changed = 0;
+  const closed = (ow) => ow && CLOSED_BITS.every((b) => ow.deny.has(b));
+  const everyone = channel.permissionOverwrites.cache.get(guild.id);
+  if (!closed(everyone) || !everyone.allow.has(PermissionFlagsBits.SendMessagesInThreads)) {
+    await channel.permissionOverwrites.edit(guild.id, { ...CLOSED, SendMessagesInThreads: true }, { reason: 'Giochi: si gioca nei thread' }); changed++;
+  }
+  // ruoli che avevano il permesso di scrivere: lo perdono (qui c'è solo il pannello)
+  for (const ow of channel.permissionOverwrites.cache.values()) {
+    if (ow.type !== OverwriteType.Role || ow.id === guild.id) continue;
+    if (!CLOSED_BITS.some((b) => ow.allow.has(b))) continue;
+    await channel.permissionOverwrites.edit(ow.id, CLOSED, { reason: 'Giochi: si gioca nei thread' }); changed++;
+  }
+  // il bot invece deve poter scrivere e creare i thread
+  const mine = channel.permissionOverwrites.cache.get(me.id);
+  const need = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.CreatePrivateThreads, PermissionFlagsBits.ManageThreads, PermissionFlagsBits.SendMessagesInThreads, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ReadMessageHistory];
+  if (!mine || !need.every((b) => mine.allow.has(b))) {
+    await channel.permissionOverwrites.edit(me.id, { ViewChannel: true, SendMessages: true, CreatePrivateThreads: true, ManageThreads: true, SendMessagesInThreads: true, AttachFiles: true, ReadMessageHistory: true }, { type: OverwriteType.Member, reason: 'Giochi: il bot crea i tavoli' });
+    changed++;
+  }
+  return changed;
 }
-export async function bumpPanel(guild) {
-  const channel = await gamesChannel(guild);
-  if (!channel) return false;
-  const old = cfg().panelMessageId;
-  if (old && channel.lastMessageId === old) return false; // è già in fondo
-  const { version, ...p } = await panelPayload(guild);
-  const msg = await channel.send(p);
-  updateSettings('games', (v) => { v.panelMessageId = msg.id; });
-  await saveFile('meta/giochi-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
-  if (old) await channel.messages.delete(old).catch(() => {});
-  return true;
+
+// Appena chiuso il canale, via i vecchi risultati: resta solo il pannello.
+async function clearOldMessages(channel, keepId) {
+  const msgs = await channel.messages.fetch({ limit: 100 });
+  const old = msgs.filter((m) => m.id !== keepId && !m.pinned);
+  if (old.size) await channel.bulkDelete(old, true);
 }
 
 // Mentre il bot lavora: pulsanti spenti e quello premuto dice "Sto giocando…",

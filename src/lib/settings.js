@@ -111,6 +111,7 @@ export const DEFAULTS = {
     panelMessageId: null,
     minBet: 10,
     maxBet: 5000,
+    threadIdleHours: 48, // un tavolo (thread) senza messaggi da così tanto si cancella da solo
     drop: {
       enabled: true,
       channel: null, // se vuoto: "・general"
