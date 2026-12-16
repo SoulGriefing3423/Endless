@@ -33,8 +33,10 @@ export const plainName = (s) => String(s ?? '').replace(/[\p{Extended_Pictograph
 // JPEG invece di PNG: 10 volte più veloce da salvare e 5 volte più leggero da
 // caricare su Discord (sul piano gratuito di Render è la parte più lenta).
 // encode() lavora fuori dal filo principale, così il bot intanto risponde agli altri.
-export const IMAGE_EXT = 'jpg';
-const encode = (c) => c.encode('jpeg', 92);
+export const IMAGE_EXT = 'webp';
+// WebP a qualità 100 = senza perdita: identica al PNG, ma più leggera e più veloce da creare.
+// (Il JPEG era più veloce ma faceva blocchetti sugli sfondi scuri sfumati.)
+const encode = (c) => c.encode('webp', 100);
 
 // Immagini già caricate: le emoji per sempre, gli avatar per 10 minuti (massimo 300).
 const cache = new Map();

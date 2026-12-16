@@ -164,7 +164,7 @@ export async function playCoin(user, bet, choice) {
   const win = side === choice;
   const balance = await settleBet(user.id, bet, win ? bet * 2 : 0);
   const img = await coinCard({ bet, choice, side, outcome: win ? 'win' : 'lose', delta: win ? bet : -bet, balance });
-  return payload('moneta.jpg', img, [againRow(user.id, 'moneta', bet, choice)]);
+  return payload('moneta.webp', img, [againRow(user.id, 'moneta', bet, choice)]);
 }
 
 export async function playDice(user, bet, member, bank) {
@@ -173,7 +173,7 @@ export async function playDice(user, bet, member, bank) {
   const outcome = outcomeOf(mine[0] + mine[1] - theirs[0] - theirs[1]);
   const balance = await settleBet(user.id, bet, outcome === 'win' ? bet * 2 : outcome === 'push' ? bet : 0);
   const img = await diceCard({ you: who(user, member), bank, bet, mine, theirs, outcome, delta: outcome === 'win' ? bet : outcome === 'lose' ? -bet : 0, balance });
-  return payload('dadi.jpg', img, [againRow(user.id, 'dadi', bet)]);
+  return payload('dadi.webp', img, [againRow(user.id, 'dadi', bet)]);
 }
 
 // Più un simbolo è raro, più paga. Restituisce circa il 95% delle puntate.
@@ -209,7 +209,7 @@ export async function playSlot(user, bet) {
   const balance = await settleBet(user.id, bet, won);
   const outcome = won > bet ? 'win' : won === bet ? 'push' : 'lose';
   const img = await slotCard({ bet, reels, outcome, delta: won - bet, balance, combo });
-  return payload('slot.jpg', img, [againRow(user.id, 'slot', bet)]);
+  return payload('slot.webp', img, [againRow(user.id, 'slot', bet)]);
 }
 
 // ─── Blackjack ────────────────────────────────────────────────────────────
@@ -249,7 +249,7 @@ async function bjRender(t, final = null) {
     dealerTotal: handValue(t.dealer), playerTotal: handValue(t.player),
     outcome: final?.outcome ?? null, delta: final?.delta ?? 0, balance, note: final?.note ?? null,
   });
-  return payload('blackjack.jpg', img, [final ? againRow(t.user.id, 'blackjack', t.baseBet) : bjButtons(t)]);
+  return payload('blackjack.webp', img, [final ? againRow(t.user.id, 'blackjack', t.baseBet) : bjButtons(t)]);
 }
 
 async function bjFinish(t, { natural = false } = {}) {
@@ -343,7 +343,7 @@ async function duelRender(d, { final = false } = {}) {
       return mark ? b.setEmoji(mark === 'x' ? '✖️' : '⭕') : b.setLabel(String(i + 1));
     })));
     if (final) rows.push(doneRow(d));
-    return payload('tris.jpg', img, rows);
+    return payload('tris.webp', img, rows);
   }
   const img = await duelCard({
     a: { ...d.a, ready: Boolean(d.choices[d.a.id]), choice: d.choices[d.a.id] }, b: { ...d.b, ready: Boolean(d.choices[d.b.id]), choice: d.choices[d.b.id] },
@@ -364,7 +364,7 @@ async function duelRender(d, { final = false } = {}) {
   } else if (d.phase === 'done') {
     rows = [doneRow(d)];
   }
-  return payload('sfida.jpg', img, rows, { mention: d.phase === 'invite' ? [d.b.id] : null });
+  return payload('sfida.webp', img, rows, { mention: d.phase === 'invite' ? [d.b.id] : null });
 }
 
 // Finita la sfida: rivincita, un'altra sfida (anche con un'altra persona) o chiudi.
@@ -379,7 +379,7 @@ const doneRow = (d) => new ActionRowBuilder().addComponents(
 
 export async function duelSetupPayload(user, member) {
   const img = await duelCard({ a: who(user, member), b: { id: '?', name: '?' }, bet: 0, phase: 'setup', title: 'Nuova sfida', hands: false, headline: 'Nuova sfida', note: 'Prima scegli il gioco qui sotto' });
-  return payload('sfida.jpg', img, [new ActionRowBuilder().addComponents(
+  return payload('sfida.webp', img, [new ActionRowBuilder().addComponents(
     btn(`game:dset:g:${user.id}:rps`, DUEL_GAMES.rps, ButtonStyle.Primary, '✂️'),
     btn(`game:dset:g:${user.id}:tris`, DUEL_GAMES.tris, ButtonStyle.Primary, '⭕'),
     closeButton(),
@@ -398,7 +398,7 @@ export function duelBetModal(userId, game) {
 export async function duelPickPayload(user, member, game, bet) {
   if (!DUEL_GAMES[game]) fail('Gioco non valido.');
   const img = await duelCard({ a: who(user, member), b: { id: '?', name: '?' }, bet, phase: 'setup', title: DUEL_GAMES[game], hands: false, note: 'Scegli chi sfidare qui sotto' });
-  return payload('sfida.jpg', img, [
+  return payload('sfida.webp', img, [
     new ActionRowBuilder().addComponents(new UserSelectMenuBuilder().setCustomId(`game:dset:who:${user.id}:${game}:${bet}`).setPlaceholder('Chi vuoi sfidare?').setMinValues(1).setMaxValues(1)),
     new ActionRowBuilder().addComponents(btn('game:duel:back', 'Cambia gioco', ButtonStyle.Secondary, '↩️'), closeButton()),
   ]);
@@ -550,13 +550,13 @@ function chestRow(open = true) {
 export async function spawnChest(channel, amount = null) {
   const s = cfg().drop;
   const value = amount ?? rand(s.min, s.max);
-  const msg = await channel.send(payload('forziere.jpg', await chestCard({ amount: value }), [chestRow()]));
+  const msg = await channel.send(payload('forziere.webp', await chestCard({ amount: value }), [chestRow()]));
   const entry = { amount: value, claimed: false, message: msg };
   chests.set(msg.id, entry);
   const t = setTimeout(async () => {
     if (entry.claimed) return;
     entry.claimed = true; chests.delete(msg.id);
-    await msg.edit({ ...payload('forziere.jpg', await chestCard({ amount: value, expired: true })), attachments: [] }).catch(() => {});
+    await msg.edit({ ...payload('forziere.webp', await chestCard({ amount: value, expired: true })), attachments: [] }).catch(() => {});
   }, s.lifetimeMinutes * 60_000);
   t.unref?.();
   chest.last = Date.now(); chest.count = 0; chest.wait = null;
@@ -583,7 +583,7 @@ export async function claimChest(messageId, user, member) {
   entry.claimed = true; // prima di ogni await: chi arriva dopo trova già preso
   chests.delete(messageId);
   await addStars(user.id, entry.amount);
-  return payload('forziere.jpg', await chestCard({ amount: entry.amount, winner: who(user, member) }));
+  return payload('forziere.webp', await chestCard({ amount: entry.amount, winner: who(user, member) }));
 }
 
 // ─── Il pannello del canale ───────────────────────────────────────────────

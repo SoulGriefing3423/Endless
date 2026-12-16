@@ -7,6 +7,14 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-16-immagini-nitide',
+    date: '2026-12-16',
+    title: 'Immagini più nitide',
+    items: [
+      { icon: 'sparkle', title: 'Giochi in alta qualità', text: 'Le immagini dei giochi sono di nuovo nitide, senza perdere velocità.' },
+    ],
+  },
+  {
     id: '2026-12-16-tavoli-thread',
     date: '2026-12-16',
     title: 'Un tavolo tutto tuo',
