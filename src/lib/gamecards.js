@@ -62,7 +62,11 @@ const emoji = (name) => img(path.join(EMOJI, `${name}.png`));
 
 // ─── Sfondo, tavolo e pezzi comuni ────────────────────────────────────────
 
-function stage(ctx, { tint = PURPLE, dome = 470 } = {}) {
+// Vinto o perso si capisce a colpo d'occhio: tutto il tavolo si colora.
+const MOOD = { win: [61, 220, 132], lose: [255, 77, 109] };
+
+function stage(ctx, { tint = PURPLE, dome = 470, mood = null } = {}) {
+  if (MOOD[mood]) tint = MOOD[mood];
   ctx.fillStyle = '#0b0b12'; ctx.fillRect(0, 0, W, H);
   // la luce in alto, come sopra al piatto nel riferimento
   const g = ctx.createRadialGradient(W / 2, dome - 40, 20, W / 2, dome - 40, 560);
@@ -84,6 +88,13 @@ function stage(ctx, { tint = PURPLE, dome = 470 } = {}) {
     ctx.strokeStyle = e; ctx.lineWidth = 5; ctx.stroke();
     ctx.beginPath(); ctx.arc(W / 2, cy, R - 34, 0, Math.PI * 2); ctx.strokeStyle = dim(0.05); ctx.lineWidth = 2; ctx.stroke();
     ctx.restore();
+  }
+  if (MOOD[mood]) {
+    // sfumatura che sale dal basso, e un velo leggero su tutta l'immagine
+    const v = ctx.createLinearGradient(0, H, 0, H * 0.35);
+    v.addColorStop(0, `rgba(${tint},0.42)`); v.addColorStop(0.5, `rgba(${tint},0.14)`); v.addColorStop(1, `rgba(${tint},0)`);
+    ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = `rgba(${tint},0.05)`; ctx.fillRect(0, 0, W, H);
   }
   // granelli di luce
   ctx.fillStyle = dim(0.04);
@@ -360,7 +371,7 @@ const result = (o) => {
 // Testa o croce: la moneta enorme sul tavolo e le due scelte sotto.
 export async function coinCard({ bet, choice, side, outcome, delta, balance }) {
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
-  stage(ctx, { dome: 470 });
+  stage(ctx, { dome: 470, mood: outcome });
   topBar(ctx, 'Testa o croce', null);
   pot(ctx, 'Puntata', bet);
   coin(ctx, side, W / 2, 740, 220);
@@ -378,7 +389,7 @@ export async function coinCard({ bet, choice, side, outcome, delta, balance }) {
 // Dadi: tu contro il banco, due dadi a testa, vince il totale più alto.
 export async function diceCard({ you, bank, bet, mine, theirs, outcome, delta, balance }) {
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
-  stage(ctx, { dome: 470 });
+  stage(ctx, { dome: 470, mood: outcome });
   topBar(ctx, 'Dadi', null);
   pot(ctx, 'Puntata', bet);
   const side = async (p, dice, x, state) => {
@@ -401,13 +412,14 @@ export async function diceCard({ you, bank, bet, mine, theirs, outcome, delta, b
 // Slot: tre rulli, la riga centrale è quella che paga.
 export async function slotCard({ bet, reels, outcome, delta, balance, combo = null }) {
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
-  stage(ctx, { dome: 470 });
+  stage(ctx, { dome: 470, mood: outcome });
   topBar(ctx, 'Slot', null);
   pot(ctx, 'Puntata', bet);
   const mx = 80, my = 470, mw = W - 160, mh = 640;
-  ctx.save(); ctx.shadowColor = 'rgba(124,92,255,0.55)'; ctx.shadowBlur = 80;
+  const tc = MOOD[outcome] ?? PURPLE;
+  ctx.save(); ctx.shadowColor = `rgba(${tc},0.55)`; ctx.shadowBlur = 80;
   rr(ctx, mx, my, mw, mh, 60); ctx.fillStyle = '#15142a'; ctx.fill(); ctx.restore();
-  rr(ctx, mx, my, mw, mh, 60); ctx.strokeStyle = 'rgba(155,123,255,0.5)'; ctx.lineWidth = 4; ctx.stroke();
+  rr(ctx, mx, my, mw, mh, 60); ctx.strokeStyle = `rgba(${tc},0.5)`; ctx.lineWidth = 4; ctx.stroke();
   const rw = (mw - 80 - 40) / 3, rh = mh - 80;
   for (let i = 0; i < 3; i++) {
     const x = mx + 40 + i * (rw + 20), y = my + 40;
@@ -421,11 +433,12 @@ export async function slotCard({ bet, reels, outcome, delta, balance, combo = nu
   }
   // la linea che paga
   const ly = my + mh / 2;
-  ctx.save(); ctx.shadowColor = outcome === 'win' ? GREEN : VIOLET; ctx.shadowBlur = 30;
-  ctx.strokeStyle = outcome === 'win' ? 'rgba(61,220,132,0.9)' : 'rgba(155,123,255,0.7)'; ctx.lineWidth = 5;
+  const lc = { win: GREEN, lose: RED }[outcome] ?? VIOLET;
+  ctx.save(); ctx.shadowColor = lc; ctx.shadowBlur = 30;
+  ctx.strokeStyle = lc; ctx.globalAlpha = 0.9; ctx.lineWidth = 5;
   rr(ctx, mx + 24, ly - 130, mw - 48, 260, 40); ctx.stroke(); ctx.restore();
   // triangolini ai lati
-  ctx.fillStyle = outcome === 'win' ? GREEN : VIOLET;
+  ctx.fillStyle = lc;
   ctx.beginPath(); ctx.moveTo(mx - 6, ly - 22); ctx.lineTo(mx + 20, ly); ctx.lineTo(mx - 6, ly + 22); ctx.fill();
   ctx.beginPath(); ctx.moveTo(mx + mw + 6, ly - 22); ctx.lineTo(mx + mw - 20, ly); ctx.lineTo(mx + mw + 6, ly + 22); ctx.fill();
   if (combo) { ctx.textAlign = 'center'; ctx.fillStyle = outcome === 'win' ? GREEN : dim(0.55); font(ctx, 44, 'InterS'); ctx.fillText(combo, W / 2, my + mh + 80); ctx.textAlign = 'left'; }
@@ -436,7 +449,7 @@ export async function slotCard({ bet, reels, outcome, delta, balance, combo = nu
 // Blackjack: il banco in alto, le tue carte grandi in basso (come il 9♥ Q♠ del riferimento).
 export async function blackjackCard({ bet, dealer, player, hideDealer, dealerTotal, playerTotal, outcome, delta, balance, note = null }) {
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
-  stage(ctx, { dome: 470 });
+  stage(ctx, { dome: 470, mood: outcome });
   topBar(ctx, 'Blackjack', null);
   pot(ctx, 'Puntata', bet, 170);
   // banco
