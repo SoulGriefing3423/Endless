@@ -85,7 +85,7 @@ export const DEFAULTS = {
   // Livelli: i ruoli sono quelli già nel server ("level 5+", "level 10+"…).
   levels: {
     enabled: true,
-    announceChannel: null, // se vuoto: nel canale dove si sale di livello
+    announceChannel: '1021470128963067934', // dove arriva l'annuncio del nuovo livello (se non lo trova: nel canale dove si sale)
     xpMin: 15,
     xpMax: 25,
     cooldownSeconds: 60, // un messaggio che dà XP al minuto
