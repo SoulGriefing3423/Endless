@@ -524,6 +524,8 @@ export async function onChatMessage(message) {
   await spawnChest(channel);
 }
 
+export const chestOpen = (messageId) => Boolean(chests.get(messageId) && !chests.get(messageId).claimed);
+
 export async function claimChest(messageId, user, member) {
   const entry = chests.get(messageId);
   if (!entry || entry.claimed) fail('Troppo tardi: qualcuno l\'ha già aperto.');
@@ -589,6 +591,57 @@ export async function publishGamesPanel(guild, { force = false } = {}) {
   await saveFile('meta/giochi-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
   return { published: true, channel: channel.name };
 }
+
+// Il pannello resta sempre l'ultimo messaggio: quando nel canale non si gioca
+// da un po', il vecchio si cancella e se ne manda uno nuovo in fondo.
+export const PANEL_BUMP_MS = 60_000;
+let bumpTimer = null;
+export function onGamesMessage(message) {
+  if (!message.guild) return;
+  const id = cfg().channel;
+  if (!id || message.channelId !== id) return;
+  if (message.author?.id === message.client?.user?.id && message.attachments?.some?.((a) => a.name === 'giochi.png')) return; // è il pannello
+  clearTimeout(bumpTimer);
+  bumpTimer = setTimeout(() => bumpPanel(message.guild).catch((err) => console.error('Pannello giochi:', err.message)), PANEL_BUMP_MS);
+  bumpTimer.unref?.();
+}
+export async function bumpPanel(guild) {
+  const channel = await gamesChannel(guild);
+  if (!channel) return false;
+  const old = cfg().panelMessageId;
+  if (old && channel.lastMessageId === old) return false; // è già in fondo
+  const { version, ...p } = await panelPayload(guild);
+  const msg = await channel.send(p);
+  updateSettings('games', (v) => { v.panelMessageId = msg.id; });
+  await saveFile('meta/giochi-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  if (old) await channel.messages.delete(old).catch(() => {});
+  return true;
+}
+
+// Mentre il bot lavora: pulsanti spenti e quello premuto dice "Sto giocando…",
+// così si vede subito che ha preso il clic. Le immagini restano quelle di prima.
+export function busyComponents(message, customId, label = 'Sto giocando…', { busy = true } = {}) {
+  return message.components.map((c) => {
+    const j = c.toJSON ? c.toJSON() : c;
+    if (j.type === 12) {
+      return { ...j, items: j.items.map((it) => {
+        const name = decodeURIComponent(String(it.media?.url ?? '').split('?')[0].split('/').pop());
+        return { ...it, media: { url: `attachment://${name}` } };
+      }) };
+    }
+    if (j.type === 1) {
+      if (!busy) return j;
+      return { ...j, components: j.components.map((b) => ({
+        ...b, disabled: true,
+        ...(b.custom_id === customId ? { label, emoji: { name: '⏳' } } : {}),
+      })) };
+    }
+    return j;
+  });
+}
+
+// Gli stessi componenti di prima (per rimetterli se la giocata non va a buon fine).
+export const sameComponents = (message) => busyComponents(message, null, null, { busy: false });
 
 // Modulo per la puntata (dai pulsanti del pannello).
 export function betModal(game, choice = '') {

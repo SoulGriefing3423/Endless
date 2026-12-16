@@ -1,7 +1,7 @@
 // Pulsanti e moduli dei minigiochi (customId "game:…").
 import { MessageFlags } from 'discord.js';
 import {
-  acceptDuel, betModal, blackjackAction, blackjackTable, checkChannel, claimChest, declineDuel, getDuel,
+  acceptDuel, betModal, blackjackAction, blackjackTable, busyComponents, checkChannel, chestOpen, claimChest, declineDuel, getDuel, sameComponents,
   parseBet, playCoin, playDice, playSlot, rematch, rpsChoose, startBlackjack, trisMove,
 } from '../lib/games.js';
 import { getStars } from '../lib/economy.js';
@@ -21,6 +21,13 @@ export async function runGame(interaction, game, bet, choice) {
   if (game === 'slot') return { payload: await playSlot(user, bet) };
   if (game === 'blackjack') return startBlackjack(user, bet);
   return { payload: null };
+}
+
+// Appena premi: pulsanti spenti e "⏳ Sto giocando…" sul pulsante premuto.
+// Se poi qualcosa va storto, li rimettiamo com'erano.
+async function wait(i, label) {
+  i.restore = sameComponents(i.message);
+  await i.update({ components: busyComponents(i.message, i.customId, label) });
 }
 
 export default {
@@ -45,7 +52,7 @@ export default {
           const [owner, g, b, c] = args;
           if (owner !== i.user.id) return say(i, 'Questa è la partita di qualcun altro: gioca con il pannello o con /gioca.');
           game = g; choice = c; bet = parseBet(String(b), await getStars(i.user.id));
-          await i.deferUpdate();
+          await wait(i, 'Sto giocando…');
         }
         const { payload, table } = await runGame(i, game, bet, choice);
         const msg = await i.editReply({ ...payload, attachments: [] });
@@ -57,7 +64,7 @@ export default {
         const [act, owner] = args;
         if (owner !== i.user.id) return say(i, 'Questa è la partita di qualcun altro.');
         if (!blackjackTable(owner)) return say(i, 'Questa partita è già finita.');
-        await i.deferUpdate();
+        await wait(i, act === 'hit' ? 'Pesco…' : 'Un attimo…');
         const table = blackjackTable(owner);
         if (table) table.message = i.message;
         return i.editReply({ ...(await blackjackAction(owner, act)), attachments: [] });
@@ -87,7 +94,11 @@ export default {
           if (d.rev !== mine) return;
           return i.message.edit({ ...p, attachments: [] });
         }
-        await i.deferUpdate();
+        // controlli veloci prima di "Un attimo…", così chi non c'entra non vede i pulsanti spegnersi
+        if (act === 'accept' && i.user.id !== d.b.id) return say(i, 'Questa sfida non è per te.');
+        if (act === 'decline' && ![d.a.id, d.b.id].includes(i.user.id)) return say(i, 'Questa sfida non è per te.');
+        if (act === 't' && d.phase === 'play' && i.user.id !== d.marks[d.turn].id) return say(i, [d.a.id, d.b.id].includes(i.user.id) ? 'Non è il tuo turno.' : 'Questa partita non è tua.');
+        await wait(i, act === 'accept' ? 'Si parte…' : 'Un attimo…');
         let p;
         if (act === 'accept') p = await acceptDuel(d, i.user.id);
         else if (act === 'decline') p = await declineDuel(d, i.user.id);
@@ -97,11 +108,13 @@ export default {
       }
 
       if (action === 'chest') {
-        await i.deferUpdate();
+        if (!chestOpen(i.message.id)) return say(i, 'Troppo tardi: qualcuno l\'ha già aperto.');
+        await wait(i, 'Apro…');
         const p = await claimChest(i.message.id, i.user, i.member);
         return i.editReply({ ...p, attachments: [] });
       }
     } catch (err) {
+      if (i.restore) await i.editReply({ components: i.restore }).catch(() => {});
       if (err.userMessage) return say(i, err.userMessage);
       throw err;
     }
