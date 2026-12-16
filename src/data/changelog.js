@@ -7,6 +7,14 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-16-descrizione-partner-astronauta',
+    date: '2026-12-16',
+    title: 'Descrizione partner',
+    items: [
+      { icon: 'sparkle', title: 'Un nuovo passeggero', text: 'In alto c\'è un astronauta pronto a partire, e la card invita a salire a bordo.' },
+    ],
+  },
+  {
     id: '2026-12-16-descrizione-partner',
     date: '2026-12-16',
     title: 'Nuova descrizione partner',

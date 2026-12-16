@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { topicIcon } from './cards.js'; // registra anche i caratteri
 
 const base = (n) => fileURLToPath(new URL(`../../assets/partner/base-${n}.png`, import.meta.url));
+const ASTRO = fileURLToPath(new URL('../../assets/partner/astronauta.png', import.meta.url));
+const BLUE = '#5a65ea'; // lo sfondo in alto è lo stesso blu della card
 const CARD = '#5a65ea', WHITE = '#ffffff';
 const X = 71, W = 435, R = 30; // la card degli originali
 
@@ -25,12 +27,25 @@ function fit(ctx, text, max, size, family) {
   while (ctx.measureText(text).width > max && s > 10) font(ctx, --s, family);
 }
 
-export async function partnerArt({ members = 280, since = 2022 } = {}) {
-  const [a, b] = await Promise.all([loadImage(base(1)), loadImage(base(2))]);
+export const VERSION = 'v2'; // cambia se cambia il disegno: il messaggio nel canale si aggiorna
+export const BAR_TEXT = 'Sali a bordo con noi!';
+
+export async function partnerArt({ since = 2022 } = {}) {
+  const [a, b, astro] = await Promise.all([loadImage(base(1)), loadImage(base(2)), loadImage(ASTRO)]);
 
   // ── immagine 1: la parte alta della card
   const c1 = createCanvas(a.width, a.height), g = c1.getContext('2d');
   g.drawImage(a, 0, 0);
+  // Logo e scritta (senza "BETA") un po' a sinistra, a destra l'astronauta in viaggio.
+  const L = { x: 150, y: 40, w: 280, h: 292 }, SHIFT = -86;
+  const logo = createCanvas(L.w, L.h), lg = logo.getContext('2d');
+  lg.drawImage(a, L.x, L.y, L.w, L.h, 0, 0, L.w, L.h);
+  lg.fillStyle = BLUE; lg.fillRect(150 - L.x, 231 - L.y, 42, 13); // "BETA"
+  g.fillStyle = BLUE; g.fillRect(L.x, L.y, L.w, L.h);
+  g.drawImage(logo, L.x + SHIFT, L.y);
+  const aw = 196, ah = Math.round(aw * astro.height / astro.width), ax = 360, ay = 404 - ah;
+  g.fillStyle = 'rgba(90,101,234,0.22)'; g.beginPath(); g.ellipse(ax + aw * 0.55, ay + ah - 2, aw * 0.42, 7, 0, 0, Math.PI * 2); g.fill();
+  g.drawImage(astro, ax, ay, aw, ah);
   g.fillStyle = CARD; rr(g, X, 442, W, 400, R); g.fill(); // copre la card vecchia, stessa forma
   const inX = 104, inW = 369;
   g.fillStyle = WHITE; fit(g, 'Cosa trovi su Endless', inW, 24, 'MontX'); g.fillText('Cosa trovi su Endless', inX, 487);
@@ -52,7 +67,7 @@ export async function partnerArt({ members = 280, since = 2022 } = {}) {
   const c2 = createCanvas(b.width, b.height), h = c2.getContext('2d');
   h.drawImage(b, 0, 0);
   h.fillStyle = CARD; rr(h, X, -400, W, 445, R); h.fill();
-  const line = `+${members} membri ti aspettano`;
+  const line = BAR_TEXT;
   h.textAlign = 'center'; h.fillStyle = WHITE; fit(h, line, W - 40, 25, 'MontX'); h.fillText(line, X + W / 2, 30);
 
   return [c1.toBuffer('image/png'), c2.toBuffer('image/png')];
@@ -63,28 +78,28 @@ export async function partnerArt({ members = 280, since = 2022 } = {}) {
 // cancella né si sostituisce niente). Sul sito: /partner/1.png e /partner/2.png,
 // con il numero di membri sempre aggiornato (si rifanno al massimo ogni ora).
 
-const membersOf = (guild) => Math.max(10, Math.floor((guild?.memberCount ?? 280) / 10) * 10);
-let cache = { at: 0, members: 0, images: null };
-export async function partnerArtImages(guild) {
-  const members = membersOf(guild);
-  if (!cache.images || cache.members !== members || Date.now() - cache.at > 3_600_000) {
-    cache = { at: Date.now(), members, images: await partnerArt({ members }) };
-  }
-  return cache.images;
+let cache = null;
+export async function partnerArtImages() {
+  cache ??= partnerArt();
+  return cache;
 }
 
 export async function publishPartnerArt(guild, channel) {
   const { loadFile, saveFile } = await import('./db.js');
   const { AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags } = await import('discord.js');
-  if ((await loadFile('meta/partner-arte'))?.toString()) return { skipped: 'già pubblicate' };
+  const meta = JSON.parse((await loadFile('meta/partner-arte'))?.toString() || 'null');
+  if (meta?.version === VERSION) return { skipped: 'già aggiornate' };
   if (!channel) return { skipped: 'canale della descrizione non trovato' };
   const [a, b] = await partnerArtImages(guild);
   const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
-  const msg = await channel.send({
+  const payload = {
     flags: MessageFlags.IsComponentsV2,
     components: [gallery('endless-1.png'), gallery('endless-2.png')],
     files: [new AttachmentBuilder(a, { name: 'endless-1.png' }), new AttachmentBuilder(b, { name: 'endless-2.png' })],
-  });
-  await saveFile('meta/partner-arte', Buffer.from(JSON.stringify({ messageId: msg.id, channel: channel.id })));
-  return { published: true, channel: channel.name };
+  };
+  // Il nostro messaggio di prima si modifica sul posto; se non c'è, se ne manda uno nuovo.
+  const old = meta?.messageId ? await channel.messages.fetch(meta.messageId).catch(() => null) : null;
+  const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
+  await saveFile('meta/partner-arte', Buffer.from(JSON.stringify({ messageId: msg.id, channel: channel.id, version: VERSION })));
+  return { published: true, channel: channel.name, edited: Boolean(old) };
 }
