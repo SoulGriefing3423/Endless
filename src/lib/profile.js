@@ -1,8 +1,12 @@
-// Profilo del bot: foto = icona del server, descrizione ("Info") carina.
-// Si applica una volta sola (e di nuovo solo se cambia l'icona del server
-// o il testo qui sotto): Discord limita i cambi di foto.
+// Profilo del bot: è Sputnik, la mascotte di Endless.
+// Foto e banner (anche animati) vengono dal vecchio bot "Sputnik Ticket", il nome è
+// "Sputnik | Endless", la descrizione ("Info") è qui sotto. Ogni cosa si applica una
+// volta sola e di nuovo solo se cambia: Discord limita i cambi di foto e di nome.
 import { loadFile, saveFile } from './db.js';
 import { dashboardUrl } from '../dashboard/server.js';
+
+export const PROFILE_NAME = 'Sputnik | Endless';
+const SOURCE_BOT = '1252531374406238320'; // Sputnik Ticket#6974, la mascotte
 
 const description = () => [
   '🌙 Il bot ufficiale di **Endless**, fatto su misura per il server.',
@@ -17,18 +21,81 @@ const description = () => [
   'Fatto con amore per la community 🤍',
 ].join('\n');
 
-export async function syncProfile(client, guild) {
-  const text = description();
-  const want = JSON.stringify({ icon: guild.icon, text });
-  if ((await loadFile('meta/profile'))?.toString() === want) return;
+const readJson = async (key) => JSON.parse((await loadFile(key))?.toString() ?? 'null');
+const download = async (url) => {
+  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`download ${res.status}`);
+  return { buffer: Buffer.from(await res.arrayBuffer()), type: res.headers.get('content-type') ?? 'image/png' };
+};
+const dataUri = ({ buffer, type }) => `data:${type};base64,${buffer.toString('base64')}`;
 
-  if (guild.icon) {
-    await client.user.setAvatar(guild.iconURL({ extension: 'png', size: 1024 }))
-      .then(() => console.log('🖼️ Foto del bot = icona del server'))
-      .catch((err) => console.error('Foto del bot:', err.message));
-  }
-  await client.application.edit({ description: text })
-    .then(() => console.log('📝 Descrizione del bot aggiornata'))
-    .catch((err) => console.error('Descrizione del bot:', err.message));
-  await saveFile('meta/profile', Buffer.from(want));
+// Informazioni pubbliche dell'applicazione di Sputnik (nome e descrizione).
+async function appInfo(id) {
+  const res = await fetch(`https://discord.com/api/v10/applications/${id}/rpc`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  return res?.ok ? res.json() : null;
 }
+
+// Prende da Sputnik Ticket foto, banner e descrizione, e ne tiene una copia
+// (serve anche per guardarli dal sito: /sputnik).
+async function fetchSputnik(client) {
+  const source = await client.users.fetch(SOURCE_BOT, { force: true }).catch(() => null);
+  if (!source) return null;
+  const [info, avatar, banner] = await Promise.all([
+    appInfo(SOURCE_BOT),
+    source.avatar ? download(source.displayAvatarURL({ extension: 'png', forceStatic: false, size: 1024 })).catch(() => null) : null,
+    source.banner ? download(source.bannerURL({ extension: 'png', forceStatic: false, size: 1024 })).catch(() => null) : null,
+  ]);
+  if (avatar) await saveFile('profilo/sputnik-avatar', avatar.buffer);
+  if (banner) await saveFile('profilo/sputnik-banner', banner.buffer);
+  await saveFile('meta/sputnik', Buffer.from(JSON.stringify({
+    name: source.username, globalName: source.globalName, avatar: source.avatar, banner: source.banner, accentColor: source.accentColor,
+    appName: info?.name ?? null, description: info?.description ?? null, avatarType: avatar?.type ?? null, bannerType: banner?.type ?? null,
+  })));
+  return { source, avatar, banner };
+}
+
+export async function syncProfile(client, guild) {
+  const done = (await readJson('meta/profile-v2')) ?? {};
+  const notes = [];
+  const sp = await fetchSputnik(client).catch((err) => { notes.push(`Sputnik non letto (${err.message})`); return null; });
+  const me = client.user;
+
+  if (sp?.avatar && done.avatar !== sp.source.avatar) {
+    await me.edit({ avatar: dataUri(sp.avatar) })
+      .then(() => { done.avatar = sp.source.avatar; notes.push('foto'); })
+      .catch((err) => notes.push(`foto non cambiata (${err.message})`));
+  }
+  if (sp?.banner && done.banner !== sp.source.banner) {
+    await me.edit({ banner: dataUri(sp.banner) })
+      .then(() => { done.banner = sp.source.banner; notes.push('banner'); })
+      .catch((err) => notes.push(`banner non cambiato (${err.message})`));
+  }
+  if (me.username !== PROFILE_NAME) {
+    await me.edit({ username: PROFILE_NAME })
+      .then(() => notes.push('nome'))
+      .catch((err) => notes.push(`nome non cambiato (${err.message})`));
+  }
+  // Nel server conta il soprannome: se ce n'è uno diverso lo allineiamo.
+  const member = guild.members.me;
+  if (member?.nickname && member.nickname !== PROFILE_NAME) {
+    await member.setNickname(PROFILE_NAME, 'Il bot è Sputnik').then(() => notes.push('soprannome')).catch(() => {});
+  }
+  const text = description();
+  if (done.text !== text) {
+    await client.application.edit({ description: text })
+      .then(() => { done.text = text; notes.push('descrizione'); })
+      .catch((err) => notes.push(`descrizione non cambiata (${err.message})`));
+  }
+  await saveFile('meta/profile-v2', Buffer.from(JSON.stringify(done)));
+  if (notes.length) console.log(`🛰️ Profilo del bot: ${notes.join(', ')}`);
+  done.notes = notes;
+  await saveFile('meta/profile-log', Buffer.from(JSON.stringify({ at: new Date().toISOString(), notes })));
+}
+
+// Per il sito (/sputnik): cosa abbiamo preso da Sputnik Ticket. Sono informazioni
+// pubbliche del suo profilo, più l'esito dell'ultimo aggiornamento del nostro.
+export async function sputnikReport() {
+  const [sputnik, log] = await Promise.all([readJson('meta/sputnik'), readJson('meta/profile-log')]);
+  return { sputnik, ultimoAggiornamento: log };
+}
+export const sputnikImage = (kind) => loadFile(`profilo/sputnik-${kind}`);

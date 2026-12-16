@@ -208,6 +208,15 @@ export function startDashboard(client) {
     const url = new URL(req.url, 'http://x');
     try {
       // Per UptimeRobot: tiene sveglio l'hosting e controlla che il bot sia online.
+      // Cosa il bot ha preso da Sputnik Ticket (dati pubblici del suo profilo) e com'è andata.
+      if (url.pathname === '/sputnik' || url.pathname === '/sputnik/avatar' || url.pathname === '/sputnik/banner') {
+        const { sputnikReport, sputnikImage } = await import('../lib/profile.js');
+        if (url.pathname === '/sputnik') return send(res, 200, await sputnikReport(), { 'Cache-Control': 'no-store' });
+        const kind = url.pathname.split('/').pop();
+        const img = await sputnikImage(kind);
+        const type = (await sputnikReport()).sputnik?.[`${kind}Type`] ?? 'image/png';
+        return img ? send(res, 200, img, { 'Content-Type': type, 'Cache-Control': 'no-store' }) : send(res, 404, 'Non trovato');
+      }
       // Quale versione è online (Render mette il commit nelle variabili d'ambiente).
       if (url.pathname === '/version') {
         return send(res, 200, `${(process.env.RENDER_GIT_COMMIT ?? 'locale').slice(0, 7)} · ${client.isReady?.() ? 'online' : 'avvio in corso'}`, { 'Cache-Control': 'no-store' });

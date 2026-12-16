@@ -7,6 +7,14 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-16-sputnik',
+    date: '2026-12-16',
+    title: 'Sputnik è tornato',
+    items: [
+      { icon: 'sparkle', title: 'La mascotte di Endless', text: 'Il bot ora si chiama Sputnik | Endless, con la foto e il banner di Sputnik.' },
+    ],
+  },
+  {
     id: '2026-12-16-immagini-nitide',
     date: '2026-12-16',
     title: 'Immagini più nitide',
