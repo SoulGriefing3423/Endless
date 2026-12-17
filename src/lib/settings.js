@@ -222,6 +222,14 @@ export const DEFAULTS = {
     panelMessageId: null,
   },
 
+  // Club privati: una vocale privata tutta tua in "Club privati" (Titanium o livello alto).
+  clubs: {
+    channel: null,
+    panelMessageId: null,
+    minLevel: 30, // da questo livello in su (oppure con Endless Titanium)
+    maxMembers: 25, // persone invitate al massimo
+  },
+
   // Classifica settimanale: domenica alle 12 (ora italiana) in "・classifica".
   weekly: {
     enabled: true,

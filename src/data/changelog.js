@@ -7,6 +7,16 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-17-club-privati',
+    date: '2026-12-17',
+    title: 'Club privati',
+    items: [
+      { icon: 'lock', title: 'Il tuo club privato', text: 'In 🔐・club-privati premi «Crea il tuo club»: una vocale tutta tua dove entra solo chi inviti tu.' },
+      { icon: 'star', title: 'Chi può crearlo', text: 'Chi ha Endless Titanium oppure è almeno al livello 30. Basta una delle due.' },
+      { icon: 'card', title: 'Gestisci il tuo club', text: 'Una scheda che vedi solo tu: cambi nome e limite, inviti o togli persone, lo nascondi o lo elimini.' },
+    ],
+  },
+  {
     id: '2026-12-17-shop-gradi-vantaggi',
     date: '2026-12-17',
     title: 'Shop: gradi più forti',

@@ -99,6 +99,8 @@ const SCHEMA = (pg) => {
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, item TEXT NOT NULL, amount TEXT NOT NULL, currency TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'created', capture_id TEXT, error TEXT, created_at ${big} NOT NULL, done_at ${big}
   );
+  -- Club privati: una vocale privata a testa.
+  CREATE TABLE IF NOT EXISTS clubs (owner_id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, created_at ${big} NOT NULL);
   -- Candidature per lo staff: una riga per candidatura.
   CREATE TABLE IF NOT EXISTS applications (
     id ${id}, user_id TEXT NOT NULL, role TEXT NOT NULL, answers TEXT, status TEXT NOT NULL DEFAULT 'pending',

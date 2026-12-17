@@ -19,6 +19,7 @@ import { startWeeklyTimer } from '../lib/weekly.js';
 import { startStreakTimer } from '../lib/streak.js';
 import { startTempVoice } from '../lib/tempvoice.js';
 import { publishAccountPanel } from '../lib/account.js';
+import { publishClubs } from '../lib/clubs.js';
 import { publishGamesPanel, refundOpenGames } from '../lib/games.js';
 import { startThreadSweeper } from '../lib/gamethreads.js';
 import { publishApplicationsPanel } from '../lib/applications.js';
@@ -128,6 +129,10 @@ export default {
     await publishGamesPanel(guild)
       .then((r) => console.log(r.skipped ? `🎰 Giochi: ${r.skipped}` : `🎰 Giochi pubblicati in #${r.channel}`))
       .catch((err) => console.error('Giochi:', err.message));
+    // Club privati: la prima volta crea "🔐・club-privati" nella categoria.
+    await publishClubs(guild)
+      .then((r) => console.log(r.skipped ? `🔐 Club privati: ${r.skipped}` : `🔐 Club privati pubblicati in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
+      .catch((err) => console.error('Club privati:', err.message));
     startThreadSweeper(client); // tavoli fermi da 2 giorni: via
 
     // Changelog: le novità di questo aggiornamento (solo quelle non ancora pubblicate).
