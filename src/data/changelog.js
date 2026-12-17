@@ -7,6 +7,17 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-17-shop',
+    date: '2026-12-17',
+    title: 'Shop',
+    items: [
+      { icon: 'star', title: 'Shop con le stelle', text: 'In ⭐・shop compri Endless Plus+, Premium e Titanium con le stelle: stesse immagini di sempre.' },
+      { icon: 'bars', title: 'Vantaggi veri', text: 'Più XP in chat e in vocale e più stelle dal giornaliero: fino a +50% con Titanium.' },
+      { icon: 'sparkle', title: 'Paghi la differenza', text: 'Hai già un grado e vuoi quello dopo? Paghi solo la differenza.' },
+      { icon: 'book', title: 'Il thread dei vantaggi', text: 'Il pulsante «Vantaggi» apre il thread con tutto quello che sblocchi.' },
+    ],
+  },
+  {
     id: '2026-12-17-candidature-ruoli',
     date: '2026-12-17',
     title: 'Candidature staff',

@@ -12,6 +12,7 @@ import { logChannel } from './security.js';
 import { tag } from './banners.js';
 import { e } from './theme.js';
 import { weeklyBoost } from './weekly.js';
+import { shopBoost } from './shop.js';
 
 const cfg = () => getSettings('levels');
 
@@ -149,7 +150,7 @@ export async function onMessage(message) {
   await run('UPDATE levels SET last_msg = ? WHERE user_id = ?', now, member.id);
   const [min, max] = getSettings('economy').perMessage;
   await addStars(member.id, rand(min, max));
-  await addXp(member, Math.round(rand(c.xpMin, c.xpMax) * weeklyBoost(member)), { channel: message.channel });
+  await addXp(member, Math.round(rand(c.xpMin, c.xpMax) * weeklyBoost(member) * shopBoost(member, 'xp')), { channel: message.channel });
 }
 
 // Ogni minuto: XP a chi parla davvero in vocale con qualcuno.
@@ -169,7 +170,7 @@ export function startVoiceXp(client, guildId) {
       if (states.length < 2) continue; // da soli non conta
       for (const vs of active) {
         await addStars(vs.id, getSettings('economy').perVoiceMinute).catch(() => {});
-        await addXp(vs.member, Math.round(c.voiceXp * weeklyBoost(vs.member)), { channel: vs.channel, voiceMinutes: 1 }).catch(() => {});
+        await addXp(vs.member, Math.round(c.voiceXp * weeklyBoost(vs.member) * shopBoost(vs.member, 'xp')), { channel: vs.channel, voiceMinutes: 1 }).catch(() => {});
       }
     }
   }, 60_000).unref?.();

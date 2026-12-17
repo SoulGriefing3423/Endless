@@ -1,6 +1,7 @@
 import { EmbedBuilder, SlashCommandBuilder } from 'discord.js';
 import { claimDaily, fmt } from '../lib/economy.js';
 import { getLevelRow } from '../lib/levels.js';
+import { shopBoost } from '../lib/shop.js';
 import { tag } from '../lib/banners.js';
 import { e } from '../lib/theme.js';
 
@@ -11,7 +12,7 @@ export default {
   async execute(interaction) {
     const level = (await getLevelRow(interaction.user.id)).level;
     try {
-      const r = await claimDaily(interaction.user.id, level);
+      const r = await claimDaily(interaction.user.id, level, shopBoost(interaction.member, 'daily'));
       const dots = Array.from({ length: r.streakDays }, (_, i) => (i < Math.min(r.streak, r.streakDays) ? '🟡' : '⚫')).join('');
       const lines = [
         `### ${e.moneta} +${fmt(r.amount)} stelle`,

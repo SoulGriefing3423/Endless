@@ -22,6 +22,7 @@ import { publishAccountPanel } from '../lib/account.js';
 import { publishGamesPanel, refundOpenGames } from '../lib/games.js';
 import { startThreadSweeper } from '../lib/gamethreads.js';
 import { publishApplicationsPanel } from '../lib/applications.js';
+import { publishShop } from '../lib/shop.js';
 
 export default {
   name: Events.ClientReady,
@@ -69,6 +70,10 @@ export default {
     await publishApplicationsPanel(guild)
       .then((r) => console.log(r.skipped ? `📜 Candidature: ${r.skipped}` : `📜 Candidature pubblicate in #${r.channel}${moved(r)}`))
       .catch((err) => console.error('Candidature:', err.message));
+    // Shop: la prima volta ricopia le immagini originali, clona il canale e il vecchio va in archivio.
+    await publishShop(guild)
+      .then((r) => console.log(r.skipped ? `⭐ Shop: ${r.skipped}` : `⭐ Shop pubblicato in #${r.channel} (${r.published} messaggi)${moved(r)}`))
+      .catch((err) => console.error('Shop:', err.message));
     // Immagini della descrizione partnership: un messaggio nuovo, una volta sola.
     await import('../lib/partnerart.js').then(({ publishPartnerArt }) => publishPartnerArt(guild, descriptionChannel(guild)))
       .then((r) => console.log(r.skipped ? `🖼️ Immagini descrizione: ${r.skipped}` : `🖼️ Immagini descrizione pubblicate in #${r.channel}`))

@@ -90,6 +90,8 @@ const SCHEMA = (pg) => {
     last_check ${big}, broken_since ${big}, warned INTEGER NOT NULL DEFAULT 0, test INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS partners_guild ON partners(guild_id, status);
+  -- Acquisti nello shop.
+  CREATE TABLE IF NOT EXISTS shop_purchases (id ${id}, user_id TEXT NOT NULL, item TEXT NOT NULL, price ${big} NOT NULL, created_at ${big} NOT NULL);
   -- Candidature per lo staff: una riga per candidatura.
   CREATE TABLE IF NOT EXISTS applications (
     id ${id}, user_id TEXT NOT NULL, role TEXT NOT NULL, answers TEXT, status TEXT NOT NULL DEFAULT 'pending',

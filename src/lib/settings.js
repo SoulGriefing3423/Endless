@@ -160,6 +160,20 @@ export const DEFAULTS = {
     blacklist: [], // server con cui non si fa partnership
   },
 
+  // Shop: i gradi si comprano con le stelle (immagini originali del canale ⭐・shop).
+  shop: {
+    channel: null, // se vuoto: "・shop" (la prima volta viene clonato e il vecchio va in archivio)
+    messages: [],
+    threads: {}, // grado → thread dei vantaggi
+    upgradeDiscount: true, // chi ha già un grado paga solo la differenza
+    // role: come si riconosce il ruolo; xp e daily: % in più di XP e di stelle dal giornaliero
+    items: [
+      { key: 'plus', name: 'Endless Plus+', role: 'endless\\s*plus', price: 6000, xp: 10, daily: 10 },
+      { key: 'premium', name: 'Endless Premium', role: 'endless\\s*premium', price: 12000, xp: 25, daily: 25 },
+      { key: 'titanium', name: 'Endless Titanium', role: 'endless\\s*titanium', price: 18000, xp: 50, daily: 50 },
+    ],
+  },
+
   // Candidature staff: pannello in "📜・candidatura", risposte allo staff in "🗂・candidature".
   applications: {
     panelChannel: null, // se vuoto: "・candidatura" (la prima volta viene clonato e il vecchio va in archivio)

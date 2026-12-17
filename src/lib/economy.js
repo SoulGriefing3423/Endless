@@ -44,7 +44,7 @@ export async function setStars(userId, amount) {
 export const levelMultiplier = (level) => (level >= 50 ? 2 : level >= 10 ? 1.1 : 1);
 
 // Giornaliero: 100–150 stelle, che salgono fino al doppio con la serie di giorni.
-export async function claimDaily(userId, level = 0) {
+export async function claimDaily(userId, level = 0, extra = 1) {
   const w = await row(userId);
   const today = romeDay();
   if (w.daily_day === today) {
@@ -57,7 +57,7 @@ export async function claimDaily(userId, level = 0) {
   const { dailyMin, dailyMax, streakDays } = cfg();
   const streakBonus = Math.min(streak - 1, streakDays - 1) / (streakDays - 1); // 0 → 1
   const base = rand(dailyMin, dailyMax);
-  const amount = Math.round(base * (1 + streakBonus) * levelMultiplier(level));
+  const amount = Math.round(base * (1 + streakBonus) * levelMultiplier(level) * extra);
   await run('UPDATE economy SET daily_day = ?, streak = ? WHERE user_id = ?', today, streak, userId);
   const total = await addStars(userId, amount);
   return { amount, streak, total, streakDays, maxed: streak >= streakDays, next: nextMidnight() };
