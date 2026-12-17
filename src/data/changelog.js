@@ -7,6 +7,14 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-17-shop-torna-indietro',
+    date: '2026-12-17',
+    title: 'Shop',
+    items: [
+      { icon: 'door', title: 'Torna indietro', text: 'Nei thread dei vantaggi c\'è il pulsante che ti riporta alla card del grado nello shop.' },
+    ],
+  },
+  {
     id: '2026-12-17-shop',
     date: '2026-12-17',
     title: 'Shop',

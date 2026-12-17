@@ -200,16 +200,19 @@ function cardRow(t, thread, guild) {
 }
 
 // Un thread per grado, chiuso (scrive solo il bot), con l'immagine dei vantaggi.
-async function ensureThreads(guild, channel) {
+// back: grado → link al messaggio della card, per il pulsante "Torna indietro".
+async function ensureThreads(guild, channel, back = {}) {
   const s = getSettings('shop');
   const threads = {};
   for (const [i, t] of items().entries()) {
     const img = await perksCard(t, i);
-    const version = createHash('sha1').update(LAYOUT + JSON.stringify(t) + JSON.stringify(perksFor(t, i))).digest('hex');
+    const version = createHash('sha1').update(LAYOUT + JSON.stringify(t) + JSON.stringify(perksFor(t, i)) + (back[t.key] ?? '')).digest('hex');
     const saved = s.threads[t.key];
     let thread = saved?.id ? await guild.channels.fetch(saved.id).catch(() => null) : null;
     if (thread && thread.parentId !== channel.id) thread = null; // il canale è cambiato
-    const payload = { flags: MessageFlags.IsComponentsV2, components: [gallery(`vantaggi-${t.key}.png`)], files: [new AttachmentBuilder(img, { name: `vantaggi-${t.key}.png` })] };
+    const components = [gallery(`vantaggi-${t.key}.png`)];
+    if (back[t.key]) components.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(back[t.key]).setLabel('Torna indietro').setEmoji('↩️')));
+    const payload = { flags: MessageFlags.IsComponentsV2, components, files: [new AttachmentBuilder(img, { name: `vantaggi-${t.key}.png` })] };
     if (!thread) {
       thread = await channel.threads.create({ name: `🪧・vantaggi ${t.name}`, type: ChannelType.PublicThread, autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek, reason: 'Shop: vantaggi del grado' });
       const msg = await thread.send(payload);
@@ -237,7 +240,10 @@ export async function publishShop(guild, { force = false } = {}) {
 
   const { channel, note, cloned } = s.channel ? { channel: before } : await freshChannel(guild, 'shop', findShop);
   if (!channel) return { skipped: note ?? 'canale ⭐・shop non trovato' };
-  const threads = await ensureThreads(guild, channel);
+  // il "Torna indietro" dei thread porta alla card del grado (se i messaggi ci sono già)
+  const backTo = (ids) => Object.fromEntries(items().map((t, i) => [t.key, ids[i + 1] ? `https://discord.com/channels/${guild.id}/${channel.id}/${ids[i + 1]}` : null]).filter(([, u]) => u));
+  const oldMeta = JSON.parse((await loadFile('meta/shop-panel'))?.toString() ?? 'null');
+  const threads = await ensureThreads(guild, channel, oldMeta?.channel === channel.id ? backTo(s.messages) : {});
 
   const files = [originals.cover, ...items().map((t) => originals.items[t.key])];
   const buffers = await Promise.all(files.map((f) => loadFile(f)));
@@ -268,6 +274,7 @@ export async function publishShop(guild, { force = false } = {}) {
     for (const p of payloads) ids.push((await channel.send(p)).id);
   }
   updateSettings('shop', (v) => { v.messages = ids; v.channel = channel.id; });
+  await ensureThreads(guild, channel, backTo(ids)); // ora che i messaggi ci sono, il "Torna indietro" punta a loro
   await saveFile('meta/shop-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
   return { published: ids.length, channel: channel.name, cloned, note };
 }
