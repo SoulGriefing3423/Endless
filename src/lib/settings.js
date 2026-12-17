@@ -160,6 +160,17 @@ export const DEFAULTS = {
     blacklist: [], // server con cui non si fa partnership
   },
 
+  // Candidature staff: pannello in "📜・candidatura", risposte allo staff in "🗂・candidature".
+  applications: {
+    panelChannel: null, // se vuoto: "・candidatura" (la prima volta viene clonato e il vecchio va in archivio)
+    panelMessageId: null,
+    reviewChannel: null, // se vuoto: "・candidature", poi i log di sicurezza
+    closed: [], // ruoli per cui le candidature sono chiuse (helper, moderatore, ...)
+    minDays: 7, // da quanti giorni bisogna essere nel server
+    retryDays: 14, // dopo un rifiuto, quanto aspettare per riprovare
+    pingOnNew: true, // menziona lo Staff Manager quando arriva una candidatura
+  },
+
   // Streak: scrivi almeno un messaggio al giorno (giorno italiano) e la fiamma cresce.
   streak: {
     enabled: true,

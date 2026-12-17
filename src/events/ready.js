@@ -21,6 +21,7 @@ import { startTempVoice } from '../lib/tempvoice.js';
 import { publishAccountPanel } from '../lib/account.js';
 import { publishGamesPanel, refundOpenGames } from '../lib/games.js';
 import { startThreadSweeper } from '../lib/gamethreads.js';
+import { publishApplicationsPanel } from '../lib/applications.js';
 
 export default {
   name: Events.ClientReady,
@@ -64,6 +65,10 @@ export default {
     await publishTicketPanel(guild)
       .then((r) => console.log(r.skipped ? `🎫 Pannello ticket: ${r.skipped}` : `🎫 Pannello ticket pubblicato in #${r.channel}${moved(r)}`))
       .catch((err) => console.error('Pannello ticket:', err.message));
+    // Candidature staff: la prima volta il canale viene clonato e il vecchio va in archivio.
+    await publishApplicationsPanel(guild)
+      .then((r) => console.log(r.skipped ? `📜 Candidature: ${r.skipped}` : `📜 Candidature pubblicate in #${r.channel}${moved(r)}`))
+      .catch((err) => console.error('Candidature:', err.message));
     // Immagini della descrizione partnership: un messaggio nuovo, una volta sola.
     await import('../lib/partnerart.js').then(({ publishPartnerArt }) => publishPartnerArt(guild, descriptionChannel(guild)))
       .then((r) => console.log(r.skipped ? `🖼️ Immagini descrizione: ${r.skipped}` : `🖼️ Immagini descrizione pubblicate in #${r.channel}`))

@@ -90,6 +90,13 @@ const SCHEMA = (pg) => {
     last_check ${big}, broken_since ${big}, warned INTEGER NOT NULL DEFAULT 0, test INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS partners_guild ON partners(guild_id, status);
+  -- Candidature per lo staff: una riga per candidatura.
+  CREATE TABLE IF NOT EXISTS applications (
+    id ${id}, user_id TEXT NOT NULL, role TEXT NOT NULL, answers TEXT, status TEXT NOT NULL DEFAULT 'pending',
+    channel_id TEXT, message_id TEXT, decided_by TEXT, reason TEXT, dm_ok INTEGER,
+    created_at ${big} NOT NULL, decided_at ${big}, test INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS applications_user ON applications(user_id, status);
 `;
 };
 

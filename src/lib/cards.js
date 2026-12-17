@@ -956,7 +956,7 @@ export async function verticalInfo({
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
   background(ctx, W, H, { grid: true, beam: false, tint: rgbOf(colors[0]) });
   glowAt(ctx, W, H, 700, rgbOf(colors[1]), 0.3);
-  const list = rows.slice(0, 5), info = (facts ?? []).slice(0, 6), steps3 = (steps ?? []).slice(0, 3);
+  const list = rows.slice(0, 6), info = (facts ?? []).slice(0, 6), steps3 = (steps ?? []).slice(0, 3);
   const gap = 26, top = heading ? 160 : 60, footH = footer ? 150 : 60, stepsH = steps3.length ? 250 : 0;
   if (heading) {
     ctx.textAlign = 'center'; ctx.fillStyle = colors[0];

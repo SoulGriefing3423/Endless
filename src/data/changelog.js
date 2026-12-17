@@ -7,6 +7,16 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-17-candidature-staff',
+    date: '2026-12-17',
+    title: 'Candidature staff',
+    items: [
+      { icon: 'users', title: 'Candidati allo staff', text: 'In 📜・candidatura trovi tutti i ruoli disponibili: premi quello che vuoi e rispondi a 5 domande.' },
+      { icon: 'chat', title: 'Domande su misura', text: 'Una delle domande cambia in base al ruolo che scegli.' },
+      { icon: 'mail', title: 'Risposta in privato', text: 'Accettata o no, il bot ti scrive in privato con l\'esito e cosa fare dopo.' },
+    ],
+  },
+  {
     id: '2026-12-17-descrizione-partner-onda',
     date: '2026-12-17',
     title: 'Descrizione partner',
