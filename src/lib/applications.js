@@ -45,14 +45,9 @@ export const ROLES = {
     question: { label: 'Quante partnership faresti a settimana?', placeholder: 'E come trovi server nuovi con cui farle' },
   },
   eventi: {
-    name: 'Event Manager', emoji: '🌐', find: /event\s*manager/i, icon: 'gift', colors: ['#ffb547', '#e2821b'], accent: 0xe2821b,
+    name: 'Gestore Eventi', emoji: '🌐', find: /event\s*manager|gestore\s*eventi/i, icon: 'gift', colors: ['#ffb547', '#e2821b'], accent: 0xe2821b,
     text: 'Organizzi eventi e giveaway',
     question: { label: 'Che evento organizzeresti per Endless?', placeholder: 'Raccontalo: cosa si fa, quando, che premi' },
-  },
-  classifica: {
-    name: 'Gestore Classifica', emoji: '🥈', find: /gestore\s*classifica/i, icon: 'bars', colors: ['#a77bff', '#7344e0'], accent: 0x7344e0,
-    text: 'Segui classifiche, livelli e premi',
-    question: { label: 'Come renderesti più bella la classifica?', placeholder: 'Idee per premi, sfide o eventi della settimana' },
   },
   developer: {
     name: 'Developer', emoji: '💎', find: /developer/i, icon: 'hammer', colors: ['#5ec8ff', '#2a86d1'], accent: 0x2a86d1,
@@ -261,7 +256,7 @@ export async function decide(guild, row, decider, { accept, reason = null }) {
   if (accept && !row.test) {
     // il ruolo scelto e, se è nuovo nello staff, Trial Staff ed Endless Staffer
     const role = guildRole(guild, row.role);
-    if (!role) return { error: `Il ruolo ${roleOf(row.role)?.name} non c'è più nel server.` };
+    if (!role) return { error: `Il ruolo ${roleOf(row.role)?.name ?? row.role} non c'è più tra quelli delle candidature.` };
     const roles = [role];
     const staffer = roleBy(guild, /endless\s*staffer/i);
     if (!staffer || !member.roles.cache.has(staffer.id)) roles.push(roleBy(guild, /・\s*trial\s*staff/i), staffer);

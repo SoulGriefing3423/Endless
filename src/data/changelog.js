@@ -7,6 +7,14 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-17-candidature-ruoli',
+    date: '2026-12-17',
+    title: 'Candidature staff',
+    items: [
+      { icon: 'gift', title: 'Gestore Eventi', text: 'Tra i ruoli disponibili ora c\'è Gestore Eventi; Gestore Classifica non si può più chiedere.' },
+    ],
+  },
+  {
     id: '2026-12-17-candidature-staff',
     date: '2026-12-17',
     title: 'Candidature staff',
