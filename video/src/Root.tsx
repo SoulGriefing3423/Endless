@@ -6,7 +6,7 @@ export const RemotionRoot: React.FC = () => {
   return (
     <>
       <MyComposition />
-      <Composition id="EndlessTrailer" component={Trailer} durationInFrames={1029} fps={30} width={1920} height={1080} />
+      <Composition id="EndlessTrailer" component={Trailer} durationInFrames={630} fps={30} width={1920} height={1080} />
     </>
   );
 };

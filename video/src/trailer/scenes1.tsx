@@ -8,19 +8,19 @@ import { BRAND, SANS } from "./fonts";
 
 export const Intro: React.FC<{ dur: number }> = ({ dur }) => {
   const frame = useCurrentFrame();
-  const swap = 40;
+  const swap = 24;
   const first = interpolate(frame, [swap - 6, swap], [1, 0], CLAMP);
   return (
     <Shell dur={dur}>
       {frame < swap ? (
         <div style={{ opacity: first, filter: `blur(${(1 - first) * 12}px)` }}>
-          <BlurWords text="C'è un server" delay={4} stagger={6} size={120} />
+          <BlurWords text="C'è un server" delay={1} stagger={3} size={120} />
         </div>
       ) : (
         <BlurWords
           text="che non finisce mai."
           delay={swap}
-          stagger={5}
+          stagger={3}
           size={120}
           wordStyle={(i) => (i === 3 ? { ...gradientText(GRAD.blurple), filter: undefined } : undefined)}
         />
@@ -36,9 +36,9 @@ export const Logo: React.FC<{ size: number; style?: React.CSSProperties }> = ({ 
 export const Lockup: React.FC<{ dur: number }> = ({ dur }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const s = spring({ frame, fps, config: { damping: 18, mass: 0.9 } });
-  const word = interpolate(frame, [10, 30], [0, 1], { ...CLAMP, easing: EASE });
-  const glow = interpolate(frame, [0, 25, 60], [0, 1, 0.5], CLAMP);
+  const s = spring({ frame, fps, config: { damping: 16, stiffness: 220, mass: 0.7 } });
+  const word = interpolate(frame, [5, 16], [0, 1], { ...CLAMP, easing: EASE });
+  const glow = interpolate(frame, [0, 12, 40], [0, 1, 0.5], CLAMP);
   return (
     <Shell dur={dur}>
       <AbsoluteFill style={{ background: `radial-gradient(circle at 50% 50%, rgba(88,101,242,${0.35 * glow}) 0%, transparent 45%)` }} />
@@ -70,8 +70,8 @@ export const Lockup: React.FC<{ dur: number }> = ({ dur }) => {
 export const Tagline: React.FC<{ dur: number }> = ({ dur }) => (
   <Shell dur={dur}>
     <div style={{ display: "flex", gap: 34, alignItems: "baseline" }}>
-      <BlurWords text="Endless" delay={2} size={128} />
-      <GlowText text="community." gradient={GRAD.blurple} glow="rgba(110,120,255,0.6)" delay={10} size={128} />
+      <BlurWords text="Endless" delay={0} size={128} />
+      <GlowText text="community." gradient={GRAD.blurple} glow="rgba(110,120,255,0.6)" delay={5} size={128} />
     </div>
   </Shell>
 );
@@ -83,9 +83,9 @@ export const Dock: React.FC<{ dur: number }> = ({ dur }) => {
   const { fps } = useVideoConfig();
   const size = 112, gap = 22;
   const total = ICONS.length * size + (ICONS.length - 1) * gap;
-  const bar = spring({ frame, fps, config: { damping: 20 } });
+  const bar = spring({ frame, fps, config: { damping: 18, stiffness: 240 } });
   // il "mouse" che passa sopra e ingrandisce le icone
-  const mx = interpolate(frame, [26, dur - 8], [-120, total + 120], CLAMP);
+  const mx = interpolate(frame, [12, dur - 4], [-120, total + 120], CLAMP);
   return (
     <Shell dur={dur}>
       <div
@@ -104,7 +104,7 @@ export const Dock: React.FC<{ dur: number }> = ({ dur }) => {
         }}
       >
         {ICONS.map((name, i) => {
-          const pop = spring({ frame: frame - 4 - i * 2, fps, config: { damping: 11, stiffness: 160 } });
+          const pop = spring({ frame: frame - 2 - i, fps, config: { damping: 11, stiffness: 300 } });
           const cx = i * (size + gap) + size / 2;
           const mag = 1 + 0.5 * Math.exp(-(((mx - cx) / 150) ** 2));
           return (
@@ -133,7 +133,7 @@ export const Dock: React.FC<{ dur: number }> = ({ dur }) => {
           fontSize: 44,
           color: "rgba(255,255,255,0.55)",
           letterSpacing: "-0.01em",
-          opacity: interpolate(frame, [20, 34], [0, 1], CLAMP),
+          opacity: interpolate(frame, [8, 15], [0, 1], CLAMP),
         }}
       >
         Tutto quello che ti serve, in un solo server.

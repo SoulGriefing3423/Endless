@@ -27,14 +27,14 @@ export const BlurWords: React.FC<{
   size?: number;
   style?: React.CSSProperties;
   wordStyle?: (i: number) => React.CSSProperties | undefined;
-}> = ({ text, delay = 0, stagger = 4, size = 120, style, wordStyle }) => {
+}> = ({ text, delay = 0, stagger = 2, size = 120, style, wordStyle }) => {
   const frame = useCurrentFrame();
   const words = text.split(" ");
   return (
     <div style={{ ...base(size), display: "flex", flexWrap: "wrap", justifyContent: "center", ...style }}>
       {words.map((w, i) => {
         const f = frame - delay - i * stagger;
-        const p = interpolate(f, [0, 16], [0, 1], { ...CLAMP, easing: EASE });
+        const p = interpolate(f, [0, 9], [0, 1], { ...CLAMP, easing: EASE });
         const extra = wordStyle?.(i);
         return (
           <span
@@ -43,9 +43,9 @@ export const BlurWords: React.FC<{
               display: "inline-block",
               marginRight: i < words.length - 1 ? "0.26em" : 0,
               opacity: p,
-              filter: `blur(${(1 - p) * 18}px)`,
-              translate: `0 ${(1 - p) * 0.18 * size}px`,
-              color: interpolateColors(f, [0, 24], ["#5d5d66", "#ffffff"]),
+              filter: `blur(${(1 - p) * 16}px)`,
+              translate: `0 ${(1 - p) * 0.22 * size}px`,
+              color: interpolateColors(f, [0, 12], ["#5d5d66", "#ffffff"]),
               ...extra,
             }}
           >
@@ -59,12 +59,12 @@ export const BlurWords: React.FC<{
 
 // Macchina da scrivere con il cursore che brilla (come "Wri|t").
 export const Typewriter: React.FC<{ text: string; delay?: number; perChar?: number; size?: number; caret?: string }> = ({
-  text, delay = 0, perChar = 2.4, size = 150, caret = "#ffd60a",
+  text, delay = 0, perChar = 1.3, size = 150, caret = "#ffd60a",
 }) => {
   const frame = useCurrentFrame();
   const n = Math.floor(interpolate(frame - delay, [0, text.length * perChar], [0, text.length], CLAMP));
   const typing = n < text.length;
-  const on = typing || Math.floor((frame - delay) / 9) % 2 === 0;
+  const on = typing || Math.floor((frame - delay) / 6) % 2 === 0;
   return (
     <div style={{ ...base(size), color: "white", display: "flex", alignItems: "center" }}>
       <span>{text.slice(0, n)}</span>
@@ -93,7 +93,7 @@ export const ScatterLetters: React.FC<{ text: string; delay?: number; size?: num
   return (
     <div style={{ ...base(size), color: "white", display: "flex", ...style }}>
       {text.split("").map((ch, i) => {
-        const s = spring({ frame: frame - delay - i * 1.2, fps, config: { damping: 14, stiffness: 120, mass: 0.7 } });
+        const s = spring({ frame: frame - delay - i * 0.6, fps, config: { damping: 15, stiffness: 260, mass: 0.6 } });
         const rx = (random(`${seed}x${i}`) - 0.5) * 520;
         const ry = (random(`${seed}y${i}`) - 0.5) * 360;
         const rr = (random(`${seed}r${i}`) - 0.5) * 140;
@@ -122,8 +122,8 @@ export const GlowText: React.FC<{ text: string; gradient: string; glow: string; 
   text, gradient, glow, delay = 0, size = 150, style,
 }) => {
   const frame = useCurrentFrame();
-  const p = interpolate(frame - delay, [0, 20], [0, 1], { ...CLAMP, easing: EASE });
-  const sweep = interpolate(frame - delay, [6, 40], [-60, 160], CLAMP);
+  const p = interpolate(frame - delay, [0, 10], [0, 1], { ...CLAMP, easing: EASE });
+  const sweep = interpolate(frame - delay, [3, 22], [-60, 160], CLAMP);
   return (
     <div style={{ position: "relative", ...base(size), opacity: p, filter: `blur(${(1 - p) * 20}px)`, scale: String(interpolate(p, [0, 1], [1.08, 1])), ...style }}>
       <span style={{ position: "absolute", inset: 0, ...gradientText(gradient), filter: `blur(${size * 0.18}px)`, opacity: 0.75 }}>{text}</span>

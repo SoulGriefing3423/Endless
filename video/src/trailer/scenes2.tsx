@@ -8,16 +8,16 @@ import { BLURPLE, CLAMP, EASE, GRAD } from "./theme";
 import { SANS } from "./fonts";
 
 export const Chatta: React.FC<{ dur: number }> = ({ dur }) => (
-  <Shell dur={dur} out={4}>
-    <Typewriter text="Chatta." delay={3} perChar={2.6} size={170} />
+  <Shell dur={dur} out={3}>
+    <Typewriter text="Chatta." delay={1} size={170} />
   </Shell>
 );
 
 // Notifiche in vetro su fondo chiaro (come nel secondo video).
 const NOTES = [
-  { at: 4, title: "Nuovo livello!", text: "Sei salito al livello 12. +500 stelle" },
-  { at: 20, title: "Forziere aperto", text: "L'hai aperto per primo: +750 stelle" },
-  { at: 36, title: "Streak di 27 giorni", text: "Non hai mai saltato un giorno. Continua così" },
+  { at: 1, title: "Nuovo livello!", text: "Sei salito al livello 12. +500 stelle" },
+  { at: 10, title: "Forziere aperto", text: "L'hai aperto per primo: +750 stelle" },
+  { at: 19, title: "Streak di 27 giorni", text: "Non hai mai saltato un giorno. Continua così" },
 ];
 
 const Note: React.FC<{ title: string; text: string; style: React.CSSProperties; content?: number }> = ({ title, text, style, content = 1 }) => (
@@ -59,9 +59,9 @@ export const Notifications: React.FC<{ dur: number }> = ({ dur }) => {
     <Shell dur={dur} out={0} bg="linear-gradient(180deg, #f4f5fb 0%, #e6e8f4 100%)">
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at 30% 75%, rgba(120,130,255,0.35) 0%, transparent 50%), radial-gradient(ellipse at 80% 20%, rgba(255,140,200,0.25) 0%, transparent 45%)" }} />
       {NOTES.map((n, i) => {
-        const enter = spring({ frame: frame - n.at, fps, config: { damping: 16, stiffness: 110 } });
+        const enter = spring({ frame: frame - n.at, fps, config: { damping: 16, stiffness: 240 } });
         // quante notifiche più nuove sono già arrivate: questa scivola dietro
-        const behind = NOTES.slice(i + 1).reduce((t, m) => t + spring({ frame: frame - m.at, fps, config: { damping: 18 } }), 0);
+        const behind = NOTES.slice(i + 1).reduce((t, m) => t + spring({ frame: frame - m.at, fps, config: { damping: 18, stiffness: 240 } }), 0);
         return (
           <Note
             key={n.title}
@@ -84,12 +84,12 @@ export const Notifications: React.FC<{ dur: number }> = ({ dur }) => {
 
 export const Livello: React.FC<{ dur: number }> = ({ dur }) => {
   const frame = useCurrentFrame();
-  const fill = interpolate(frame, [14, 40], [0.08, 1], { ...CLAMP, easing: EASE });
+  const fill = interpolate(frame, [5, 22], [0.08, 1], { ...CLAMP, easing: EASE });
   return (
     <Shell dur={dur}>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 70 }}>
-        <BlurWords text="Sali di livello." delay={0} stagger={4} size={150} wordStyle={(i) => (i === 2 ? { ...gradientText(GRAD.purple), filter: undefined } : undefined)} />
-        <div style={{ width: 760, height: 22, borderRadius: 11, background: "rgba(255,255,255,0.1)", opacity: interpolate(frame, [8, 16], [0, 1], CLAMP) }}>
+        <BlurWords text="Sali di livello." delay={0} stagger={2} size={150} wordStyle={(i) => (i === 2 ? { ...gradientText(GRAD.purple), filter: undefined } : undefined)} />
+        <div style={{ width: 760, height: 22, borderRadius: 11, background: "rgba(255,255,255,0.1)", opacity: interpolate(frame, [3, 8], [0, 1], CLAMP) }}>
           <div style={{ width: `${fill * 100}%`, height: "100%", borderRadius: 11, backgroundImage: GRAD.purple, boxShadow: "0 0 40px rgba(168,85,247,0.8)" }} />
         </div>
       </div>
@@ -98,7 +98,7 @@ export const Livello: React.FC<{ dur: number }> = ({ dur }) => {
 };
 
 export const Gioca: React.FC<{ dur: number }> = ({ dur }) => (
-  <Shell dur={dur} out={5}>
+  <Shell dur={dur} out={3}>
     <ScatterLetters text="Gioca." delay={0} size={190} seed="gioca" />
   </Shell>
 );
@@ -122,15 +122,15 @@ export const Phone: React.FC<{ src: string; width: number; style?: React.CSSProp
 export const Slot: React.FC<{ dur: number }> = ({ dur }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const s = spring({ frame, fps, config: { damping: 18, mass: 1.1 } });
-  const float = Math.sin(frame / 14) * 8;
+  const s = spring({ frame, fps, config: { damping: 17, stiffness: 220, mass: 0.8 } });
+  const float = Math.sin(frame / 9) * 8;
   const lines = ["Slot.", "Dadi.", "Blackjack.", "Sfide 1 contro 1."];
   return (
     <Shell dur={dur}>
       <AbsoluteFill style={{ background: "radial-gradient(circle at 68% 55%, rgba(34,197,94,0.22) 0%, transparent 40%)" }} />
       <div style={{ position: "absolute", left: 200, display: "flex", flexDirection: "column", gap: 10 }}>
         {lines.map((l, i) => (
-          <BlurWords key={l} text={l} delay={8 + i * 6} size={84} style={{ justifyContent: "flex-start" }} />
+          <BlurWords key={l} text={l} delay={2 + i * 3} size={90} style={{ justifyContent: "flex-start" }} />
         ))}
       </div>
       <div style={{ position: "absolute", right: 260, perspective: 1600 }}>
@@ -152,11 +152,11 @@ export const Slot: React.FC<{ dur: number }> = ({ dur }) => {
 // "Vinci." con la linea che passa e lascia il verde (come "Upscale it.").
 export const Vinci: React.FC<{ dur: number }> = ({ dur }) => {
   const frame = useCurrentFrame();
-  const x = interpolate(frame, [4, 26], [-5, 105], { ...CLAMP, easing: EASE });
+  const x = interpolate(frame, [1, 13], [-5, 105], { ...CLAMP, easing: EASE });
   const size = 190;
   const base: React.CSSProperties = { fontFamily: SANS, fontWeight: 600, fontSize: size, letterSpacing: "-0.035em" };
   return (
-    <Shell dur={dur} out={5}>
+    <Shell dur={dur} out={3}>
       <div style={{ position: "relative" }}>
         <div style={{ ...base, color: "white", clipPath: `inset(0 0 0 ${x}%)`, filter: "blur(1.5px)", opacity: 0.8 }}>Vinci.</div>
         <div style={{ ...base, position: "absolute", inset: 0, ...gradientText(GRAD.green), clipPath: `inset(0 ${100 - x}% 0 0)` }}>Vinci.</div>
@@ -170,8 +170,8 @@ export const Vinci: React.FC<{ dur: number }> = ({ dur }) => {
 // Le schede vere del bot che arrivano da lati diversi, sfocate dal movimento.
 const CARDS = [
   { src: "chest.webp", x: -600, from: [-900, 300], rot: -7, at: 0 },
-  { src: "streak.webp", x: 0, from: [0, 900], rot: 0, at: 5 },
-  { src: "titanium.png", x: 600, from: [900, 300], rot: 7, at: 10 },
+  { src: "streak.webp", x: 0, from: [0, 900], rot: 0, at: 3 },
+  { src: "titanium.png", x: 600, from: [900, 300], rot: 7, at: 6 },
 ];
 export const Collage: React.FC<{ dur: number }> = ({ dur }) => {
   const frame = useCurrentFrame();
@@ -181,8 +181,8 @@ export const Collage: React.FC<{ dur: number }> = ({ dur }) => {
       <AbsoluteFill style={{ background: "radial-gradient(circle at 50% 60%, rgba(88,101,242,0.25) 0%, transparent 55%)" }} />
       <div style={{ position: "absolute", perspective: 2000, width: "100%", height: "100%", display: "flex", justifyContent: "center", alignItems: "center" }}>
         {CARDS.map((c) => {
-          const s = spring({ frame: frame - c.at, fps, config: { damping: 17, stiffness: 90 } });
-          const v = spring({ frame: frame - c.at - 1, fps, config: { damping: 17, stiffness: 90 } }) - s; // velocità → mosso
+          const s = spring({ frame: frame - c.at, fps, config: { damping: 18, stiffness: 200 } });
+          const v = spring({ frame: frame - c.at - 1, fps, config: { damping: 18, stiffness: 200 } }) - s; // velocità → mosso
           const drift = interpolate(frame, [0, dur], [0, 1]) * (c.x === 0 ? -20 : 0);
           return (
             <Img
@@ -213,14 +213,14 @@ const TRACKS = [GRAD.green, GRAD.purple, GRAD.pink, GRAD.warm];
 export const Parla: React.FC<{ dur: number }> = ({ dur }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const head = interpolate(frame, [10, dur], [0, 1]);
+  const head = interpolate(frame, [6, dur], [0, 1]);
   return (
     <Shell dur={dur}>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 60 }}>
         <BlurWords text="Parla." size={150} />
         <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: 14 }}>
           {TRACKS.map((g, i) => {
-            const s = spring({ frame: frame - 6 - i * 4, fps, config: { damping: 15 } });
+            const s = spring({ frame: frame - 3 - i * 2, fps, config: { damping: 15, stiffness: 260 } });
             return (
               <div
                 key={i}
@@ -240,15 +240,15 @@ export const Parla: React.FC<{ dur: number }> = ({ dur }) => {
                 }}
               >
                 {Array.from({ length: 70 }, (_, k) => {
-                  const amp = 0.15 + random(`t${i}-${k}`) * 0.85 * (0.6 + 0.4 * Math.sin(frame / 3 + k / 2 + i));
+                  const amp = 0.15 + random(`t${i}-${k}`) * 0.85 * (0.6 + 0.4 * Math.sin(frame / 2 + k / 2 + i));
                   return <div key={k} style={{ width: 6, height: `${amp * 70}%`, borderRadius: 3, background: "rgba(0,0,0,0.28)" }} />;
                 })}
               </div>
             );
           })}
-          <div style={{ position: "absolute", top: -16, bottom: -16, left: `${head * 100}%`, width: 3, background: "white", boxShadow: "0 0 18px white", opacity: interpolate(frame, [18, 24], [0, 1], CLAMP) }} />
+          <div style={{ position: "absolute", top: -16, bottom: -16, left: `${head * 100}%`, width: 3, background: "white", boxShadow: "0 0 18px white", opacity: interpolate(frame, [9, 13], [0, 1], CLAMP) }} />
         </div>
-        <div style={{ fontFamily: SANS, fontWeight: 500, fontSize: 40, color: "rgba(255,255,255,0.55)", opacity: interpolate(frame, [14, 24], [0, 1], CLAMP) }}>
+        <div style={{ fontFamily: SANS, fontWeight: 500, fontSize: 40, color: "rgba(255,255,255,0.55)", opacity: interpolate(frame, [8, 14], [0, 1], CLAMP) }}>
           Vocali tutte tue: le crei entrando, spariscono quando esci.
         </div>
       </div>
@@ -271,9 +271,9 @@ export const Gradi: React.FC<{ dur: number }> = ({ dur }) => {
           <GlowText text="Sali di grado." gradient={GRAD.warm} glow="rgba(255,120,60,0.55)" size={130} />
         </div>
         {TIERS.map((t, i) => (
-          <GlowText key={t.name} text={t.name} gradient={t.g} glow={t.glow} delay={16 + i * 7} size={92} />
+          <GlowText key={t.name} text={t.name} gradient={t.g} glow={t.glow} delay={7 + i * 3} size={92} />
         ))}
-        <div style={{ fontFamily: SANS, fontWeight: 500, fontSize: 40, color: "rgba(255,255,255,0.55)", marginTop: 30, opacity: interpolate(frame, [40, 52], [0, 1], CLAMP) }}>
+        <div style={{ fontFamily: SANS, fontWeight: 500, fontSize: 40, color: "rgba(255,255,255,0.55)", marginTop: 30, opacity: interpolate(frame, [18, 25], [0, 1], CLAMP) }}>
           Con le stelle che guadagni giocando e chattando.
         </div>
       </div>
@@ -285,7 +285,7 @@ export const Gratis: React.FC<{ dur: number }> = ({ dur }) => (
   <Shell dur={dur}>
     <BlurWords
       text="Entra gratis. Resta per sempre."
-      stagger={4}
+      stagger={2}
       size={120}
       wordStyle={(i) => (i === 1 ? { ...gradientText(GRAD.cyan), filter: undefined } : undefined)}
     />
@@ -305,7 +305,7 @@ const FEATURES = [
 export const Features: React.FC<{ dur: number }> = ({ dur }) => {
   const frame = useCurrentFrame();
   const step = 150;
-  const pos = interpolate(frame, [0, dur - 10], [0, FEATURES.length - 1], { ...CLAMP, easing: (t) => t });
+  const pos = interpolate(frame, [0, dur - 6], [0, FEATURES.length - 1], { ...CLAMP, easing: (t) => t });
   return (
     <Shell dur={dur}>
       <div style={{ position: "relative", width: 1200, height: 700 }}>
@@ -342,9 +342,9 @@ export const Features: React.FC<{ dur: number }> = ({ dur }) => {
 export const Finale: React.FC<{ dur: number }> = ({ dur }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const s = spring({ frame, fps, config: { damping: 20 } });
-  const sub = interpolate(frame, [18, 34], [0, 1], { ...CLAMP, easing: EASE });
-  const end = interpolate(frame, [dur - 14, dur], [1, 0], CLAMP);
+  const s = spring({ frame, fps, config: { damping: 18, stiffness: 220 } });
+  const sub = interpolate(frame, [9, 19], [0, 1], { ...CLAMP, easing: EASE });
+  const end = interpolate(frame, [dur - 10, dur], [1, 0], CLAMP);
   return (
     <Shell dur={dur} out={0}>
       <AbsoluteFill style={{ background: "radial-gradient(circle at 50% 46%, rgba(88,101,242,0.28) 0%, transparent 42%)", opacity: s * end }} />
