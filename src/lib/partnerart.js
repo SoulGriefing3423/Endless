@@ -10,6 +10,7 @@ const ASTRO = fileURLToPath(new URL('../../assets/partner/astronauta.png', impor
 const BLUE = '#5a65ea'; // lo sfondo in alto è lo stesso blu della card
 const CARD = '#5a65ea', WHITE = '#ffffff';
 const X = 71, W = 435, R = 30; // la card degli originali
+const CW = 330; // la nostra, più stretta: a destra c'è l'astronauta
 
 // Cosa trovi su Endless: 4 riquadri bianchi come la "pillola" dell'originale.
 export const FEATURES = [
@@ -27,7 +28,7 @@ function fit(ctx, text, max, size, family) {
   while (ctx.measureText(text).width > max && s > 10) font(ctx, --s, family);
 }
 
-export const VERSION = 'v2'; // cambia se cambia il disegno: il messaggio nel canale si aggiorna
+export const VERSION = 'v3'; // cambia se cambia il disegno: il messaggio nel canale si aggiorna
 export const BAR_TEXT = 'Sali a bordo con noi!';
 
 export async function partnerArt({ since = 2022 } = {}) {
@@ -36,39 +37,45 @@ export async function partnerArt({ since = 2022 } = {}) {
   // ── immagine 1: la parte alta della card
   const c1 = createCanvas(a.width, a.height), g = c1.getContext('2d');
   g.drawImage(a, 0, 0);
-  // Logo e scritta (senza "BETA") un po' a sinistra, a destra l'astronauta in viaggio.
-  const L = { x: 150, y: 40, w: 280, h: 292 }, SHIFT = -86;
-  const logo = createCanvas(L.w, L.h), lg = logo.getContext('2d');
-  lg.drawImage(a, L.x, L.y, L.w, L.h, 0, 0, L.w, L.h);
-  lg.fillStyle = BLUE; lg.fillRect(150 - L.x, 231 - L.y, 42, 13); // "BETA"
-  g.fillStyle = BLUE; g.fillRect(L.x, L.y, L.w, L.h);
-  g.drawImage(logo, L.x + SHIFT, L.y);
-  const aw = 196, ah = Math.round(aw * astro.height / astro.width), ax = 360, ay = 404 - ah;
-  g.fillStyle = 'rgba(90,101,234,0.22)'; g.beginPath(); g.ellipse(ax + aw * 0.55, ay + ah - 2, aw * 0.42, 7, 0, 0, Math.PI * 2); g.fill();
+  // Logo e scritta restano al centro: si toglie solo "BETA" e si ricentra
+  // "discord community", che nell'originale era 7 px a destra.
+  g.fillStyle = BLUE; g.fillRect(150, 231, 42, 13);
+  const S = { x: 170, y: 303, w: 252, h: 29 };
+  const sub = createCanvas(S.w, S.h);
+  sub.getContext('2d').drawImage(a, S.x, S.y, S.w, S.h, 0, 0, S.w, S.h);
+  g.fillRect(S.x, S.y, S.w, S.h); g.drawImage(sub, S.x - 7, S.y);
+
+  // La card si stringe e a destra, sul bianco, c'è l'astronauta in partenza.
+  g.fillStyle = WHITE; g.fillRect(X, 441, W + 10, a.height - 441); // via la card vecchia
+  g.fillStyle = CARD; rr(g, X, 442, CW, 400, R); g.fill();
+  const aw = 150, ah = Math.round(aw * astro.height / astro.width), ax = X + CW + 6, ay = 706 - ah;
+  g.fillStyle = 'rgba(90,101,234,0.16)'; g.beginPath(); g.ellipse(ax + aw * 0.55, ay + ah - 2, aw * 0.42, 6, 0, 0, Math.PI * 2); g.fill();
   g.drawImage(astro, ax, ay, aw, ah);
-  g.fillStyle = CARD; rr(g, X, 442, W, 400, R); g.fill(); // copre la card vecchia, stessa forma
-  const inX = 104, inW = 369;
-  g.fillStyle = WHITE; fit(g, 'Cosa trovi su Endless', inW, 24, 'MontX'); g.fillText('Cosa trovi su Endless', inX, 487);
-  const tw = (inW - 12) / 2, th = 64;
+
+  const inX = X + 20, inW = CW - 40;
+  g.fillStyle = WHITE; fit(g, 'Cosa trovi su Endless', inW, 22, 'MontX'); g.fillText('Cosa trovi su Endless', inX, 478);
+  const th = 40, gap = 7;
   FEATURES.forEach((f, i) => {
-    const x = inX + (i % 2) * (tw + 12), y = 508 + Math.floor(i / 2) * (th + 12);
-    g.fillStyle = WHITE; rr(g, x, y, tw, th, th / 2); g.fill();
-    const cx = x + 8 + 24, cy = y + th / 2;
-    g.fillStyle = CARD; g.beginPath(); g.arc(cx, cy, 24, 0, Math.PI * 2); g.fill();
-    topicIcon(g, f.icon, cx, cy, 28, WHITE);
-    const tx = cx + 34, tmax = x + tw - 14 - tx;
-    g.fillStyle = CARD; fit(g, f.title, tmax, 18, 'MontX'); g.fillText(f.title, tx, cy - 2);
-    g.fillStyle = '#7f88ee'; fit(g, f.text, tmax, 13, 'MontB'); g.fillText(f.text, tx, cy + 16);
+    const y = 491 + i * (th + gap);
+    g.fillStyle = WHITE; rr(g, inX, y, inW, th, th / 2); g.fill();
+    const cx = inX + 5 + 15, cy = y + th / 2;
+    g.fillStyle = CARD; g.beginPath(); g.arc(cx, cy, 15, 0, Math.PI * 2); g.fill();
+    topicIcon(g, f.icon, cx, cy, 18, WHITE);
+    const tx = cx + 25;
+    g.fillStyle = CARD; fit(g, f.title, 120, 16, 'MontX'); g.fillText(f.title, tx, cy + 6);
+    const tw = g.measureText(f.title).width;
+    g.fillStyle = '#7f88ee'; fit(g, f.text, inX + inW - 14 - (tx + tw + 8), 13, 'MontB'); g.fillText(f.text, tx + tw + 8, cy + 5);
   });
-  g.textAlign = 'center'; g.fillStyle = WHITE; fit(g, `Community italiana • dal ${since}`, inW, 19, 'MontB');
-  g.fillText(`Community italiana • dal ${since}`, X + W / 2, 686);
+  g.textAlign = 'center'; g.fillStyle = WHITE; fit(g, `Community italiana • dal ${since}`, inW, 16, 'MontB');
+  g.fillText(`Community italiana • dal ${since}`, X + CW / 2, 699);
 
   // ── immagine 2: la fine della card, con il messaggio per chi la vede
   const c2 = createCanvas(b.width, b.height), h = c2.getContext('2d');
   h.drawImage(b, 0, 0);
-  h.fillStyle = CARD; rr(h, X, -400, W, 445, R); h.fill();
+  h.fillStyle = WHITE; h.fillRect(X, 0, W + 10, 70);
+  h.fillStyle = CARD; rr(h, X, -400, CW, 445, R); h.fill();
   const line = BAR_TEXT;
-  h.textAlign = 'center'; h.fillStyle = WHITE; fit(h, line, W - 40, 25, 'MontX'); h.fillText(line, X + W / 2, 30);
+  h.textAlign = 'center'; h.fillStyle = WHITE; fit(h, line, CW - 30, 23, 'MontX'); h.fillText(line, X + CW / 2, 30);
 
   return [c1.toBuffer('image/png'), c2.toBuffer('image/png')];
 }

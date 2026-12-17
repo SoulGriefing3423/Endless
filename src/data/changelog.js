@@ -7,6 +7,14 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-17-descrizione-partner-centrata',
+    date: '2026-12-17',
+    title: 'Descrizione partner',
+    items: [
+      { icon: 'sparkle', title: 'Logo al centro', text: 'Il logo di Endless torna al centro e l\'astronauta aspetta accanto alla card.' },
+    ],
+  },
+  {
     id: '2026-12-16-descrizione-partner-astronauta',
     date: '2026-12-16',
     title: 'Descrizione partner',
