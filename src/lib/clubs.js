@@ -173,7 +173,7 @@ export async function createClub(member) {
       permissionOverwrites: [
         { id: guild.id, type: OverwriteType.Role, deny: [P.ViewChannel, P.Connect] },
         { id: member.id, type: OverwriteType.Member, allow: Object.keys(OWNER).map((k) => P[k]) },
-        { id: guild.client.user.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.ManageChannels, P.MoveMembers, P.SendMessages, P.ManageRoles] },
+        { id: guild.client.user.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.Speak, P.ManageChannels, P.MoveMembers, P.SendMessages, P.AttachFiles, P.ManageRoles] },
         ...blockedRoles(guild).map((r) => ({ id: r.id, type: OverwriteType.Role, deny: [P.ViewChannel, P.Connect, P.SendMessages] })),
       ],
       reason: `Club privato di ${member.user.username}`,

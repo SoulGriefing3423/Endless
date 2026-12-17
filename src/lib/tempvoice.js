@@ -50,7 +50,7 @@ function overwrites(guild, owner, prefs) {
   const list = [
     { id: guild.id, type: OverwriteType.Role, allow: [...(prefs?.hidden ? [] : [P.ViewChannel]), ...(prefs?.locked ? [] : [P.Connect])], deny: [...(prefs?.hidden ? [P.ViewChannel] : []), ...(prefs?.locked ? [P.Connect] : [])] },
     { id: owner.id, type: OverwriteType.Member, allow: OWNER_ALLOW },
-    { id: guild.client.user.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.ManageChannels, P.MoveMembers, P.SendMessages, P.EmbedLinks, P.AttachFiles, P.ManageRoles] },
+    { id: guild.client.user.id, type: OverwriteType.Member, allow: [P.ViewChannel, P.Connect, P.Speak, P.ManageChannels, P.MoveMembers, P.SendMessages, P.EmbedLinks, P.AttachFiles, P.ManageRoles] },
   ];
   // chi è in quarantena o in prigione non vede le vocali temporanee
   const jail = getSettings('jail').role;

@@ -20,6 +20,7 @@ import { startStreakTimer } from '../lib/streak.js';
 import { startTempVoice } from '../lib/tempvoice.js';
 import { publishAccountPanel } from '../lib/account.js';
 import { publishClubs } from '../lib/clubs.js';
+import { ensureYtDlp } from '../lib/music.js';
 import { publishGamesPanel, refundOpenGames } from '../lib/games.js';
 import { startThreadSweeper } from '../lib/gamethreads.js';
 import { publishApplicationsPanel } from '../lib/applications.js';
@@ -129,6 +130,8 @@ export default {
     await publishGamesPanel(guild)
       .then((r) => console.log(r.skipped ? `🎰 Giochi: ${r.skipped}` : `🎰 Giochi pubblicati in #${r.channel}`))
       .catch((err) => console.error('Giochi:', err.message));
+    // Musica: scarica yt-dlp in sottofondo, così il primo /play è veloce.
+    ensureYtDlp().then((bin) => console.log(`🎵 Musica pronta (${bin})`)).catch((err) => console.error('Musica (yt-dlp):', err.message));
     // Club privati: la prima volta crea "🔐・club-privati" nella categoria.
     await publishClubs(guild)
       .then((r) => console.log(r.skipped ? `🔐 Club privati: ${r.skipped}` : `🔐 Club privati pubblicati in #${r.channel}${r.created ? ' (canale creato)' : ''}`))

@@ -1,0 +1,401 @@
+// Musica da YouTube nelle vocali.
+// - /play cerca su YouTube (nome della canzone o link, anche playlist) e
+//   mette in coda; il bot entra nella tua vocale.
+// - Nella chat della vocale c'è la scheda "In riproduzione" (immagine) con i
+//   pulsanti: pausa, salta, stop, ripeti, mescola, coda.
+// - L'audio arriva da yt-dlp già in Opus e passa a Discord senza essere
+//   ricodificato: pochissima CPU, va bene anche sul piano gratuito di Render.
+// - Il bot esce da solo dopo 3 minuti senza musica o 1 minuto da solo.
+import {
+  AudioPlayerStatus, NoSubscriberBehavior, StreamType, VoiceConnectionStatus,
+  createAudioPlayer, createAudioResource, entersState, joinVoiceChannel,
+} from '@discordjs/voice';
+import {
+  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MediaGalleryItemBuilder,
+  MessageFlags, PermissionFlagsBits as P,
+} from 'discord.js';
+import { spawn } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { PassThrough } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { musicCard, musicClock, verticalInfo } from './cards.js';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const BIN_DIR = path.join(ROOT, 'data', 'bin');
+const BIN = path.join(BIN_DIR, 'yt-dlp');
+const COOKIES = path.join(ROOT, 'data', 'yt-cookies.txt');
+const MUSIC = ['#ff5f6d', '#c2185b'];
+
+// Errore con un testo da mostrare all'utente così com'è.
+export class Oops extends Error {}
+
+const MAX_QUEUE = 100;
+const MAX_PLAYLIST = 50;
+const MAX_SECONDS = 3 * 3600;
+const IDLE_MS = 3 * 60_000; // coda finita: esce dopo 3 minuti
+const ALONE_MS = 60_000; // nessuno in vocale: esce dopo 1 minuto
+
+// ─── yt-dlp: lo scarichiamo da solo (sempre l'ultima versione) ────────────
+
+let binReady = null;
+export function ensureYtDlp() {
+  binReady ??= (async () => {
+    if (process.env.YTDLP_PATH) return process.env.YTDLP_PATH;
+    const fresh = existsSync(BIN) && Date.now() - statSync(BIN).mtimeMs < 3 * 86_400_000;
+    if (fresh) return BIN;
+    const file = process.arch === 'arm64' ? 'yt-dlp_linux_aarch64' : 'yt-dlp_linux';
+    const res = await fetch(`https://github.com/yt-dlp/yt-dlp/releases/latest/download/${file}`);
+    if (!res.ok) { if (existsSync(BIN)) return BIN; throw new Error(`download yt-dlp: HTTP ${res.status}`); }
+    mkdirSync(BIN_DIR, { recursive: true });
+    writeFileSync(`${BIN}.tmp`, Buffer.from(await res.arrayBuffer()));
+    chmodSync(`${BIN}.tmp`, 0o755);
+    renameSync(`${BIN}.tmp`, BIN);
+    return BIN;
+  })().catch((err) => { binReady = null; throw err; });
+  return binReady;
+}
+
+// Se YouTube blocca il server ("conferma di non essere un bot") si possono
+// mettere i cookie di un account YouTube in YTDLP_COOKIES (formato Netscape).
+function baseArgs() {
+  const args = ['--ignore-config', '--no-warnings', '--js-runtimes', `node:${process.execPath}`];
+  if (process.env.YTDLP_COOKIES) {
+    if (!existsSync(COOKIES)) { mkdirSync(path.dirname(COOKIES), { recursive: true }); writeFileSync(COOKIES, process.env.YTDLP_COOKIES.replace(/\\n/g, '\n'), { mode: 0o600 }); }
+    args.push('--cookies', COOKIES);
+  }
+  return args;
+}
+
+// Traduce gli errori di yt-dlp in qualcosa di comprensibile.
+export function explain(text = '') {
+  if (/confirm you.?re not a bot/i.test(text)) return 'YouTube sta bloccando il server del bot. Riprova tra un po\'.';
+  if (/private video|video is private/i.test(text)) return 'Il video è privato.';
+  if (/requested format is not available/i.test(text)) return 'Questo video non ha un audio che posso riprodurre.';
+  if (/age.restrict|confirm your age|inappropriate/i.test(text)) return 'Il video è vietato ai minori: non si può riprodurre.';
+  if (/video (is )?(not available|unavailable)|has been removed|terminated/i.test(text)) return 'Il video non è disponibile.';
+  if (/timed out|timeout/i.test(text)) return 'YouTube non ha risposto in tempo. Riprova.';
+  return 'Qualcosa non va con YouTube: riprova tra poco o prova un altro video.';
+}
+
+async function ytdlp(args, timeout = 40_000) {
+  const bin = await ensureYtDlp();
+  return new Promise((resolve, reject) => {
+    const proc = spawn(bin, [...baseArgs(), ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = ''; let err = '';
+    proc.stdout.on('data', (d) => { out += d; });
+    proc.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
+    const timer = setTimeout(() => { proc.kill('SIGKILL'); reject(new Error('timed out')); }, timeout);
+    proc.on('error', (e) => { clearTimeout(timer); reject(e); });
+    proc.on('close', (code) => { clearTimeout(timer); if (code === 0) resolve({ out, err }); else reject(new Error(err.trim() || `yt-dlp: codice ${code}`)); });
+  });
+}
+
+// ─── Cercare ──────────────────────────────────────────────────────────────
+
+const YT = /^https?:\/\/((www|m|music)\.)?(youtube\.com|youtu\.be)\//i;
+const thumb = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+const toTrack = (v, member) => ({
+  id: v.id, title: v.title ?? 'Senza titolo', author: v.channel ?? v.uploader ?? '', duration: Number(v.duration) || 0,
+  url: `https://www.youtube.com/watch?v=${v.id}`, thumb: thumb(v.id), by: member.displayName, byId: member.id,
+});
+
+// Restituisce { tracks, skipped } oppure lancia un errore con un testo leggibile.
+export async function resolve(query, member) {
+  const q = query.trim();
+  const isUrl = /^https?:\/\//i.test(q);
+  if (isUrl && !YT.test(q)) throw new Oops('Per ora suono solo da YouTube: incolla un link di YouTube o scrivi il nome della canzone.');
+  const playlist = isUrl && /[?&]list=/.test(q) && !/[?&]v=|youtu\.be\//.test(q);
+  const args = ['-J', '--flat-playlist', '--playlist-end', String(MAX_PLAYLIST)];
+  if (isUrl && !playlist) args.push('--no-playlist');
+  args.push(isUrl ? q : `ytsearch5:${q}`);
+  let info; let warn = '';
+  try { const r = await ytdlp(args); warn = r.err; info = JSON.parse(r.out); } catch (err) { throw new Oops(explain(err.message)); }
+  let list = info.entries ? info.entries.filter(Boolean) : [info];
+  if (!isUrl) list = list.slice(0, 5); // la ricerca: il primo risultato adatto
+  const ok = (v) => v?.id && v.live_status !== 'is_live' && v.live_status !== 'is_upcoming' && !(Number(v.duration) > MAX_SECONDS);
+  const good = list.filter(ok);
+  // la ricerca può "riuscire" vuota quando YouTube risponde con un errore
+  if (!good.length && /ERROR/.test(warn)) { console.error('Musica (ricerca):', warn.split('\n').find((l) => l.includes('ERROR'))?.slice(0, 300)); throw new Oops(explain(warn)); }
+  const tracks = (isUrl ? good : good.slice(0, 1)).map((v) => toTrack(v, member));
+  return { tracks, skipped: isUrl ? list.length - good.length : 0, playlist: playlist ? info.title ?? 'Playlist' : null };
+}
+
+// ─── Le sessioni (una per server) ─────────────────────────────────────────
+
+const sessions = new Map();
+const connecting = new Map();
+export const sessionOf = (guildId) => sessions.get(guildId) ?? null;
+
+const humans = (channel) => channel?.members.filter((m) => !m.user.bot).size ?? 0;
+const elapsedOf = (s) => (s.startedAt ? (((s.pausedAt ?? Date.now()) - s.startedAt - s.pausedTotal) / 1000) : 0);
+
+function canUse(vc) {
+  const me = vc.guild.members.me;
+  const perms = vc.permissionsFor(me);
+  if (!perms?.has(P.ViewChannel) || !perms.has(P.Connect)) return 'Non posso entrare nella tua vocale.';
+  if (!perms.has(P.Speak)) return 'Nella tua vocale non ho il permesso di parlare.';
+  if (vc.userLimit && vc.members.size >= vc.userLimit && !perms.has(P.MoveMembers)) return 'La tua vocale è piena.';
+  return null;
+}
+
+async function connect(vc, fallbackText) {
+  const guild = vc.guild;
+  const conn = joinVoiceChannel({ channelId: vc.id, guildId: guild.id, adapterCreator: guild.voiceAdapterCreator, selfDeaf: true });
+  try { await entersState(conn, VoiceConnectionStatus.Ready, 20_000); } catch {
+    conn.destroy(); throw new Oops('Non riesco a collegarmi alla vocale. Riprova tra poco.');
+  }
+  const player = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Pause } });
+  conn.subscribe(player);
+  const s = {
+    guild, conn, player, channel: vc, fallbackText, queue: [], current: null, loop: 'off', panel: null, panelChannel: null,
+    proc: null, startedAt: null, pausedAt: null, pausedTotal: 0, skipped: false, failures: 0, idleTimer: null, aloneSince: null,
+    chain: Promise.resolve(), ended: false,
+  };
+  sessions.set(guild.id, s);
+  player.on(AudioPlayerStatus.Idle, () => { onEnd(s).catch((err) => console.error('Musica:', err.message)); });
+  player.on('error', (err) => { s.lastError = err.message; });
+  conn.on(VoiceConnectionStatus.Disconnected, async () => {
+    try {
+      await Promise.race([entersState(conn, VoiceConnectionStatus.Signalling, 5_000), entersState(conn, VoiceConnectionStatus.Connecting, 5_000)]);
+    } catch { await destroy(s, 'Il bot è stato scollegato dalla vocale.'); }
+  });
+  conn.on(VoiceConnectionStatus.Destroyed, () => { if (!s.ended) destroy(s).catch(() => {}); });
+  s.watch = setInterval(() => {
+    const now = guild.members.me?.voice.channel;
+    if (now && now.id !== s.channel.id) s.channel = now; // spostato da qualcuno
+    if (humans(s.channel) === 0) {
+      s.aloneSince ??= Date.now();
+      if (Date.now() - s.aloneSince > ALONE_MS) destroy(s, 'Sono rimasto da solo in vocale, quindi sono uscito.').catch(() => {});
+    } else s.aloneSince = null;
+  }, 15_000);
+  s.watch.unref?.();
+  return s;
+}
+
+// Avvia yt-dlp per una canzone: l'audio esce già in Opus (WebM).
+function startStream(s, track) {
+  return ensureYtDlp().then((bin) => {
+    const proc = spawn(bin, [...baseArgs(), '-f', 'bestaudio[ext=webm][acodec=opus]/bestaudio[acodec=opus]', '--no-part', '--quiet',
+      '--http-chunk-size', '2M', '--retries', '5', '-o', '-', track.url], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const buffer = new PassThrough({ highWaterMark: 16 * 1024 * 1024 });
+    proc.stdout.pipe(buffer);
+    proc.stdout.on('error', () => {});
+    buffer.on('error', () => {});
+    proc.err = '';
+    proc.stderr.on('data', (d) => { proc.err = (proc.err + d).slice(-4000); });
+    proc.done = new Promise((r) => proc.on('close', (code) => r(code)));
+    proc.on('error', (err) => { proc.err += err.message; buffer.end(); });
+    return { proc, stream: buffer };
+  });
+}
+
+function killProc(s) {
+  if (s.proc && s.proc.exitCode === null) s.proc.kill('SIGKILL');
+  s.proc = null;
+}
+
+async function playNext(s) {
+  killProc(s);
+  const prev = s.current;
+  if (prev && !s.dropCurrent) {
+    if (!s.skipped && s.loop === 'one') s.queue.unshift(prev);
+    else if (s.loop === 'all') s.queue.push(prev);
+  }
+  s.skipped = false; s.dropCurrent = false;
+  s.current = s.queue.shift() ?? null;
+  s.startedAt = null; s.pausedAt = null; s.pausedTotal = 0;
+  if (!s.current) {
+    await refreshPanel(s);
+    clearTimeout(s.idleTimer);
+    s.idleTimer = setTimeout(() => destroy(s, 'La coda è finita da 3 minuti, quindi sono uscito.').catch(() => {}), IDLE_MS);
+    return;
+  }
+  clearTimeout(s.idleTimer);
+  const track = s.current;
+  try {
+    const { proc, stream } = await startStream(s, track);
+    if (s.ended || s.current !== track) { proc.kill('SIGKILL'); return; }
+    s.proc = proc;
+    s.player.play(createAudioResource(stream, { inputType: StreamType.WebmOpus, metadata: track }));
+    s.startedAt = Date.now();
+  } catch (err) {
+    // yt-dlp non è partito: niente evento di fine, passiamo noi alla prossima
+    console.error('Musica (avvio):', err.message);
+    s.failures += 1; s.dropCurrent = true;
+    await notify(s, `⚠️ **${track.title}**: ${explain(err.message)}`);
+    if (s.failures >= 3) return destroy(s, 'Non riesco a riprodurre niente al momento: riprova più tardi.');
+    return playNext(s);
+  }
+  await refreshPanel(s, { fresh: true });
+}
+
+// Fine di una canzone (o errore): se è finita subito, era un errore di YouTube.
+async function onEnd(s) {
+  if (s.ended) return;
+  const track = s.current; const proc = s.proc;
+  const played = s.startedAt ? Date.now() - s.startedAt : 0;
+  if (track && !s.skipped && played < 5000) {
+    const code = proc ? await Promise.race([proc.done, new Promise((r) => setTimeout(() => r(null), 3000))]) : 1;
+    if (code !== 0) {
+      s.failures += 1;
+      const why = explain(proc?.err || s.lastError || '');
+      console.error('Musica:', (proc?.err || s.lastError || '').split('\n').slice(-2).join(' ').slice(0, 300));
+      await notify(s, `⚠️ **${track.title}**: ${why}`);
+      s.dropCurrent = true; // una canzone che non va non si ripete
+      if (s.failures >= 3) { await destroy(s, 'YouTube non mi lascia riprodurre niente al momento: riprova più tardi.'); return; }
+    } else s.failures = 0;
+  } else s.failures = 0;
+  s.lastError = null;
+  await playNext(s);
+}
+
+export async function destroy(s, reason = null) {
+  if (s.ended) return;
+  s.ended = true;
+  sessions.delete(s.guild.id);
+  clearTimeout(s.idleTimer); clearInterval(s.watch);
+  killProc(s);
+  s.queue = [];
+  try { s.player.stop(true); } catch { /* già fermo */ }
+  try { s.conn.destroy(); } catch { /* già distrutta */ }
+  await finalPanel(s);
+  if (reason) await notify(s, reason);
+}
+
+// ─── Comandi ──────────────────────────────────────────────────────────────
+
+// Aggiunge in coda (ed entra in vocale se serve). Restituisce cosa è successo.
+export async function play(member, query, textChannel) {
+  const vc = member.voice?.channel;
+  if (!vc) throw new Oops('Entra in una vocale, poi usa /play.');
+  let s = sessionOf(member.guild.id);
+  if (s && s.channel.id !== vc.id && (s.current || s.queue.length) && humans(s.channel) > 0) {
+    throw new Oops(`Sto già suonando in <#${s.channel.id}>: vieni lì oppure aspetta che finisca.`);
+  }
+  const problem = canUse(vc);
+  if (problem) throw new Oops(problem);
+  const { tracks, skipped, playlist } = await resolve(query, member);
+  if (!tracks.length) throw new Oops(skipped ? 'Ho trovato solo dirette o video troppo lunghi: non li posso suonare.' : 'Non ho trovato niente con questo nome.');
+  if (s && s.channel.id !== vc.id) { await destroy(s); s = null; }
+  if (!s) {
+    // due /play insieme: una sola connessione
+    let pending = connecting.get(vc.guild.id);
+    if (!pending) { pending = connect(vc, textChannel).finally(() => connecting.delete(vc.guild.id)); connecting.set(vc.guild.id, pending); }
+    s = await pending;
+  }
+  if (s.ended) throw new Oops('Riprova tra un attimo.');
+  const room = Math.max(0, MAX_QUEUE - s.queue.length);
+  const added = tracks.slice(0, room);
+  if (!added.length) throw new Oops(`La coda è piena (${MAX_QUEUE} canzoni).`);
+  const position = s.queue.length + (s.current ? 1 : 0);
+  s.queue.push(...added);
+  if (!s.current) await playNext(s);
+  else await refreshPanel(s);
+  return { first: added[0], added: added.length, skipped: skipped + (tracks.length - added.length), playlist, now: position === 0, position };
+}
+
+// Chi può usare i pulsanti: chi è nella stessa vocale del bot (o lo staff).
+export function controlError(member, s) {
+  if (!s) return 'Al momento non sto suonando niente.';
+  if (member.permissions.has(P.MoveMembers)) return null;
+  if (member.voice?.channelId !== s.channel.id) return `Per usarlo devi essere in <#${s.channel.id}>.`;
+  return null;
+}
+
+export function togglePause(s) {
+  if (!s.current) return false;
+  if (s.player.state.status === AudioPlayerStatus.Paused) {
+    s.player.unpause(); if (s.pausedAt) s.pausedTotal += Date.now() - s.pausedAt; s.pausedAt = null;
+  } else { s.player.pause(); s.pausedAt = Date.now(); }
+  return refreshPanel(s);
+}
+export function skip(s) { if (!s.current) return false; s.skipped = true; s.player.stop(true); return true; }
+export function cycleLoop(s) { s.loop = { off: 'one', one: 'all', all: 'off' }[s.loop]; return refreshPanel(s); }
+export function shuffle(s) {
+  for (let i = s.queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s.queue[i], s.queue[j]] = [s.queue[j], s.queue[i]]; }
+  return refreshPanel(s);
+}
+export const stop = (s, who) => destroy(s, `⏹️ Musica fermata da **${who}**.`);
+
+// ─── La scheda "In riproduzione" ──────────────────────────────────────────
+
+const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
+const btn = (id, label, emoji, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(`music:${id}`).setLabel(label).setEmoji(emoji).setStyle(style);
+const LOOP = { off: 'Ripeti: no', one: 'Ripeti: canzone', all: 'Ripeti: coda' };
+
+async function panelPayload(s, { final = false } = {}) {
+  const paused = s.player.state.status === AudioPlayerStatus.Paused;
+  const status = final || !s.current ? 'end' : paused ? 'pause' : 'play';
+  const img = await musicCard({
+    track: s.current ?? s.lastTrack ?? null, status, loop: s.loop, elapsed: final ? 0 : elapsedOf(s),
+    next: final ? [] : s.queue.slice(0, 3), more: final ? 0 : Math.max(0, s.queue.length - 3), channel: `🔊 ${s.channel.name}`,
+  });
+  const components = [gallery('musica.png')];
+  if (!final) {
+    components.push(
+      new ActionRowBuilder().addComponents(
+        btn('pause', paused ? 'Riprendi' : 'Pausa', paused ? '▶️' : '⏸️', ButtonStyle.Primary),
+        btn('skip', 'Salta', '⏭️'), btn('stop', 'Stop', '⏹️', ButtonStyle.Danger),
+      ),
+      new ActionRowBuilder().addComponents(
+        btn('loop', LOOP[s.loop], '🔁', s.loop === 'off' ? ButtonStyle.Secondary : ButtonStyle.Success),
+        btn('shuffle', 'Mescola', '🔀'), btn('queue', `Coda (${s.queue.length})`, '📜'),
+      ),
+    );
+  }
+  return { flags: MessageFlags.IsComponentsV2, components, files: [new AttachmentBuilder(img, { name: 'musica.png' })], allowedMentions: { parse: [] } };
+}
+
+// Dove scrivere: la chat della vocale, se posso; altrimenti dove è stato usato /play.
+function textOf(s) {
+  const me = s.guild.members.me;
+  const can = (ch) => ch?.permissionsFor(me)?.has([P.ViewChannel, P.SendMessages, P.AttachFiles]);
+  return can(s.channel) ? s.channel : can(s.fallbackText) ? s.fallbackText : null;
+}
+
+// Aggiorna la scheda sul posto; a canzone nuova, se nel frattempo sono
+// arrivati altri messaggi, ne manda una nuova e quella vecchia resta senza pulsanti.
+function refreshPanel(s, { fresh = false } = {}) {
+  s.chain = s.chain.then(async () => {
+    if (s.ended) return;
+    if (s.current) s.lastTrack = s.current;
+    const where = textOf(s);
+    if (!where) return;
+    const payload = await panelPayload(s);
+    const buried = s.panel && (s.panel.channelId !== where.id || (fresh && where.lastMessageId && where.lastMessageId !== s.panel.id));
+    if (s.panel && !buried) {
+      const ok = await s.panel.edit({ ...payload, attachments: [] }).then(() => true).catch(() => false);
+      if (ok) return;
+    }
+    if (buried) await s.panel.edit({ components: [gallery('musica.png')] }).catch(() => {});
+    s.panel = await where.send(payload).catch(() => null);
+  }).catch((err) => console.error('Musica (scheda):', err.message));
+  return s.chain;
+}
+
+function finalPanel(s) {
+  s.chain = s.chain.then(async () => {
+    if (!s.panel) return;
+    const payload = await panelPayload(s, { final: true });
+    await s.panel.edit({ ...payload, attachments: [] }).catch(() => {});
+  }).catch(() => {});
+  return s.chain;
+}
+
+async function notify(s, text) {
+  const where = textOf(s);
+  if (where) await where.send({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
+}
+
+// La coda, come immagine (la vede solo chi preme).
+export async function queueCard(s) {
+  const list = s.queue.slice(0, 6);
+  return verticalInfo({
+    colors: MUSIC, heading: 'IN CODA',
+    facts: list.length
+      ? list.map((t, i) => ({ icon: 'music', colors: MUSIC, title: `${i + 1}. ${t.title}`, text: `${musicClock(t.duration)} · chiesta da ${t.by}` }))
+      : [{ icon: 'music', colors: MUSIC, title: 'La coda è vuota', text: 'Aggiungi canzoni con /play: nome o link di YouTube.' }],
+    footer: s.queue.length > 6 ? `e altre ${s.queue.length - 6} canzoni` : null,
+  });
+}

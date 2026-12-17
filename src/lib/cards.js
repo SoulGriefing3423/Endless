@@ -310,6 +310,12 @@ export function topicIcon(ctx, kind, x, y, s, color = WHITE) {
   } else if (kind === 'mic') {
     ctx.roundRect(-14, -44, 28, 52, 14); ctx.fill();
     ctx.beginPath(); ctx.moveTo(-28, -4); ctx.quadraticCurveTo(-28, 26, 0, 26); ctx.quadraticCurveTo(28, 26, 28, -4); ctx.moveTo(0, 26); ctx.lineTo(0, 42); ctx.moveTo(-14, 42); ctx.lineTo(14, 42); ctx.stroke();
+  } else if (kind === 'music') {
+    // nota doppia
+    ctx.beginPath(); ctx.ellipse(-24, 30, 16, 12, -0.4, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(26, 20, 16, 12, -0.4, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-10, 28); ctx.lineTo(-10, -32); ctx.lineTo(40, -44); ctx.lineTo(40, 18); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-10, -16); ctx.lineTo(40, -28); ctx.lineWidth = 12; ctx.stroke();
   } else if (kind === 'hammer') {
     ctx.rotate(-Math.PI / 4); ctx.roundRect(-30, -40, 60, 26, 6); ctx.fill();
     ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(0, 44); ctx.lineWidth = 13; ctx.stroke();
@@ -1090,3 +1096,97 @@ export async function verticalInfo({
   }
   return c.toBuffer('image/png');
 }
+
+// ─── Musica ───────────────────────────────────────────────────────────────
+
+const MUSIC = ['#ff5f6d', '#c2185b'];
+const clock = (sec) => {
+  if (!Number.isFinite(sec) || sec <= 0) return '—';
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+};
+export const musicClock = clock;
+
+// La copertina del video (16:9, le miniature "hq" hanno le bande nere sopra e sotto: le tagliamo).
+function drawThumb(ctx, img, x, y, w, h, r) {
+  ctx.save(); rr(ctx, x, y, w, h, r); ctx.clip();
+  if (img) {
+    const ir = img.width / img.height;
+    let sw = img.width, sh = img.height, sx = 0, sy = 0;
+    if (Math.abs(ir - 4 / 3) < 0.05) { sh = img.width * 9 / 16; sy = (img.height - sh) / 2; }
+    else if (ir > w / h) { sw = img.height * (w / h); sx = (img.width - sw) / 2; } else { sh = img.width / (w / h); sy = (img.height - sh) / 2; }
+    ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  } else {
+    const g = ctx.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, MUSIC[0]); g.addColorStop(1, MUSIC[1]);
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    topicIcon(ctx, 'music', x + w / 2, y + h / 2, h * 0.45);
+  }
+  ctx.restore();
+  rr(ctx, x + 0.75, y + 0.75, w - 1.5, h - 1.5, r); ctx.strokeStyle = dim(0.1); ctx.lineWidth = 1.5; ctx.stroke();
+}
+
+// Scheda "In riproduzione", verticale.
+// { track: { title, author, duration, thumb, by }, status: 'play'|'pause'|'end', loop: 'off'|'one'|'all', next: [{ title, duration }], more, channel }
+export async function musicCard({ track, status = 'play', loop = 'off', next = [], more = 0, channel = null, elapsed = 0 }) {
+  const W = VW, H = VH, X = 60, R = W - 60;
+  const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  background(ctx, W, H, { tint: rgbOf(MUSIC[0]), beam: false, grid: true });
+  const img = await image(track?.thumb);
+  // la copertina sfocata dietro, come un bagliore
+  if (img) { ctx.save(); ctx.globalAlpha = 0.35; ctx.filter = 'blur(70px)'; ctx.drawImage(img, -100, -60, W + 200, 760); ctx.restore(); }
+  else glowAt(ctx, W / 2, 330, 520, rgbOf(MUSIC[0]), 0.3);
+  const fade = ctx.createLinearGradient(0, 420, 0, 900); fade.addColorStop(0, 'rgba(7,7,11,0)'); fade.addColorStop(1, 'rgba(7,7,11,1)');
+  ctx.fillStyle = fade; ctx.fillRect(0, 420, W, 480);
+
+  // in alto: stato
+  const label = status === 'pause' ? 'IN PAUSA' : status === 'end' ? 'MUSICA FINITA' : 'IN RIPRODUZIONE';
+  ctx.textAlign = 'center'; ctx.fillStyle = status === 'play' ? MUSIC[0] : dim(0.6); ctx.font = '34px MontX';
+  ctx.fillText(label, W / 2, 96);
+  if (channel) { ctx.fillStyle = dim(0.55); ctx.fillText(shrinkText(ctx, channel, R - X, 30, 22, 'InterS'), W / 2, 142); }
+  ctx.textAlign = 'left';
+
+  // la copertina
+  const tw = 840, th = Math.round(tw * 9 / 16), ty = 172, tx = (W - tw) / 2;
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 20; rr(ctx, tx, ty, tw, th, 40); ctx.fillStyle = '#000'; ctx.fill(); ctx.restore();
+  drawThumb(ctx, img, tx, ty, tw, th, 40);
+  if (status !== 'play') { rr(ctx, tx, ty, tw, th, 40); ctx.fillStyle = 'rgba(7,7,11,0.45)'; ctx.fill(); }
+
+  // titolo, autore e durata
+  let y = ty + th + 84;
+  ctx.font = '56px MontX';
+  const lines = wrapLines(ctx, track?.title ?? 'Niente in riproduzione', R - X).slice(0, 2);
+  if (wrapLines(ctx, track?.title ?? '', R - X).length > 2) lines[1] = fit(ctx, `${lines[1]}…`, R - X);
+  ctx.fillStyle = WHITE; lines.forEach((l, i) => ctx.fillText(l, X, y + i * 66));
+  y += (lines.length - 1) * 66 + 56;
+  ctx.fillStyle = dim(0.6); ctx.fillText(shrinkText(ctx, track?.author ?? '', R - X, 36, 26, 'InterM'), X, y);
+
+  // barra: a che punto è (la scheda si ridisegna quando cambia qualcosa)
+  y += 50;
+  const dur = Number(track?.duration) || 0;
+  progress(ctx, X, y, R - X, 14, status === 'end' ? 1 : dur ? Math.min(1, elapsed / dur) : 0, MUSIC);
+  ctx.fillStyle = dim(0.55); ctx.font = '30px InterS';
+  ctx.fillText(clock(Math.max(0.001, elapsed)).replace('—', '0:00'), X, y + 58);
+  ctx.textAlign = 'right'; ctx.fillText(clock(dur), R, y + 58); ctx.textAlign = 'left';
+
+  // pillole: chi l'ha chiesta e se ripete
+  let px = X; const py = y + 90;
+  if (track?.by) px += pill(ctx, `Chiesta da ${track.by}`, px, py, { color: dim(0.8), bg: dim(0.07), font: '28px InterS' }) + 14;
+  if (loop !== 'off') pill(ctx, loop === 'one' ? 'Ripete questa canzone' : 'Ripete la coda', px, py, { color: MUSIC[0], bg: 'rgba(255,95,109,0.14)', font: '28px InterS' });
+
+  // prossime in coda
+  const list = next.slice(0, 3);
+  const qy = H - 50 - (list.length ? list.length * 72 + 76 : 90);
+  panel(ctx, X, qy, R - X, H - 50 - qy, { r: 40, fill: 'rgba(16,16,22,0.85)', edge: 0.05 });
+  ctx.fillStyle = dim(0.5); ctx.font = '28px MontX';
+  ctx.fillText(list.length ? `PROSSIME${more ? ` · +${more}` : ''}` : 'CODA VUOTA', X + 36, qy + 50);
+  if (!list.length) { ctx.fillStyle = dim(0.5); ctx.font = '28px InterM'; ctx.textAlign = 'right'; ctx.fillText('Aggiungi con /play', R - 36, qy + 50); ctx.textAlign = 'left'; }
+  list.forEach((t, i) => {
+    const ry = qy + 70 + i * 72;
+    if (i) { ctx.fillStyle = dim(0.07); ctx.fillRect(X + 36, ry - 2, R - X - 72, 2); }
+    ctx.fillStyle = MUSIC[0]; ctx.font = '32px MontX'; ctx.fillText(String(i + 1), X + 36, ry + 42);
+    ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, fitTitle(ctx, t.title, R - X - 260), R - X - 240, 32, 26, 'InterS'), X + 90, ry + 42);
+    ctx.fillStyle = dim(0.5); ctx.font = '30px InterM'; ctx.textAlign = 'right'; ctx.fillText(clock(t.duration), R - 36, ry + 42); ctx.textAlign = 'left';
+  });
+  return c.toBuffer('image/png');
+}
+function fitTitle(ctx, text, max) { ctx.font = '32px InterS'; return fit(ctx, text ?? '', max); }

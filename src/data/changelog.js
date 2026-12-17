@@ -3,9 +3,20 @@
 // da solo nel canale del changelog (una volta sola, grazie all'id).
 //
 // { id: unico e mai riusato, date: 'AAAA-MM-GG', title, items: [{ icon, title, text }] (max 6) }
-// Icone: alert bars book card cards chat check chest clock coin dice doc door drop flag
+// Icone: alert bars book music card cards chat check chest clock coin dice doc door drop flag
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
+  {
+    id: '2026-12-18-musica',
+    date: '2026-12-18',
+    title: 'Musica nelle vocali',
+    items: [
+      { icon: 'music', title: '/play', text: 'Entra in una vocale e scrivi /play con il nome della canzone o un link di YouTube, anche una playlist.' },
+      { icon: 'slot', title: 'Pulsanti', text: 'Nella chat della vocale c\'è la scheda con pausa, salta, stop, ripeti, mescola e la coda.' },
+      { icon: 'users', title: 'Per chi è in vocale', text: 'I pulsanti funzionano per chi è nella stessa vocale del bot. Ci sono anche /salta e /stop.' },
+      { icon: 'clock', title: 'Esce da solo', text: 'Il bot esce dopo 3 minuti senza musica o dopo 1 minuto da solo in vocale.' },
+    ],
+  },
   {
     id: '2026-12-17-club-privati',
     date: '2026-12-17',
