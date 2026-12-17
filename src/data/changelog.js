@@ -7,6 +7,14 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-17-descrizione-partner-onda',
+    date: '2026-12-17',
+    title: 'Descrizione partner',
+    items: [
+      { icon: 'sparkle', title: 'Ritocchi', text: 'La card torna al centro con l\'astronauta appoggiato sopra, e l\'onda tra le due immagini ora continua senza scalini.' },
+    ],
+  },
+  {
     id: '2026-12-17-descrizione-partner-centrata',
     date: '2026-12-17',
     title: 'Descrizione partner',
