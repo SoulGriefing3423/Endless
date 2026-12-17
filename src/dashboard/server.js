@@ -194,6 +194,18 @@ function send(res, status, body, headers = {}) {
   res.end(json ? JSON.stringify(body) : body);
 }
 
+const HTML = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function paypalPage(title, text, back, good) {
+  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Endless</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#5a63e1;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+main{background:#fff;border-radius:28px;padding:44px 36px;max-width:420px;margin:24px;text-align:center;box-shadow:0 20px 60px rgba(20,24,80,.25)}
+.i{width:72px;height:72px;border-radius:50%;margin:0 auto 18px;display:grid;place-items:center;font-size:36px;color:#fff;background:${good ? '#21b35a' : '#8188e7'}}
+h1{color:#5a63e1;margin:0 0 10px;font-size:26px}p{color:#6b70a8;line-height:1.5;margin:0 0 26px}
+a{display:inline-block;background:#5a63e1;color:#fff;text-decoration:none;font-weight:700;padding:13px 26px;border-radius:999px}</style></head>
+<body><main><div class="i">${good ? '✓' : 'i'}</div><h1>${esc(title)}</h1><p>${esc(text)}</p><a href="${esc(back)}">Torna su Discord</a></main></body></html>`;
+}
+
 async function readJson(req) {
   let raw = '';
   for await (const chunk of req) {
@@ -222,6 +234,30 @@ export function startDashboard(client) {
         const img = await sputnikImage(kind);
         const type = (await sputnikReport()).sputnik?.[`${kind}Type`] ?? 'image/png';
         return img ? send(res, 200, img, { 'Content-Type': type, 'Cache-Control': 'no-store' }) : send(res, 404, 'Non trovato');
+      }
+      // Ritorno da PayPal: si incassa e si dà il grado, poi una pagina semplice.
+      if (url.pathname === '/paypal/ok' || url.pathname === '/paypal/annullato') {
+        const { captureOrder, cancelOrder } = await import('../lib/paypal.js');
+        const id = url.searchParams.get('token') ?? '';
+        const back = `https://discord.com/channels/${config.guildId}/${getSettings('shop').channel ?? ''}`;
+        if (url.pathname === '/paypal/annullato') {
+          await cancelOrder(id);
+          return send(res, 200, paypalPage('Pagamento annullato', 'Non ti è stato tolto niente. Puoi riprovare quando vuoi dallo shop.', back, false), HTML);
+        }
+        const r = await captureOrder(client, config.guildId, id);
+        const name = r.item?.name ?? 'il grado';
+        const pages = {
+          done: ['Pagamento riuscito!', `Ora sei ${name}. Il ruolo è già nel tuo profilo su Discord.`, true],
+          working: ['Ci siamo quasi', 'Sto ancora confermando il pagamento: tra qualche secondo ricarica la pagina.', true],
+          pending: ['Pagamento in attesa', `PayPal sta ancora confermando il pagamento. Quando arriva, lo staff ti dà ${name}: se non arriva apri un ticket.`, false],
+          paid: ['Pagamento riuscito', `Il pagamento è arrivato, ma non sono riuscito a darti ${name}. Apri un ticket: lo staff lo sistema subito.`, false],
+          check: ['Controllo in corso', 'Il pagamento va controllato dallo staff. Apri un ticket e ti rispondiamo presto.', false],
+          not_paid: ['Pagamento non completato', 'PayPal non ha confermato il pagamento: non ti è stato tolto niente. Puoi riprovare dallo shop.', false],
+          unknown: ['Link non valido', 'Questo pagamento non esiste o è già stato chiuso.', false],
+          cancelled: ['Pagamento annullato', 'Questo pagamento era stato annullato. Puoi rifarlo dallo shop.', false],
+        };
+        const [title, text, good] = pages[r.state] ?? pages.unknown;
+        return send(res, 200, paypalPage(title, text, back, good), HTML);
       }
       // Quale versione è online (Render mette il commit nelle variabili d'ambiente).
       if (url.pathname === '/version') {

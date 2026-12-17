@@ -3,7 +3,7 @@
 import { MessageFlags } from 'discord.js';
 import {
   acceptDuel, betModal, blackjackAction, blackjackTable, busyComponents, checkChannel, chestOpen, claimChest, createDuel, declineDuel,
-  duelBetModal, duelPickPayload, duelSetupPayload, getDuel, sameComponents, parseBet, playCoin, readBet, playDice, playSlot,
+  betCap, duelBetModal, duelPickPayload, duelSetupPayload, getDuel, sameComponents, parseBet, playCoin, readBet, playDice, playSlot,
   rematch, rpsChoose, startBlackjack, trisMove, who, GameError,
 } from '../lib/games.js';
 import { addGuest, closeThread, isGameThread, tableThread, threadRow, touchThread } from '../lib/gamethreads.js';
@@ -87,7 +87,7 @@ export default {
       // Pannello: apre il modulo con la puntata.
       if (action === 'bet') {
         await checkChannel(i);
-        return i.showModal(betModal(args[0], args[1] ?? ''));
+        return i.showModal(betModal(args[0], args[1] ?? '', betCap(i.user.id, i.member)));
       }
 
       // Modulo inviato dal pannello: si gioca al tavolo.
@@ -102,7 +102,7 @@ export default {
       if (action === 'again') {
         const [owner, game, b, choice] = args;
         if (owner !== i.user.id) return say(i, 'Questa è la partita di qualcun altro: gioca con il pannello o con /gioca.');
-        const bet = parseBet(String(b));
+        const bet = parseBet(String(b), null, betCap(i.user.id, i.member));
         const work = start(i, game, bet, choice);
         await wait(i, 'Sto giocando…');
         const { payload, table } = await work;
@@ -134,7 +134,7 @@ export default {
       if (action === 'dset') {
         const [step, owner, game, bet] = args;
         if (owner !== i.user.id) return say(i, 'Questa sfida la sta preparando qualcun altro.');
-        if (step === 'g') return i.showModal(duelBetModal(owner, game));
+        if (step === 'g') return i.showModal(duelBetModal(owner, game, betCap(i.user.id, i.member)));
         if (step === 'bet') {
           const raw = i.fields.getTextInputValue('puntata').trim();
           const amount = raw && !/^0+$/.test(raw) ? await readBet(raw, i.user.id) : 0;

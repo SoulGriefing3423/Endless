@@ -7,6 +7,19 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-17-shop-gradi-vantaggi',
+    date: '2026-12-17',
+    title: 'Shop: gradi più forti',
+    items: [
+      { icon: 'star', title: 'I gradi si sommano', text: 'Titanium ha anche tutto di Premium e di Plus+. Chi sale di grado non perde niente.' },
+      { icon: 'users', title: 'Endless Plus+', text: 'Cambi il nickname (anche con /nick), mandi messaggi vocali e punti fino a 10.000 stelle.' },
+      { icon: 'drop', title: 'Endless Premium', text: '3 colori esclusivi con /colore, soundboard, forziere doppio e puntate fino a 25.000.' },
+      { icon: 'sparkle', title: 'Endless Titanium', text: 'Il tuo ruolo personale con /ruolo, il salotto Titanium (chat e vocale) e puntate fino a 50.000.' },
+      { icon: 'snow', title: 'Protezioni della streak', text: 'Ogni grado ti regala protezioni della streak e te ne fa tenere di più.' },
+      { icon: 'card', title: 'Presto anche con PayPal', text: 'I gradi si potranno pagare anche con PayPal, una volta sola. Le stelle invece non si vendono.' },
+    ],
+  },
+  {
     id: '2026-12-17-shop-torna-indietro',
     date: '2026-12-17',
     title: 'Shop',

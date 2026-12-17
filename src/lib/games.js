@@ -14,6 +14,7 @@ import { findText } from './channels.js';
 import { e } from './theme.js';
 import { isTester } from './testmode.js';
 import { verticalCover, verticalInfo } from './cards.js';
+import { chestFactor, maxBetFor, memberOf } from './shop.js';
 import { blackjackCard, chestCard, coinCard, diceCard, duelCard, slotCard, trisCard } from './gamecards.js';
 
 const cfg = () => getSettings('games');
@@ -33,11 +34,14 @@ const fail = (message) => { throw new GameError(message); };
 // direttamente il database quando toglie le stelle (una richiesta in meno).
 export const needsBalance = (raw) => !/^[\d.,]+k?$/i.test(String(raw ?? '').trim().replace(/\s+/g, ''));
 export async function readBet(raw, userId) {
-  return parseBet(raw, needsBalance(raw) ? await getStars(userId) : null);
+  return parseBet(raw, needsBalance(raw) ? await getStars(userId) : null, betCap(userId));
 }
 
-export function parseBet(raw, balance = null) {
-  const { minBet, maxBet } = cfg();
+// La puntata massima di una persona: quella dei giochi, più alta con i gradi dello shop.
+export const betCap = (userId, member = null) => maxBetFor(member ?? memberOf(userId), cfg().maxBet);
+
+export function parseBet(raw, balance = null, maxBet = cfg().maxBet) {
+  const { minBet } = cfg();
   const s = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, '');
   let n;
   if (['tutto', 'all', 'max', 'allin'].includes(s)) n = Math.min(balance, maxBet);
@@ -113,7 +117,7 @@ const btn = (id, label, style = ButtonStyle.Secondary, emoji = null, disabled = 
 
 // "Rigioca" e "Raddoppia" sotto ogni risultato.
 function againRow(userId, game, bet, choice = '') {
-  const max = cfg().maxBet;
+  const max = betCap(userId);
   return new ActionRowBuilder().addComponents(
     btn(`game:again:${userId}:${game}:${bet}:${choice}`, 'Rigioca', ButtonStyle.Primary, '🔁'),
     btn(`game:again:${userId}:${game}:${bet * 2}:${choice}`, `Raddoppia (${fmt(bet * 2)})`, ButtonStyle.Secondary, '✖️', bet * 2 > max),
@@ -386,11 +390,11 @@ export async function duelSetupPayload(user, member) {
   )]);
 }
 
-export function duelBetModal(userId, game) {
+export function duelBetModal(userId, game, max = cfg().maxBet) {
   return new ModalBuilder().setCustomId(`game:dset:bet:${userId}:${game}`).setTitle(`${DUEL_GAMES[game]} · puntata`).addComponents(
     new ActionRowBuilder().addComponents(
       new TextInputBuilder().setCustomId('puntata').setLabel('Quante stelle a testa? (vuoto = amichevole)').setStyle(TextInputStyle.Short)
-        .setPlaceholder(`es. 100 (da ${fmt(cfg().minBet)} a ${fmt(cfg().maxBet)}), o lascia vuoto`).setRequired(false).setMaxLength(12),
+        .setPlaceholder(`es. 100 (da ${fmt(cfg().minBet)} a ${fmt(max)}), o lascia vuoto`).setRequired(false).setMaxLength(12),
     ),
   );
 }
@@ -410,7 +414,9 @@ export async function createDuel(a, b, game, bet) {
   if (!DUEL_GAMES[game]) fail('Gioco non valido.');
   if ([...duels.values()].some((d) => d.phase === 'invite' && d.a.id === a.id)) fail('Hai già una sfida in attesa.');
   if (bet) {
-    const { minBet, maxBet } = cfg();
+    const { minBet } = cfg();
+    // in una sfida vale la puntata massima più bassa dei due
+    const maxBet = Math.min(betCap(a.id), betCap(b.id));
     if (bet < minBet || bet > maxBet) fail(`La puntata va da **${fmt(minBet)}** a **${fmt(maxBet)}** stelle.`);
     { const have = await getStars(a.id); if (have < bet) fail(`Non hai abbastanza stelle: ne hai **${fmt(have)}**.`); }
   }
@@ -582,8 +588,9 @@ export async function claimChest(messageId, user, member) {
   if (!entry || entry.claimed) fail('Troppo tardi: qualcuno l\'ha già aperto.');
   entry.claimed = true; // prima di ogni await: chi arriva dopo trova già preso
   chests.delete(messageId);
-  await addStars(user.id, entry.amount);
-  return payload('forziere.webp', await chestCard({ amount: entry.amount, winner: who(user, member) }));
+  const amount = entry.amount * chestFactor(member); // Premium e Titanium lo prendono doppio
+  await addStars(user.id, amount);
+  return payload('forziere.webp', await chestCard({ amount, winner: who(user, member) }));
 }
 
 // ─── Il pannello del canale ───────────────────────────────────────────────
@@ -609,7 +616,7 @@ async function panelPayload(guild) {
       { icon: 'lock', colors: VIOLET, title: 'Il tuo tavolo', text: 'Si gioca in un thread privato che vedi solo tu' },
       { icon: 'clock', colors: ['#8a90b8', '#3a3f5c'], title: 'Si chiude da solo', text: 'Con il pulsante Chiudi o dopo 2 giorni di pausa' },
     ],
-    footer: `Puntate da ${fmt(minBet)} a ${fmt(maxBet)} stelle`,
+    footer: `Puntate da ${fmt(minBet)} a ${fmt(maxBet)} stelle (fino a 50.000 con lo shop)`,
   };
   const components = [
     new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://giochi.png')),
@@ -709,12 +716,12 @@ export function busyComponents(message, customId, label = 'Sto giocando…', { b
 export const sameComponents = (message) => busyComponents(message, null, null, { busy: false });
 
 // Modulo per la puntata (dai pulsanti del pannello).
-export function betModal(game, choice = '') {
+export function betModal(game, choice = '', max = cfg().maxBet) {
   const names = { moneta: `Testa o croce · ${choice || 'testa'}`, dadi: 'Dadi', slot: 'Slot', blackjack: 'Blackjack' };
   return new ModalBuilder().setCustomId(`game:play:${game}:${choice}`).setTitle(names[game] ?? 'Gioca').addComponents(
     new ActionRowBuilder().addComponents(
       new TextInputBuilder().setCustomId('puntata').setLabel('Quante stelle punti?').setStyle(TextInputStyle.Short)
-        .setPlaceholder(`es. 100, metà, tutto (da ${fmt(cfg().minBet)} a ${fmt(cfg().maxBet)})`).setRequired(true).setMaxLength(12),
+        .setPlaceholder(`es. 100, metà, tutto (da ${fmt(cfg().minBet)} a ${fmt(max)})`).setRequired(true).setMaxLength(12),
     ),
   );
 }

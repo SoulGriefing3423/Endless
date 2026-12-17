@@ -22,7 +22,7 @@ import { publishAccountPanel } from '../lib/account.js';
 import { publishGamesPanel, refundOpenGames } from '../lib/games.js';
 import { startThreadSweeper } from '../lib/gamethreads.js';
 import { publishApplicationsPanel } from '../lib/applications.js';
-import { publishShop } from '../lib/shop.js';
+import { ensureTierPerks, publishShop, setShopGuild } from '../lib/shop.js';
 
 export default {
   name: Events.ClientReady,
@@ -43,6 +43,7 @@ export default {
     const guild = client.guilds.cache.get(config.guildId);
     await registerCommands(client).catch((err) => console.error('Registrazione comandi fallita:', err.message));
     if (!guild) return;
+    setShopGuild(guild); // i vantaggi dei gradi (puntate dei giochi) leggono da qui
     await cacheInvites(guild).catch(() => {});
     await syncProfile(client, guild).catch((err) => console.error('Profilo:', err.message));
     await setBannerLogo(guild.iconURL({ extension: 'png', size: 256 })).catch(() => {});
@@ -74,6 +75,10 @@ export default {
     await publishShop(guild)
       .then((r) => console.log(r.skipped ? `⭐ Shop: ${r.skipped}` : `⭐ Shop pubblicato in #${r.channel} (${r.published} messaggi)${moved(r)}`))
       .catch((err) => console.error('Shop:', err.message));
+    // Vantaggi dei gradi che vivono nel server: permessi, colori esclusivi, salotto Titanium.
+    await ensureTierPerks(guild)
+      .then((done) => done.length && console.log(`💎 Gradi: ${done.join(', ')}`))
+      .catch((err) => console.error('Vantaggi gradi:', err.message));
     // Immagini della descrizione partnership: un messaggio nuovo, una volta sola.
     await import('../lib/partnerart.js').then(({ publishPartnerArt }) => publishPartnerArt(guild, descriptionChannel(guild)))
       .then((r) => console.log(r.skipped ? `🖼️ Immagini descrizione: ${r.skipped}` : `🖼️ Immagini descrizione pubblicate in #${r.channel}`))

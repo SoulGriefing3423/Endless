@@ -1,20 +1,44 @@
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { fmt, itemOf, publishShop, purchases } from '../lib/shop.js';
+import { DEFAULTS } from '../lib/settings.js';
+import { fmt, grantTier, itemOf, publishShop, purchases } from '../lib/shop.js';
+import { paypalOrders, paypalReady } from '../lib/paypal.js';
+import { run } from '../lib/db.js';
 import { fail, ok } from '../lib/commandUtils.js';
+
+const STATES = { paid: 'pagato ma grado non dato', check: 'da controllare', pending: 'PayPal in attesa', capturing: 'in conferma', done: 'fatto' };
 
 export default {
   data: new SlashCommandBuilder().setName('shop').setDescription('Shop di Endless (staff)')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) => s.setName('pannello').setDescription('Ripubblica lo shop e dice com\'è andata'))
-    .addSubcommand((s) => s.setName('acquisti').setDescription('Gli ultimi acquisti nello shop')),
+    .addSubcommand((s) => s.setName('acquisti').setDescription('Gli ultimi acquisti nello shop (stelle e PayPal)'))
+    .addSubcommand((s) => s.setName('dai').setDescription('Dai un grado a mano (per esempio dopo un ticket su un pagamento)')
+      .addUserOption((o) => o.setName('utente').setDescription('A chi').setRequired(true))
+      .addStringOption((o) => o.setName('grado').setDescription('Quale grado').setRequired(true)
+        .addChoices(...DEFAULTS.shop.items.map((t) => ({ name: t.name, value: t.key }))))),
 
   async execute(i) {
     if (!i.member.permissions.has(PermissionFlagsBits.ManageGuild)) return fail(i, 'Questo comando è per lo staff.');
     const sub = i.options.getSubcommand();
     if (sub === 'acquisti') {
-      const rows = await purchases(20);
-      const lines = rows.map((r) => `<@${r.user_id}> · **${itemOf(r.item)?.name ?? r.item}** · ${fmt(r.price)} stelle · <t:${Math.floor(r.created_at / 1000)}:R>`);
-      return i.reply({ flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] }, content: lines.length ? lines.join('\n') : 'Nessun acquisto ancora.' });
+      const rows = await purchases(15);
+      const lines = rows.map((r) => `<@${r.user_id}> · **${itemOf(r.item)?.name ?? r.item}** · ${Number(r.price) ? `${fmt(r.price)} stelle` : 'PayPal'} · <t:${Math.floor(r.created_at / 1000)}:R>`);
+      const todo = (await paypalOrders(30)).filter((o) => o.status !== 'done');
+      if (todo.length) {
+        lines.push('', '**PayPal da sistemare**');
+        for (const o of todo) lines.push(`<@${o.user_id}> · **${itemOf(o.item)?.name ?? o.item}** · ${o.amount} € · ${STATES[o.status] ?? o.status}${o.error ? ` (${o.error})` : ''} · ordine \`${o.id}\``);
+      }
+      lines.push('', `-# PayPal: ${paypalReady() ? `attivo (${String(process.env.PAYPAL_MODE ?? '').toLowerCase() === 'live' ? 'pagamenti veri' : 'modalità prova'})` : 'non attivo (mancano le chiavi su Render)'}`);
+      return i.reply({ flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] }, content: rows.length || todo.length ? lines.join('\n') : `Nessun acquisto ancora.\n${lines.at(-1)}` });
+    }
+    if (sub === 'dai') {
+      const member = await i.guild.members.fetch(i.options.getUser('utente').id).catch(() => null);
+      if (!member) return fail(i, 'Questa persona non è nel server.');
+      const key = i.options.getString('grado');
+      const g = await grantTier(member, key, `Shop: grado dato a mano da ${i.user.username}`);
+      if (g.error) return fail(i, g.error);
+      await run("UPDATE paypal_orders SET status = 'done', error = NULL WHERE user_id = ? AND item = ? AND status = 'paid'", member.id, key);
+      return ok(i, `${member} ora ha **${g.item.name}**${g.gift ? ` (e ${g.gift} protezioni della streak)` : ''}.`);
     }
     await i.deferReply({ flags: MessageFlags.Ephemeral });
     const r = await publishShop(i.guild, { force: true }).catch((err) => ({ skipped: err.message }));

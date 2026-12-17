@@ -12,6 +12,7 @@ import { addStars, fmt, romeDay } from './economy.js';
 import { streakCard } from './cards.js';
 import { findText, channelUrl } from './channels.js';
 import { e } from './theme.js';
+import { extraFreezes } from './shop.js';
 
 const DAY = 86_400_000;
 const cfg = () => getSettings('streak');
@@ -154,7 +155,7 @@ export async function checkIn(member, now = Date.now()) {
   } else { lost = r.current; current = 1; }
   days.push(today);
   const milestone = rewardFor(current);
-  const gained = milestone ? Math.min(milestone.freeze, Math.max(0, c.freezeMax - freezes)) : 0;
+  const gained = milestone ? Math.min(milestone.freeze, Math.max(0, c.freezeMax + extraFreezes(member) - freezes)) : 0;
   freezes += gained;
   const best = Math.max(Number(r.best), current);
   // solo se nel frattempo nessun altro messaggio l'ha già segnata

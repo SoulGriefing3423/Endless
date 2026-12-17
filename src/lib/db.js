@@ -92,6 +92,13 @@ const SCHEMA = (pg) => {
   CREATE INDEX IF NOT EXISTS partners_guild ON partners(guild_id, status);
   -- Acquisti nello shop.
   CREATE TABLE IF NOT EXISTS shop_purchases (id ${id}, user_id TEXT NOT NULL, item TEXT NOT NULL, price ${big} NOT NULL, created_at ${big} NOT NULL);
+  -- Ruoli personali di chi ha Titanium (uno a testa).
+  CREATE TABLE IF NOT EXISTS custom_roles (user_id TEXT PRIMARY KEY, role_id TEXT NOT NULL, created_at ${big} NOT NULL);
+  -- Pagamenti PayPal: l'ordine nasce quando premi il pulsante, il grado arriva dopo l'incasso.
+  CREATE TABLE IF NOT EXISTS paypal_orders (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, item TEXT NOT NULL, amount TEXT NOT NULL, currency TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'created', capture_id TEXT, error TEXT, created_at ${big} NOT NULL, done_at ${big}
+  );
   -- Candidature per lo staff: una riga per candidatura.
   CREATE TABLE IF NOT EXISTS applications (
     id ${id}, user_id TEXT NOT NULL, role TEXT NOT NULL, answers TEXT, status TEXT NOT NULL DEFAULT 'pending',

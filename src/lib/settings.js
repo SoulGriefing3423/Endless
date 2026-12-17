@@ -166,12 +166,23 @@ export const DEFAULTS = {
     messages: [],
     threads: {}, // grado → thread dei vantaggi
     upgradeDiscount: true, // chi ha già un grado paga solo la differenza
-    // role: come si riconosce il ruolo; xp e daily: % in più di XP e di stelle dal giornaliero
+    // I gradi si sommano: chi ha Titanium ha anche Premium e Plus+ (e i loro vantaggi).
+    // role: come si riconosce il ruolo · xp e daily: % in più di XP e di stelle dal giornaliero
+    // maxBet: puntata massima nei giochi · freezes: protezioni della streak in più (regalate e tenibili)
+    // chest: moltiplicatore del forziere · eur: prezzo con PayPal (0 = solo stelle)
     items: [
-      { key: 'plus', name: 'Endless Plus+', role: 'endless\\s*plus', price: 6000, xp: 10, daily: 10 },
-      { key: 'premium', name: 'Endless Premium', role: 'endless\\s*premium', price: 12000, xp: 25, daily: 25 },
-      { key: 'titanium', name: 'Endless Titanium', role: 'endless\\s*titanium', price: 18000, xp: 50, daily: 50 },
+      { key: 'plus', name: 'Endless Plus+', role: 'endless\\s*plus', price: 6000, eur: 2.99, xp: 10, daily: 10, maxBet: 10000, freezes: 1, chest: 1 },
+      { key: 'premium', name: 'Endless Premium', role: 'endless\\s*premium', price: 12000, eur: 5.99, xp: 25, daily: 25, maxBet: 25000, freezes: 2, chest: 2 },
+      { key: 'titanium', name: 'Endless Titanium', role: 'endless\\s*titanium', price: 18000, eur: 9.99, xp: 50, daily: 50, maxBet: 50000, freezes: 3, chest: 2 },
     ],
+    // Colori esclusivi (da Premium in su, con /colore)
+    colors: [
+      { key: 'oro', name: '💎 Oro', color: '#f4c430' },
+      { key: 'aurora', name: '💎 Aurora', color: '#3fe0c5' },
+      { key: 'rubino', name: '💎 Rubino', color: '#e0115f' },
+    ],
+    lounge: { text: null, voice: null }, // il salotto Titanium (creato da solo)
+    paypal: true, // il pulsante PayPal compare solo se su Render ci sono le chiavi
   },
 
   // Candidature staff: pannello in "📜・candidatura", risposte allo staff in "🗂・candidature".

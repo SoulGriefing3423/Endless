@@ -9,71 +9,120 @@
 //   giornaliero. Chi passa a un grado più alto paga solo la differenza.
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, MediaGalleryBuilder,
-  MediaGalleryItemBuilder, MessageFlags, ThreadAutoArchiveDuration,
+  MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits, ThreadAutoArchiveDuration,
 } from 'discord.js';
 import { createCanvas } from '@napi-rs/canvas';
 import { createHash } from 'node:crypto';
 import { all, get, loadFile, run, saveFile } from './db.js';
-import { getSettings, updateSettings } from './settings.js';
+import { DEFAULTS, getSettings, updateSettings } from './settings.js';
 import { channelUrl, findText } from './channels.js';
 import { freshChannel } from './relocate.js';
 import { topicIcon } from './cards.js'; // registra anche i caratteri
 import { wallet } from './economy.js';
 
 const LAYOUT = 'v1';
+const PERKS_LAYOUT = 'v2'; // immagine dei vantaggi nei thread
 const BLUE = '#5a63e1', LIGHT = '#8188e7', WHITE = '#ffffff';
 
 // ─── Gradi ────────────────────────────────────────────────────────────────
 
-export const items = () => getSettings('shop').items;
+// I campi nuovi (puntata massima, protezioni…) vengono dai valori di base anche
+// se nel database c'è una lista salvata prima che esistessero.
+const baseItem = (key) => DEFAULTS.shop.items.find((t) => t.key === key) ?? {};
+export const items = () => getSettings('shop').items.map((t) => ({ ...baseItem(t.key), ...t }));
 export const itemOf = (key) => items().find((t) => t.key === key) ?? null;
+export const tierIndex = (key) => items().findIndex((t) => t.key === key);
 const roleRe = (t) => new RegExp(t.role, 'i');
 export const tierRole = (guild, t) => guild.roles.cache.filter((r) => roleRe(t).test(r.name)).sort((a, b) => b.position - a.position).first() ?? null;
 
+// Il server, per i vantaggi che partono da un id (le puntate dei giochi).
+let home = null;
+export const setShopGuild = (guild) => { home = guild; };
+export const memberOf = (userId) => home?.members.cache.get(userId) ?? null;
+
 // Il grado più alto che ha (indice in items(), -1 se nessuno).
 export function ownedTier(member) {
+  if (!member?.guild || !member.roles?.cache) return -1;
   let best = -1;
-  items().forEach((t, i) => { const r = tierRole(member.guild, t); if (r && member.roles?.cache?.has(r.id)) best = i; });
+  items().forEach((t, i) => { const r = tierRole(member.guild, t); if (r && member.roles.cache.has(r.id)) best = i; });
   return best;
 }
+export const hasTier = (member, key) => ownedTier(member) >= tierIndex(key) && tierIndex(key) >= 0;
 
-// Moltiplicatore dei vantaggi: kind = 'xp' oppure 'daily'.
-export function shopBoost(member, kind) {
-  if (!member?.guild || !member.roles?.cache) return 1;
+// Il valore di un vantaggio per lui (quello del grado più alto, mai sotto la base).
+export function tierPerk(member, field, base = 0) {
   const i = ownedTier(member);
-  return i < 0 ? 1 : 1 + (items()[i][kind] ?? 0) / 100;
+  return i < 0 ? base : Math.max(base, Number(items()[i][field] ?? base));
 }
+// Moltiplicatore dei vantaggi: kind = 'xp' oppure 'daily'.
+export const shopBoost = (member, kind) => 1 + tierPerk(member, kind, 0) / 100;
+export const maxBetFor = (member, base) => tierPerk(member, 'maxBet', base);
+export const chestFactor = (member) => tierPerk(member, 'chest', 1);
+export const extraFreezes = (member) => tierPerk(member, 'freezes', 0);
 
 // Quanto costa a lui (con lo sconto se ha già un grado più basso).
-export function priceFor(member, key) {
-  const list = items(); const i = list.findIndex((t) => t.key === key); const owned = ownedTier(member);
+// currency: 'stelle' oppure 'eur'.
+export function priceFor(member, key, currency = 'stelle') {
+  const list = items(); const i = tierIndex(key); const owned = ownedTier(member);
   if (i < 0) return { error: 'Questo grado non esiste.' };
   if (owned >= i) return { error: owned === i ? `Hai già **${list[i].name}**.` : `Hai già **${list[owned].name}**, che è più alto.` };
-  const discount = owned >= 0 && getSettings('shop').upgradeDiscount ? list[owned].price : 0;
-  return { item: list[i], price: list[i].price - discount, from: owned >= 0 ? list[owned] : null, discount };
+  const from = owned >= 0 ? list[owned] : null;
+  const discount = from && getSettings('shop').upgradeDiscount;
+  if (currency === 'eur') {
+    const cents = Math.round(list[i].eur * 100) - (discount ? Math.round(from.eur * 100) : 0);
+    if (!list[i].eur || cents <= 0) return { error: 'Questo grado non si compra con PayPal.' };
+    return { item: list[i], cents, eur: (cents / 100).toFixed(2), from };
+  }
+  return { item: list[i], price: list[i].price - (discount ? from.price : 0), from, discount: discount ? from.price : 0 };
 }
 
-// Compra: toglie le stelle in un colpo solo, dà il ruolo e toglie quelli più bassi.
+// Controlla che il bot possa dare tutti i ruoli fino a quel grado.
+export function tierRolesUpTo(guild, key) {
+  const i = tierIndex(key); const list = items();
+  const top = tierRole(guild, list[i]);
+  if (!top) return { error: `Nel server non c'è il ruolo di ${list[i].name}.` };
+  const roles = list.slice(0, i + 1).map((t) => tierRole(guild, t)).filter(Boolean);
+  if (roles.some((r) => r.position >= guild.members.me.roles.highest.position)) return { error: 'Il ruolo del bot deve stare più in alto di quelli dello shop: avvisa lo staff.' };
+  return { roles };
+}
+
+// Dà il grado: il suo ruolo e quelli più bassi (i gradi si sommano), più le
+// protezioni della streak in regalo. Lo usano le stelle e PayPal.
+export async function grantTier(member, key, reason) {
+  const t = itemOf(key); const from = ownedTier(member) >= 0 ? items()[ownedTier(member)] : null;
+  const r = tierRolesUpTo(member.guild, key);
+  if (r.error) return r;
+  const add = r.roles.filter((role) => !member.roles.cache.has(role.id));
+  if (add.length) await member.roles.add(add, reason);
+  const gift = Math.max(0, Number(t.freezes ?? 0) - Number(from?.freezes ?? 0));
+  if (gift) {
+    await run('INSERT INTO streaks (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING', member.id);
+    await run('UPDATE streaks SET freezes = freezes + ? WHERE user_id = ?', gift, member.id);
+  }
+  return { item: t, from, gift };
+}
+
+// Compra con le stelle: le toglie in un colpo solo, poi dà il grado (se non ci
+// riesce, le stelle tornano indietro).
 export async function buy(member, key, { test = false } = {}) {
   const p = priceFor(member, key);
   if (p.error) return p;
-  const role = tierRole(member.guild, p.item);
-  if (!role) return { error: `Nel server non c'è il ruolo di ${p.item.name}.` };
-  if (role.position >= member.guild.members.me.roles.highest.position) return { error: 'Il ruolo del bot deve stare più in alto di quelli dello shop: avvisa lo staff.' };
+  const check = tierRolesUpTo(member.guild, key);
+  if (check.error) return check;
   if (test) return { ...p, test: true, balance: await stars(member.id) };
   await wallet(member.id);
   const left = await run('UPDATE economy SET stars = stars - ? WHERE user_id = ? AND stars >= ? RETURNING stars', p.price, member.id, p.price);
   if (!left) return { error: `Non hai abbastanza stelle: ne servono **${fmt(p.price)}**, ne hai **${fmt(await stars(member.id))}**.` };
+  let g;
   try {
-    await member.roles.add(role, `Shop: ${p.item.name} comprato per ${p.price} stelle`);
+    g = await grantTier(member, key, `Shop: ${p.item.name} comprato per ${p.price} stelle`);
+    if (g.error) throw new Error(g.error);
   } catch (err) {
     await run('UPDATE economy SET stars = stars + ? WHERE user_id = ?', p.price, member.id); // indietro
     return { error: `Non sono riuscito a darti il ruolo, le stelle sono tornate indietro. (${err.message})` };
   }
-  const lower = items().slice(0, items().indexOf(p.item)).map((t) => tierRole(member.guild, t)).filter((r) => r && member.roles.cache.has(r.id));
-  if (lower.length) await member.roles.remove(lower, `Shop: passato a ${p.item.name}`).catch(() => {});
   await run('INSERT INTO shop_purchases (user_id, item, price, created_at) VALUES (?, ?, ?, ?)', member.id, p.item.key, p.price, Date.now());
-  return { ...p, balance: Number(left.stars) };
+  return { ...p, gift: g.gift, balance: Number(left.stars) };
 }
 
 export const fmt = (n) => Number(n ?? 0).toLocaleString('it-IT');
@@ -134,16 +183,32 @@ function fitFont(ctx, text, max, size, min, family) {
   return text;
 }
 
+// PayPal attivo (le chiavi stanno su Render): solo allora le immagini mostrano gli euro.
+export const payOn = () => Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET && getSettings('shop').paypal);
+const euro = (v) => `${Number(v).toFixed(2).replace('.', ',')} €`;
+
+// Le righe dell'immagine: solo le novità del grado (i gradi si sommano).
 export function perksFor(t, i) {
-  const prev = items()[i - 1];
-  return [
-    { icon: 'star', title: `Ruolo ${t.name}`, text: 'Lo vedono tutti nel tuo profilo' },
-    { icon: 'bars', title: `+${t.xp}% di XP`, text: 'In chat e in vocale: sali di livello prima' },
-    { icon: 'coin', title: `+${t.daily}% di stelle`, text: 'Ogni giorno, quando prendi il giornaliero' },
-    prev
-      ? { icon: 'sparkle', title: 'Paghi la differenza', text: `Hai già ${prev.name}? Ti costa ${fmt(t.price - prev.price)} stelle` }
-      : { icon: 'check', title: 'Per sempre', text: 'Lo compri una volta e non scade mai' },
-  ];
+  const n = (v) => fmt(v);
+  const rows = [{ icon: 'bars', title: `+${t.xp}% di XP e di stelle`, text: 'In chat, in vocale e dal giornaliero' }];
+  if (t.key === 'plus') rows.push(
+    { icon: 'users', title: 'Cambia il nickname', text: 'Quando vuoi, anche con /nick' },
+    { icon: 'mic', title: 'Messaggi vocali', text: 'Mandali nelle chat del server' });
+  if (t.key === 'premium') rows.push(
+    { icon: 'drop', title: '3 colori esclusivi', text: 'Oro, Aurora e Rubino con /colore' },
+    { icon: 'mic', title: 'Soundboard', text: 'I suoni del server in vocale' },
+    { icon: 'chest', title: 'Forziere doppio', text: 'Quando lo apri tu vale il doppio' },
+    { icon: 'lock', title: 'Vocale privata Premium', text: 'La stanza ▸ Premium 💎' });
+  if (t.key === 'titanium') rows.push(
+    { icon: 'sparkle', title: 'Ruolo personale', text: 'Nome e colore li scegli tu con /ruolo' },
+    { icon: 'chat', title: 'Salotto Titanium', text: 'Chat e vocale solo per chi è Titanium' });
+  if (t.maxBet) rows.push({ icon: 'dice', title: `Puntate fino a ${n(t.maxBet)}`, text: `Nei giochi del server (di base ${n(getSettings('games').maxBet)})` });
+  if (t.freezes) {
+    const prev = Number(items()[i - 1]?.freezes ?? 0); const more = t.freezes - prev;
+    rows.push({ icon: 'snow', title: `${t.freezes} ${t.freezes === 1 ? 'protezione' : 'protezioni'} della streak in più`, text: more > 0 ? `Te ne regaliamo ${more} subito e ne tieni di più` : 'Ne tieni di più' });
+  }
+  if (i === 0) rows.push({ icon: 'check', title: 'Per sempre', text: 'Lo compri una volta e non scade mai' });
+  return rows;
 }
 
 export async function perksCard(t, i) {
@@ -158,30 +223,45 @@ export async function perksCard(t, i) {
   ctx.save(); ctx.shadowColor = 'rgba(20,24,80,0.18)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 12;
   rr(ctx, X, Y, W, H, 64); ctx.fillStyle = WHITE; ctx.fill(); ctx.restore();
   ctx.textAlign = 'center';
-  ctx.fillStyle = LIGHT; ctx.font = '46px MontX'; ctx.fillText('Vantaggi', VW / 2, Y + 120);
-  ctx.fillStyle = BLUE; fitFont(ctx, t.name, W - 120, 104, 60, 'MontX'); ctx.fillText(t.name, VW / 2, Y + 235);
+  ctx.fillStyle = LIGHT; ctx.font = '44px MontX'; ctx.fillText('Vantaggi', VW / 2, Y + 105);
+  ctx.fillStyle = BLUE; fitFont(ctx, t.name, W - 120, 100, 60, 'MontX'); ctx.fillText(t.name, VW / 2, Y + 210);
+  // "Tutto di <grado sotto>, e in più:" nella pillola chiara
+  const prev = items()[i - 1];
+  let top = Y + 270;
+  if (prev) {
+    const label = `Tutto di ${prev.name}, e in più:`;
+    ctx.font = '32px MontX'; const lw = ctx.measureText(label).width + 64;
+    rr(ctx, VW / 2 - lw / 2, Y + 248, lw, 58, 29); ctx.fillStyle = '#eceefd'; ctx.fill();
+    ctx.fillStyle = BLUE; ctx.fillText(label, VW / 2, Y + 288);
+    top = Y + 330;
+  }
   ctx.textAlign = 'left';
+  // il riquadro del prezzo in basso
+  const PX = X + 60, PW = W - 120, PH = 214, PY = Y + H - PH - 50;
   // le righe: icona nel cerchio blurple, titolo pesante e testo chiaro
-  const rows = perksFor(t, i), top = Y + 320, step = 158, ix = X + 70, tx = ix + 140, tw = X + W - 60 - tx;
+  const rows = perksFor(t, i);
+  const step = Math.min(128, (PY - 24 - top) / rows.length);
+  const rad = Math.min(46, step * 0.4), ix = X + 64, tx = ix + rad * 2 + 40, tw = X + W - 56 - tx;
   rows.forEach((r, k) => {
-    const cy = top + k * step + 60;
-    ctx.fillStyle = BLUE; ctx.beginPath(); ctx.arc(ix + 54, cy, 54, 0, Math.PI * 2); ctx.fill();
-    topicIcon(ctx, r.icon, ix + 54, cy, 58, WHITE);
-    ctx.fillStyle = BLUE; fitFont(ctx, r.title, tw, 50, 32, 'MontX'); ctx.fillText(r.title, tx, cy - 6);
-    ctx.fillStyle = LIGHT; fitFont(ctx, r.text, tw, 32, 22, 'MontB'); ctx.fillText(r.text, tx, cy + 40);
+    const cy = top + k * step + step / 2;
+    ctx.fillStyle = BLUE; ctx.beginPath(); ctx.arc(ix + rad, cy, rad, 0, Math.PI * 2); ctx.fill();
+    topicIcon(ctx, r.icon, ix + rad, cy, rad * 1.08, WHITE);
+    ctx.fillStyle = BLUE; fitFont(ctx, r.title, tw, 44, 28, 'MontX'); ctx.fillText(r.title, tx, cy - 4);
+    ctx.fillStyle = LIGHT; fitFont(ctx, r.text, tw, 29, 20, 'MontB'); ctx.fillText(r.text, tx, cy + 34);
   });
-  // il riquadro del prezzo, come quello delle card
-  const PX = X + 60, PW = W - 120, PH = 230, PY = Y + H - PH - 60;
   ctx.save(); ctx.shadowColor = 'rgba(20,24,80,0.16)'; ctx.shadowBlur = 36; ctx.shadowOffsetY = 8;
   rr(ctx, PX, PY, PW, PH, 56); ctx.fillStyle = WHITE; ctx.fill(); ctx.restore();
   ctx.textAlign = 'center';
-  const price = `Prezzo: ${t.price}`;
-  ctx.fillStyle = BLUE; ctx.font = '82px MontX';
-  const pw = ctx.measureText(price).width, sx = VW / 2 - 34;
-  ctx.fillText(price, sx, PY + 112);
-  topicIcon(ctx, 'star', sx + pw / 2 + 44, PY + 84, 64, BLUE);
-  ctx.fillStyle = LIGHT; ctx.font = '40px MontX';
-  ctx.fillText('Compralo con "Acquista ora!"', VW / 2, PY + 178);
+  const price = `Prezzo: ${fmt(t.price)}`;
+  ctx.fillStyle = BLUE; ctx.font = '74px MontX';
+  const pw = ctx.measureText(price).width, sx = VW / 2 - 32;
+  ctx.fillText(price, sx, PY + 92);
+  topicIcon(ctx, 'star', sx + pw / 2 + 42, PY + 66, 58, BLUE);
+  ctx.fillStyle = LIGHT;
+  const sub = payOn() && t.eur ? `oppure ${euro(t.eur)} con PayPal, una volta sola` : 'Compralo con "Acquista ora!"';
+  fitFont(ctx, sub, PW - 60, 36, 24, 'MontX'); ctx.fillText(sub, VW / 2, PY + 146);
+  const note = prev ? `Hai già ${prev.name}? Paghi solo la differenza` : 'Per sempre, niente abbonamenti';
+  ctx.fillStyle = '#a3a8ee'; fitFont(ctx, note, PW - 60, 28, 20, 'MontB'); ctx.fillText(note, VW / 2, PY + 188);
   ctx.textAlign = 'left';
   return c.toBuffer('image/png');
 }
@@ -206,7 +286,7 @@ async function ensureThreads(guild, channel, back = {}) {
   const threads = {};
   for (const [i, t] of items().entries()) {
     const img = await perksCard(t, i);
-    const version = createHash('sha1').update(LAYOUT + JSON.stringify(t) + JSON.stringify(perksFor(t, i)) + (back[t.key] ?? '')).digest('hex');
+    const version = createHash('sha1').update(PERKS_LAYOUT + JSON.stringify(t) + JSON.stringify(perksFor(t, i)) + payOn() + (back[t.key] ?? '')).digest('hex');
     const saved = s.threads[t.key];
     let thread = saved?.id ? await guild.channels.fetch(saved.id).catch(() => null) : null;
     if (thread && thread.parentId !== channel.id) thread = null; // il canale è cambiato
@@ -277,4 +357,157 @@ export async function publishShop(guild, { force = false } = {}) {
   await ensureThreads(guild, channel, backTo(ids)); // ora che i messaggi ci sono, il "Torna indietro" punta a loro
   await saveFile('meta/shop-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
   return { published: ids.length, channel: channel.name, cloned, note };
+}
+
+// ─── Vantaggi che vivono nel server (ruoli, canali) ───────────────────────
+
+const PERMS = {
+  plus: ['ChangeNickname', 'SendVoiceMessages'], // cambiare nickname, messaggi vocali
+  premium: ['UseSoundboard', 'UseExternalSounds'], // soundboard in vocale
+};
+const divider = (guild, word) => guild.roles.cache.find((r) => new RegExp(`^[\\s\\u2060\\u2800⁣]*${word}[\\s\\u2800⁣]*$`, 'i').test(r.name)) ?? null;
+// I colori esclusivi stanno in cima ai colori (sopra a quelli del canale colori),
+// i ruoli personali sotto "Ruolo Custom", come quelli che ci sono già.
+export const exclusiveSpot = (guild) => divider(guild, 'Colors');
+export const customSpot = (guild) => divider(guild, 'Ruolo Custom');
+
+export const exclusiveColors = () => getSettings('shop').colors;
+export const exclusiveRole = (guild, c) => guild.roles.cache.find((r) => r.name === c.name) ?? null;
+
+// Mette un ruolo appena creato subito sotto un "divisore" (se c'è).
+export async function placeUnder(role, spot) {
+  if (!spot || spot.position <= 1) return;
+  const target = spot.position - (role.position < spot.position ? 1 : 0);
+  if (target >= role.guild.members.me.roles.highest.position) return;
+  await role.setPosition(target).catch(() => {});
+}
+
+// All'avvio: permessi dei ruoli, colori esclusivi e salotto Titanium.
+// Crea solo quello che manca e non tocca quello che c'è già.
+export async function ensureTierPerks(guild) {
+  const done = [];
+  const me = guild.members.me;
+  for (const [key, perms] of Object.entries(PERMS)) {
+    const t = itemOf(key); const role = t && tierRole(guild, t);
+    if (!role || role.position >= me.roles.highest.position) continue;
+    const missing = perms.filter((p) => !role.permissions.has(p) && me.permissions.has(p));
+    if (missing.length) {
+      await role.setPermissions(role.permissions.add(missing), 'Shop: vantaggi del grado').then(() => done.push(`permessi ${t.name}`)).catch(() => {});
+    }
+  }
+  // i 3 colori esclusivi
+  for (const c of exclusiveColors()) {
+    if (exclusiveRole(guild, c)) continue;
+    const role = await guild.roles.create({ name: c.name, colors: { primaryColor: c.color }, permissions: [], hoist: false, mentionable: false, reason: 'Shop: colore esclusivo' }).catch(() => null);
+    if (!role) continue;
+    await placeUnder(role, exclusiveSpot(guild));
+    done.push(`colore ${c.name}`);
+  }
+  // il salotto Titanium: chat e vocale, accanto alla vocale ▸ Premium
+  const tit = tierRole(guild, itemOf('titanium') ?? {});
+  if (tit) {
+    const s = getSettings('shop').lounge;
+    const has = (id) => id && guild.channels.cache.get(id);
+    if (!has(s.voice) || !has(s.text)) {
+      const premiumRole = tierRole(guild, itemOf('premium') ?? {});
+      const twin = guild.channels.cache.find((c) => c.type === ChannelType.GuildVoice && /premium/i.test(c.name)) ?? null;
+      const everyone = guild.roles.everyone.id;
+      const base = (twin ? twin.permissionOverwrites.cache.filter((o) => o.id !== premiumRole?.id && o.id !== everyone && o.id !== me.id)
+        .map((o) => ({ id: o.id, type: o.type, allow: o.allow.bitfield, deny: o.deny.bitfield })) : []);
+      // nessun altro la vede (come la vocale Premium)
+      const evDeny = twin?.permissionOverwrites.cache.get(everyone)?.deny.bitfield ?? 0n;
+      base.push({ id: everyone, deny: evDeny | PermissionFlagsBits.ViewChannel });
+      const lounge = { ...s };
+      if (!has(s.voice)) {
+        const v = await guild.channels.create({
+          name: '▸ Titanium 🪨', type: ChannelType.GuildVoice, parent: twin?.parentId ?? null, reason: 'Shop: salotto Titanium',
+          permissionOverwrites: [...base, { id: tit.id, allow: ['ViewChannel', 'Connect', 'Speak', 'Stream'] }, { id: me.id, allow: ['ViewChannel', 'Connect', 'ManageChannels'] }],
+        }).catch(() => null);
+        if (v) { if (twin) await v.setPosition(twin.position + 1).catch(() => {}); lounge.voice = v.id; done.push('vocale Titanium'); }
+      }
+      if (!has(s.text)) {
+        const t = await guild.channels.create({
+          name: '🪨・titanium-lounge', type: ChannelType.GuildText, parent: twin?.parentId ?? null, reason: 'Shop: salotto Titanium',
+          topic: 'Il salotto di chi ha Endless Titanium.',
+          permissionOverwrites: [...base, { id: tit.id, allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'AttachFiles', 'EmbedLinks'] }, { id: me.id, allow: ['ViewChannel', 'SendMessages'] }],
+        }).catch(() => null);
+        if (t) { lounge.text = t.id; done.push('chat Titanium'); }
+      }
+      updateSettings('shop', (v) => { v.lounge = lounge; });
+    }
+  }
+  return done;
+}
+
+// ─── Comandi riservati ai gradi ───────────────────────────────────────────
+
+// null se può usarlo, altrimenti il testo da mostrare (con il link allo shop).
+export function tierGate(member, key, testers = false) {
+  if (testers || hasTier(member, key)) return null;
+  const t = itemOf(key); const ch = getSettings('shop').channel;
+  return `Questo comando è per chi ha **${t?.name ?? key}** o un grado più alto.\n-# Lo trovi nello shop${ch ? `: <#${ch}>` : ''}, con le stelle o con PayPal.`;
+}
+
+// Ruolo personale (Titanium): un ruolo a testa, sotto "Ruolo Custom".
+const BLOCKED = /staff|admin|owner|founder|\bmod(eratore)?\b|helper|manager|developer|supervisor|\bbot\b|\b(everyone|here)\b|discord/i;
+export function checkRoleName(guild, name, mine = null) {
+  const n = String(name ?? '').trim().replace(/\s+/g, ' ');
+  if (n.length < 2 || n.length > 32) return { error: 'Il nome deve avere da 2 a 32 caratteri.' };
+  if (/[@#<>`]/.test(n)) return { error: 'Nel nome non si possono usare @ # < > e `.' };
+  if (BLOCKED.test(n)) return { error: 'Questo nome sembra un ruolo dello staff: scegline un altro.' };
+  if (guild.roles.cache.some((r) => r.id !== mine && r.name.trim().toLowerCase() === n.toLowerCase())) return { error: 'C\'è già un ruolo con questo nome.' };
+  return { name: n };
+}
+export function parseColor(raw) {
+  if (raw === null || raw === undefined || raw === '') return { color: null };
+  const m = String(raw).trim().match(/^#?([0-9a-f]{6}|[0-9a-f]{3})$/i);
+  if (!m) return { error: 'Il colore va scritto come codice, per esempio **#ff66aa**.' };
+  const h = m[1].length === 3 ? m[1].split('').map((c) => c + c).join('') : m[1];
+  return { color: `#${h.toLowerCase()}` };
+}
+export async function customRoleOf(member) {
+  const row = await get('SELECT role_id FROM custom_roles WHERE user_id = ?', member.id);
+  return row ? member.guild.roles.cache.get(row.role_id) ?? null : null;
+}
+export async function setCustomRole(member, rawName, rawColor) {
+  const guild = member.guild;
+  const current = await customRoleOf(member);
+  const nm = checkRoleName(guild, rawName, current?.id);
+  if (nm.error) return nm;
+  const col = parseColor(rawColor);
+  if (col.error) return col;
+  const color = col.color ?? (current ? null : '#99aab5');
+  let role = current;
+  if (role) {
+    await role.edit({ name: nm.name, ...(color ? { colors: { primaryColor: color } } : {}), reason: `Ruolo personale di ${member.user.username}` });
+  } else {
+    role = await guild.roles.create({ name: nm.name, colors: { primaryColor: color }, permissions: [], hoist: false, mentionable: false, reason: `Ruolo personale di ${member.user.username}` });
+    await placeUnder(role, customSpot(guild));
+    await run('INSERT INTO custom_roles (user_id, role_id, created_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET role_id = excluded.role_id', member.id, role.id, Date.now());
+  }
+  if (!member.roles.cache.has(role.id)) await member.roles.add(role, 'Ruolo personale (Titanium)');
+  // un colore del canale colori o un colore esclusivo sta più in alto e lo copre
+  const covering = member.roles.cache.find((r) => r.id !== role.id && r.position > role.position && (r.colors?.primaryColor ?? r.color));
+  return { role, created: !current, covering };
+}
+export async function removeCustomRole(member) {
+  const role = await customRoleOf(member);
+  await run('DELETE FROM custom_roles WHERE user_id = ?', member.id);
+  if (!role) return { none: true };
+  await role.delete(`Ruolo personale tolto da ${member.user.username}`).catch(() => {});
+  return { removed: role.name };
+}
+
+// Colore esclusivo (Premium): uno solo alla volta.
+export async function setExclusiveColor(member, key) {
+  const list = exclusiveColors();
+  const roles = list.map((c) => exclusiveRole(member.guild, c)).filter(Boolean);
+  const pick = key === 'nessuno' ? null : list.find((c) => c.key === key);
+  if (key !== 'nessuno' && !pick) return { error: 'Questo colore non esiste.' };
+  const role = pick ? exclusiveRole(member.guild, pick) : null;
+  if (pick && !role) return { error: 'Il colore non è ancora pronto: riprova tra poco.' };
+  const off = roles.filter((r) => r.id !== role?.id && member.roles.cache.has(r.id));
+  if (off.length) await member.roles.remove(off, 'Colore esclusivo cambiato');
+  if (role && !member.roles.cache.has(role.id)) await member.roles.add(role, 'Colore esclusivo (Premium)');
+  return { pick, role };
 }
