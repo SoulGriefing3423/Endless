@@ -54,7 +54,7 @@ export default {
       if (t.partner) {
         // la verifica automatica arriva subito sotto il messaggio di apertura
         const { payload } = await verifyRequest(i.guild, {
-          invite: answers.invito, description: answers.descrizione, repId: i.user.id, ticketId: row.id, test: isTester(i.member),
+          invite: answers.descrizione, description: answers.descrizione, // l'invito è dentro la descrizione repId: i.user.id, ticketId: row.id, test: isTester(i.member),
         });
         await channel.send(payload);
       }

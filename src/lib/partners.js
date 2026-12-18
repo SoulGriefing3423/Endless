@@ -138,6 +138,10 @@ export async function checkRequest(guild, { invite, description, test = false })
   const info = code ? await inspectInvite(guild.client, code) : null;
   const checks = [];
   const add = (ok, text, hard = true) => checks.push({ ok, text, hard });
+  if (!code) {
+    add(false, 'Nella descrizione manca l\'invito al vostro server (es. discord.gg/...)');
+    return { info: null, checks, pass: false, level: null };
+  }
   if (!info || info.error) {
     add(false, info?.error ? 'Discord non risponde: riprovate tra poco' : 'L\'invito non funziona: controllate il link');
     return { info: null, checks, pass: false, level: null };
@@ -187,11 +191,11 @@ export async function verificationPayload(guild, row, result) {
       `### ${e.cerca} Controllo automatico`,
       ...checks.map((c) => `${c.ok ? e.verificato : c.hard ? e.croce : e.info} ${c.text}`),
       '',
-      pass ? `${e.scintille} **Tutto in regola.** Un Partner Manager deve solo approvare.` : `${e.attenzione} Sistemate i punti con la ✖️ e premete **Cambia invito o descrizione**.`,
+      pass ? `${e.scintille} **Tutto in regola.** Un Partner Manager deve solo approvare.` : `${e.attenzione} Sistemate i punti con la ✖️ e premete **Cambia descrizione**.`,
     ].join('\n')))
     .addActionRowComponents(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`partner:approve:${row.id}`).setLabel('Approva e pubblica').setStyle(ButtonStyle.Success).setEmoji(e.verificato).setDisabled(!pass),
-      new ButtonBuilder().setCustomId(`partner:edit:${row.id}`).setLabel('Cambia invito o descrizione').setStyle(ButtonStyle.Secondary).setEmoji(e.matita),
+      new ButtonBuilder().setCustomId(`partner:edit:${row.id}`).setLabel('Cambia descrizione').setStyle(ButtonStyle.Secondary).setEmoji(e.matita),
       new ButtonBuilder().setCustomId(`partner:reject:${row.id}`).setLabel('Rifiuta').setStyle(ButtonStyle.Secondary).setEmoji(e.croce),
     ));
   return { flags: MessageFlags.IsComponentsV2, components: [container], allowedMentions: { parse: [] } };
@@ -454,8 +458,7 @@ async function requirementsPayload(guild) {
     rules: {
       colors: GREEN, heading: 'REQUISITI',
       facts: [
-        { icon: 'link', colors: GREEN, text: 'Un invito permanente al vostro server' },
-        { icon: 'doc', colors: ['#6f7bff', '#4752e0'], text: 'La vostra descrizione con l\'invito, massimo 2000 caratteri' },
+        { icon: 'doc', colors: GREEN, text: 'Solo la vostra descrizione, con dentro un invito permanente (max 2000 caratteri)' },
         { icon: 'shield', colors: ['#ff6b8a', '#d9346a'], text: 'Niente NSFW e niente contro i Termini di Discord' },
         { icon: 'chat', colors: ['#ffb547', '#e2821b'], text: 'La nostra descrizione nel vostro canale partnership' },
         ...(s.minMembers > 0 ? [{ icon: 'users', colors: ['#a77bff', '#7344e0'], text: `Almeno ${fmt(s.minMembers)} membri nel vostro server` }] : []),

@@ -7,6 +7,14 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-18-partner-solo-descrizione',
+    date: '2026-12-18',
+    title: 'Ticket partnership',
+    items: [
+      { icon: 'doc', title: 'Solo la descrizione', text: 'Per chiedere una partnership basta incollare la descrizione del vostro server: il bot prende l\'invito da lì.' },
+    ],
+  },
+  {
     id: '2026-12-18-comandi-gradi',
     date: '2026-12-18',
     title: 'Nuovi comandi per i gradi',

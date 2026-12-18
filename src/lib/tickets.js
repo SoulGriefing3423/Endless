@@ -56,8 +56,8 @@ export const TYPES = {
     name: 'Partnership', icon: 'partner', unicode: '🤝', topic: 'partnership', prefix: 'partner', color: 0x159b74, tile: ['#2fd5a0', '#159b74'], art: 'link',
     category: /tickets?\s*partner/i, about: 'il bot controlla da solo il vostro invito', sub: 'Verifica automatica', partner: true,
     questions: [
-      { id: 'invito', label: 'Invito del vostro server (permanente)', style: TextInputStyle.Short, max: 120, placeholder: 'https://discord.gg/...' },
-      { id: 'descrizione', label: 'Descrizione da pubblicare (con l\'invito)', style: TextInputStyle.Paragraph, max: 2000, placeholder: 'Incollate qui il testo del vostro server' },
+      // solo la descrizione: l'invito il bot lo prende da lì
+      { id: 'descrizione', label: 'Descrizione del vostro server', style: TextInputStyle.Paragraph, max: 2000, placeholder: 'Incollate la descrizione con dentro l\'invito permanente: il bot prende l\'invito da qui' },
     ],
   },
   premi: {

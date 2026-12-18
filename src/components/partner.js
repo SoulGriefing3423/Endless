@@ -72,14 +72,13 @@ export default {
       if (!canEdit(i, row)) return fail(i, 'Può cambiarla solo chi ha fatto la richiesta o un Partner Manager.');
       if (row.status !== 'pending') return fail(i, 'Questa richiesta è già stata gestita.');
       return i.showModal(new ModalBuilder().setCustomId(`partner:editform:${row.id}`).setTitle('Richiesta di partnership').addComponents(
-        input('invito', 'Invito del vostro server (permanente)', TextInputStyle.Short, { value: `https://discord.gg/${row.invite}`, max: 120 }),
-        input('descrizione', 'Descrizione da pubblicare (con l\'invito)', TextInputStyle.Paragraph, { value: row.description, max: 2000 })));
+        input('descrizione', 'Descrizione del vostro server (con l\'invito)', TextInputStyle.Paragraph, { value: row.description, max: 2000 })));
     }
     if (action === 'editform') {
       if (!canEdit(i, row) || row.status !== 'pending') return fail(i, 'Questa richiesta non si può più cambiare.');
       await i.deferUpdate();
       const { payload } = await verifyRequest(i.guild, {
-        rowId: row.id, invite: i.fields.getTextInputValue('invito'), description: i.fields.getTextInputValue('descrizione'), test: isTester(i.member),
+        rowId: row.id, invite: i.fields.getTextInputValue('descrizione'), description: i.fields.getTextInputValue('descrizione'), test: isTester(i.member),
       });
       return i.editReply(payload);
     }
