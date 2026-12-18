@@ -8,7 +8,10 @@ import { tag } from '../lib/banners.js';
 const SYSTEMS = [
   { name: 'Anti-nuke', value: 'antinuke' },
   { name: 'Anti-raid', value: 'antiraid' },
-  { name: 'Anti-spam', value: 'antispam' },
+  { name: 'Calore (anti-spam)', value: 'antispam' },
+  { name: 'Filtro parole', value: 'wordFilter' },
+  { name: 'Anti-truffe', value: 'scam' },
+  { name: 'Slowmode automatico', value: 'autoSlowmode' },
 ];
 
 const on = (v) => (v ? '🟢' : '🔴');
@@ -30,8 +33,9 @@ async function statusEmbed(guild) {
       `${e.reply} Bot non autorizzati ${on(s.antinuke.blockBotAdd)} ・ Permessi pericolosi ${on(s.antinuke.blockDangerousPerms)}`,
       `${on(s.antiraid.enabled)} **Anti-raid** ・ lockdown se entrano ${s.antiraid.joins} utenti in ${s.antiraid.seconds}s`,
       `${e.reply} Account più giovani di **${s.antiraid.minAccountAgeDays} giorni** → quarantena${s.antiraid.minAccountAgeDays ? '' : ' (spento)'}`,
-      `${on(s.antispam.enabled)} **Anti-spam** ・ timeout di ${s.antispam.timeoutMinutes} min`,
-      `${e.reply} Flood ${s.antispam.messages} msg/${s.antispam.seconds}s ・ max ${s.antispam.maxMentions} menzioni ・ muri di testo ・ inviti ${on(s.antispam.blockInvites)}`,
+      `${on(s.antispam.enabled)} **Calore** (come Wick) ・ a ${s.heat.max} punti mute di ${s.heat.timeouts.map((m) => (m >= 60 ? `${m / 60}h` : `${m}m`)).join(' → ')}`,
+      `${e.reply} Max ${s.antispam.maxMentions} menzioni ・ muri di testo ・ inviti ${on(s.antispam.blockInvites)} ・ dettagli con /chat stato`,
+      `${on(s.chat.wordFilter)} **Filtro parole** ・ ${on(s.chat.scam)} **Anti-truffe** ・ ${on(s.chat.autoSlowmode.enabled)} **Slowmode automatico**`,
       `${on(s.logs.messageDelete)} **Log messaggi** eliminati e modificati`,
       '',
       `**__${e.ingranaggio} ・ IMPOSTAZIONI__**`,
@@ -97,6 +101,8 @@ export default {
       const active = interaction.options.getBoolean('attivo', true);
       updateSettings('security', (v) => {
         if (which === 'logs') v.logs.messageDelete = v.logs.messageEdit = active;
+        else if (which === 'wordFilter' || which === 'scam') v.chat[which] = active;
+        else if (which === 'autoSlowmode') v.chat.autoSlowmode.enabled = v.chat.panic.enabled = active;
         else v[which].enabled = active;
       });
       return ok(interaction, `**${SYSTEMS.find((x) => x.value === which)?.name ?? 'Log messaggi'}** ${active ? 'acceso 🟢' : 'spento 🔴'}.`);

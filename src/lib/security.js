@@ -68,6 +68,9 @@ const TYPE = {
   antinuke: { label: 'Anti-nuke', emoji: 'fulmine', color: 0xe4293e, banner: 'allarme' },
   antiraid: { label: 'Anti-raid', emoji: 'scudo', color: 0xe4293e, banner: 'allarme' },
   antispam: { label: 'Anti-spam', emoji: 'fiamma', color: 0xf9c23c, banner: 'sicurezza' },
+  slowmode: { label: 'Slowmode', emoji: 'timer', color: theme.colors.primary, banner: 'sicurezza' },
+  chatlock: { label: 'Canale bloccato', emoji: 'lucchetto', color: 0xf98d1f, banner: 'sicurezza' },
+  chatunlock: { label: 'Canale riaperto', emoji: 'spunta', color: 0x21eb59, banner: 'sicurezza' },
   clear: { label: 'Messaggi eliminati', emoji: 'archivio', color: theme.colors.primary, banner: 'pulizia' },
   info: { label: 'Sicurezza', emoji: 'info', color: theme.colors.primary, banner: 'sicurezza' },
 };

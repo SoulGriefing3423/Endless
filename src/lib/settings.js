@@ -50,6 +50,30 @@ export const DEFAULTS = {
       ignoredChannels: [],
     },
 
+    // Calore (come Wick): ogni messaggio scalda, il calore scende da solo col tempo.
+    // A "max" scatta il mute, sempre più lungo se succede di nuovo entro windowHours.
+    heat: {
+      max: 100,
+      decay: 6, // punti persi ogni secondo (chi scrive un messaggio ogni 2 secondi resta fermo)
+      warnAt: 70, // avviso "rallenta"
+      add: {
+        message: 12, line: 1, mention: 10, everyone: 30, emoji: 2, attachment: 8, sticker: 6, link: 10,
+        caps: 15, duplicate: 20, similar: 10, zalgo: 40, long: 15, wall: 40,
+      },
+      timeouts: [5, 15, 60, 360, 1440], // minuti: 1°, 2°, 3°… mute
+      windowHours: 6,
+    },
+
+    chat: {
+      wordFilter: true, // bestemmie e parole discriminatorie (+ quelle aggiunte dallo staff)
+      words: [], // parole aggiunte con /chat filtro
+      scam: true, // link truffa (finto Nitro, finti Discord/Steam): mute di un giorno
+      // Tanti mute nello stesso canale in poco tempo → slowmode d'emergenza.
+      panic: { enabled: true, strikes: 3, seconds: 60, slowmode: 10, minutes: 5 },
+      // Chat troppo veloce → slowmode per qualche minuto.
+      autoSlowmode: { enabled: true, messages: 30, seconds: 10, slowmode: 5, minutes: 3 },
+    },
+
     logs: {
       messageDelete: true,
       messageEdit: true,

@@ -7,6 +7,19 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-18-calore-chat',
+    date: '2026-12-18',
+    title: 'Sicurezza della chat',
+    items: [
+      { icon: 'flame', title: 'Calore', text: 'Ogni messaggio scalda: spam, menzioni, emoji, caps e messaggi ripetuti di più. Il calore scende da solo; se arriva al massimo scatta il mute.' },
+      { icon: 'clock', title: 'Mute a gradini', text: 'Se ci ricaschi entro poche ore il mute è più lungo: 5 minuti, poi 15, 1 ora, 6 ore, 1 giorno.' },
+      { icon: 'alert', title: 'Prima un avviso', text: 'Quando stai per essere mutato il bot ti dice di rallentare.' },
+      { icon: 'shield', title: 'Filtri', text: 'Via in automatico bestemmie, parole discriminatorie, inviti ad altri server e link truffa (finto Nitro).' },
+      { icon: 'snow', title: 'Slowmode automatico', text: 'Se la chat va troppo veloce o scattano tanti mute insieme, il bot la rallenta per qualche minuto.' },
+      { icon: 'lock', title: '/chat per lo staff', text: 'Slowmode e blocco del canale anche a tempo, pulizia con filtri, calore di un utente e parole vietate.' },
+    ],
+  },
+  {
     id: '2026-12-18-livelli-staff',
     date: '2026-12-18',
     title: 'Livelli dello staff',

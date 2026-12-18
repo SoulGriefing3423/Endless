@@ -21,6 +21,7 @@ import { startTempVoice } from '../lib/tempvoice.js';
 import { publishAccountPanel } from '../lib/account.js';
 import { publishClubs } from '../lib/clubs.js';
 import { publishPex, startStaffActivity } from '../lib/stafflevels.js';
+import { startChatTimers } from '../lib/chatguard.js';
 import { ensureYtDlp } from '../lib/music.js';
 import { loadAfk, startReminders } from '../lib/perks.js';
 import { startGiveaways } from '../lib/giveaway.js';
@@ -145,6 +146,7 @@ export default {
       .catch((err) => console.error('Club privati:', err.message));
     // Livelli dello staff: conta chat e vocale; la prima volta crea "📈・richiesta-pex" in Endless Staff.
     startStaffActivity(client, guild.id);
+    startChatTimers(client, guild.id); // slowmode e blocchi a tempo che finiscono (anche dopo un riavvio)
     await publishPex(guild)
       .then((r) => console.log(r.skipped ? `📈 Richiesta pex: ${r.skipped}` : `📈 Richiesta pex pubblicata in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
       .catch((err) => console.error('Richiesta pex:', err.message));
