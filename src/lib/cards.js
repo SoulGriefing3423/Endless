@@ -839,86 +839,153 @@ export async function streakCard({ current, best, freezes, week, next, title = n
 // d = { name, username, avatar, accent, since, badges: [{text, color}], level, into, need, xp, rank,
 //       stars, starsRank, messages, voice, invites, weekXp, weekPos, daily, best, freezes, current, next }
 const ACC = { gold: GOLD, blue: ['#6f7bff', '#4752e0'], green: ['#2fd5a0', '#159b74'], purple: ['#a77bff', '#7344e0'], orange: ['#ffb547', '#e2821b'], pink: ['#ff8fb1', '#e0457b'] };
-export async function accountCard(d) {
-  const W = VW, H = VH, X = 60, R = W - 60;
-  const c = createCanvas(W, H); const ctx = c.getContext('2d');
-  background(ctx, W, H, { grid: true, beam: false });
-  const accent = d.accent ?? BLURPLE;
-  if (d.theme) {
-    // tema: due bagliori nei colori scelti, in alto e in fondo
-    glowAt(ctx, W * 0.25, 80, 640, rgbOf(d.theme[0]), 0.4);
-    glowAt(ctx, W * 0.8, 260, 560, rgbOf(d.theme[1]), 0.32);
-    glowAt(ctx, W / 2, H + 60, 760, rgbOf(d.theme[1]), 0.26);
-  } else glowAt(ctx, W / 2, 120, 520, rgbOf(accent), 0.32);
+// ─── Scheda account (profilo) ─────────────────────────────────────────────
+// Tutta sfumata e morbida, con la grana: avatar con il bordo chiaro, nome e @,
+// i distintivi a pillola, le statistiche con le icone e in fondo la pillola
+// bianca con la freccia (il livello dopo, che si riempie).
+// I colori sono quelli di Endless, oppure il tema scelto (Endless Premium).
+const hexRgb = (hex) => { const v = parseInt((hex ?? '#5865f2').slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+// quanto è chiaro un colore (0–1)
+const lum = (c) => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+export const PROFILE_DEFAULT = ['#8f9bff', '#3b46d1'];
 
-  // ── avatar, nome e distintivi al centro
-  const av = await image(d.avatar); const as = 190, ax = W / 2 - as / 2, ay = 70;
-  ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 50; ctx.beginPath(); ctx.arc(W / 2, ay + as / 2, as / 2 + 7, 0, 7); ctx.fillStyle = accent; ctx.fill(); ctx.restore();
-  ctx.save(); ctx.beginPath(); ctx.arc(W / 2, ay + as / 2, as / 2, 0, 7); ctx.clip();
-  if (av) ctx.drawImage(av, ax, ay, as, as); else { ctx.fillStyle = '#20212b'; ctx.fillRect(ax, ay, as, as); }
+function silk(W, H, [c1, c2], seed = 1) {
+  // disegnato piccolo e poi ingrandito: le macchie diventano sfumature lisce come seta
+  const sw = Math.round(W / 14), sh = Math.round(H / 14);
+  const s = createCanvas(sw, sh); const g = s.getContext('2d');
+  const light = hexRgb(c1), deep = hexRgb(c2);
+  const dark = mix(deep, [6, 10, 24], 0.55), glow = mix(light, [255, 250, 225], 0.45), mid = mix(light, deep, 0.5);
+  let r = seed * 9301 + 49297; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+  g.fillStyle = css(mid); g.fillRect(0, 0, sw, sh);
+  const blob = (x, y, rad, col, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, css(col, a)); gr.addColorStop(1, css(col, 0)); g.fillStyle = gr; g.fillRect(0, 0, sw, sh); };
+  blob(sw * 0.15, sh * 0.12, sw * 0.7, light, 0.9);
+  blob(sw * 0.9, sh * 0.2, sw * 0.6, dark, 0.85);
+  blob(sw * 0.55, sh * 0.45, sw * 0.5, dark, 0.7);
+  blob(sw * 0.1, sh * 0.6, sw * 0.55, glow, 0.6);
+  blob(sw * 0.85, sh * 0.72, sw * 0.6, light, 0.75);
+  blob(sw * 0.35, sh * 0.95, sw * 0.6, deep, 0.8);
+  // pieghe: due onde larghe in diagonale, una scura e una chiara (come seta)
+  g.lineCap = 'round';
+  const wave = (col, a, w, x0, x1) => {
+    g.strokeStyle = css(col, a); g.lineWidth = sw * w;
+    g.beginPath(); g.moveTo(sw * x0, -sh * 0.1);
+    g.bezierCurveTo(sw * (x0 - 0.1 + rnd() * 0.2), sh * 0.35, sw * (x1 + 0.3 - rnd() * 0.2), sh * 0.55, sw * x1, sh * 1.1); g.stroke();
+  };
+  wave(dark, 0.5, 0.3, 0.95 - rnd() * 0.1, 0.2 + rnd() * 0.15);
+  wave(glow, 0.35, 0.18, 0.45 + rnd() * 0.15, -0.1 + rnd() * 0.1);
+  wave(dark, 0.3, 0.14, 1.15, 0.75 + rnd() * 0.1);
+  return s;
+}
+
+function grain(ctx, W, H, amount = 18) {
+  const img = ctx.getImageData(0, 0, W, H); const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const v = (Math.random() - 0.5) * amount;
+    d[i] += v; d[i + 1] += v; d[i + 2] += v;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function arrow(ctx, x, y, s, color) {
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = s * 0.11; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(x - s * 0.32, y); ctx.lineTo(x + s * 0.3, y); ctx.moveTo(x + s * 0.06, y - s * 0.25); ctx.lineTo(x + s * 0.32, y); ctx.lineTo(x + s * 0.06, y + s * 0.25); ctx.stroke();
   ctx.restore();
-  ctx.textAlign = 'center'; ctx.fillStyle = WHITE;
-  ctx.fillText(shrinkText(ctx, d.name, R - X - 40, 80, 46, 'MontX'), W / 2, ay + as + 92);
-  ctx.fillStyle = dim(0.55); ctx.fillText(shrinkText(ctx, `@${d.username}${d.since ? `  ·  su Endless da ${d.since}` : ''}`, R - X - 40, 34, 24, 'InterM'), W / 2, ay + as + 142);
-  ctx.textAlign = 'left';
+}
+
+export async function accountCard(d) {
+  const W = VW, H = VH, X = 72, R = W - 72;
+  const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  const colors = d.theme ?? PROFILE_DEFAULT;
+  // la carta: angoli tondi, sfondo di seta e grana
+  rr(ctx, 0, 0, W, H, 84); ctx.clip();
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(silk(W, H, colors, (d.username ?? '').length + 3), 0, 0, W, H);
+  // un velo scuro leggero dove c'è il testo, per leggere bene anche sui temi chiari
+  const light = lum(hexRgb(colors[0])) > 0.7;
+  const veil = ctx.createLinearGradient(0, H * 0.3, 0, H);
+  veil.addColorStop(0, 'rgba(0,0,0,0)'); veil.addColorStop(0.35, `rgba(0,0,0,${light ? 0.32 : 0.18})`); veil.addColorStop(1, `rgba(0,0,0,${light ? 0.4 : 0.26})`);
+  ctx.fillStyle = veil; ctx.fillRect(0, 0, W, H);
+  grain(ctx, W, H);
+  const shadow = (on) => { ctx.shadowColor = on ? 'rgba(0,0,0,0.28)' : 'transparent'; ctx.shadowBlur = on ? 18 : 0; ctx.shadowOffsetY = on ? 2 : 0; };
+
+  // ── avatar con il bordo color crema
+  const av = await image(d.avatar); const as = 300, ax = X, ay = 110;
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 12;
+  ctx.beginPath(); ctx.arc(ax + as / 2, ay + as / 2, as / 2 + 14, 0, 7); ctx.fillStyle = '#fbf6ec'; ctx.fill(); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.arc(ax + as / 2, ay + as / 2, as / 2, 0, 7); ctx.clip();
+  if (av) ctx.drawImage(av, ax, ay, as, as); else { ctx.fillStyle = '#e9e3d6'; ctx.fillRect(ax, ay, as, as); }
+  ctx.restore();
+
+  // ── distintivi: pillole col bordo bianco, a destra in alto
   const badges = (d.badges ?? []).slice(0, 3);
-  // i distintivi: il carattere si rimpicciolisce finché stanno tutti su una riga
-  let bf = 30, bws, cap = 400;
-  const widths = () => badges.map((b) => { ctx.font = `${bf}px InterS`; return ctx.measureText(fit(ctx, b.text, cap)).width + bf * 2.2; });
-  const span = () => bws.reduce((a, b) => a + b, 0) + 14 * Math.max(0, bws.length - 1);
-  bws = widths();
-  while (span() > R - X && bf > 22) { bf -= 1; bws = widths(); }
-  while (span() > R - X && cap > 120) { cap -= 20; bws = widths(); }
-  let bx = W / 2 - span() / 2; const by = ay + as + 168, bh = bf + 24;
-  badges.forEach((b, i) => {
-    rr(ctx, bx, by, bws[i], bh, bh / 2); ctx.fillStyle = `${b.color}2e`; ctx.fill();
-    ctx.beginPath(); ctx.arc(bx + bf * 0.9, by + bh / 2, bf * 0.27, 0, 7); ctx.fillStyle = b.color; ctx.fill();
-    ctx.fillStyle = WHITE; ctx.font = `${bf}px InterS`; ctx.fillText(fit(ctx, b.text, cap), bx + bf * 1.5, by + bh / 2 + bf * 0.36); bx += bws[i] + 14;
-  });
+  let by = ay + 20;
+  for (const b of badges) {
+    ctx.font = '34px InterS'; const t = fit(ctx, b.text, 380); const bw = ctx.measureText(t).width + 108, bh = 80;
+    const bx = R - bw;
+    rr(ctx, bx, by, bw, bh, bh / 2); ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fill();
+    rr(ctx, bx + 1.5, by + 1.5, bw - 3, bh - 3, bh / 2); ctx.strokeStyle = WHITE; ctx.lineWidth = 3; ctx.stroke();
+    ctx.beginPath(); ctx.arc(bx + 40, by + bh / 2, 11, 0, 7); ctx.fillStyle = b.color; ctx.fill();
+    ctx.beginPath(); ctx.arc(bx + 40, by + bh / 2, 11, 0, 7); ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2.5; ctx.stroke();
+    shadow(true); ctx.fillStyle = WHITE; ctx.fillText(t, bx + 66, by + bh / 2 + 12); shadow(false);
+    by += bh + 18;
+  }
 
-  // ── la streak
-  let y = 520;
-  panel(ctx, X, y, R - X, 220);
-  if (d.current) { rr(ctx, X + 1, y + 1, R - X - 2, 218, 43); ctx.strokeStyle = 'rgba(255,90,90,0.4)'; ctx.lineWidth = 2.5; ctx.stroke(); }
-  flame(ctx, X + 105, y + 104, 140, { off: !d.current });
-  const sx = X + 200;
-  ctx.fillStyle = dim(0.55); ctx.font = '30px InterS'; ctx.fillText('STREAK', sx, y + 56);
-  ctx.textAlign = 'right'; ctx.fillText(`Record ${n(d.best)}  ·  ${n(d.freezes)} ${d.freezes === 1 ? 'protezione' : 'protezioni'}`, R - 36, y + 56); ctx.textAlign = 'left';
-  ctx.fillStyle = WHITE; ctx.font = '84px MontX'; const cur = n(d.current); ctx.fillText(cur, sx, y + 140);
-  const cw = ctx.measureText(cur).width; ctx.fillStyle = dim(0.85); ctx.font = '40px MontB'; ctx.fillText(d.current === 1 ? 'giorno' : 'giorni', sx + cw + 16, y + 138);
-  const goal = d.next ? `Prossimo: ${n(d.next.days)} giorni · ${d.next.label}` : 'Tutti i traguardi raggiunti!';
-  progress(ctx, sx, y + 158, R - 36 - sx, 16, d.next ? d.current / d.next.days : 1);
-  ctx.fillStyle = FIRE[0]; ctx.fillText(shrinkText(ctx, goal, R - 36 - sx, 28, 22, 'InterS'), sx, y + 198);
+  // ── nome, @ e da quanto è su Endless
+  let y = ay + as + 150;
+  shadow(true);
+  ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, d.name, R - X, 86, 48, 'MontX'), X, y);
+  ctx.fillStyle = dim(0.82); ctx.fillText(shrinkText(ctx, `@${d.username}${d.since ? `  ·  su Endless da ${d.since}` : ''}`, R - X, 38, 26, 'InterM'), X, y + 62);
+  shadow(false);
 
-  // ── il livello
-  y += 250;
-  panel(ctx, X, y, R - X, 200);
-  ctx.fillStyle = dim(0.55); ctx.font = '30px InterS'; ctx.fillText('LIVELLO', X + 40, y + 56);
-  ctx.fillStyle = WHITE; ctx.font = '96px MontX'; const lv = n(d.level); ctx.fillText(lv, X + 40, y + 148);
-  pill(ctx, `#${n(d.rank)} nel server`, X + 40 + ctx.measureText(lv).width + 24, y + 96, { color: '#ffcf7a', bg: 'rgba(255,181,71,0.16)', font: '30px InterS' });
-  const pct = d.need ? Math.floor((d.into / d.need) * 100) : 0;
-  ctx.textAlign = 'right'; ctx.fillStyle = dim(0.55); ctx.font = '30px InterM'; ctx.fillText(`${n(d.into)} / ${n(d.need)} XP`, R - 40, y + 56);
-  ctx.fillStyle = WHITE; ctx.font = '60px MontB'; ctx.fillText(`${pct}%`, R - 40, y + 140); ctx.textAlign = 'left';
-  progress(ctx, X + 40, y + 166, R - X - 80, 18, d.need ? d.into / d.need : 0, ACC.orange);
-
-  // ── le statistiche: 3 × 2 tessere grandi
-  y += 230;
-  const tiles = [
-    { icon: 'star', colors: ACC.gold, value: n(d.stars), label: d.starsRank ? `Stelle · #${n(d.starsRank)}` : 'Stelle' },
-    { icon: 'chat', colors: ACC.blue, value: n(d.messages), label: 'Messaggi' },
-    { icon: 'mic', colors: ACC.green, value: d.voice, label: 'Vocale' },
-    { icon: 'users', colors: ACC.purple, value: n(d.invites), label: 'Inviti' },
-    { icon: 'bars', colors: ACC.orange, value: n(d.weekXp), label: d.weekPos ? `Settimana · #${n(d.weekPos)}` : 'XP settimana' },
-    { icon: 'gift', colors: ACC.pink, value: n(d.daily), label: 'Giornaliero' },
+  // ── statistiche: 3 colonne × 2 righe, icona + numero e sotto il nome
+  const stats = [
+    { icon: 'bars', value: n(d.level), label: d.rank ? `Livello · #${n(d.rank)}` : 'Livello' },
+    { icon: 'star', value: n(d.stars), label: d.starsRank ? `Stelle · #${n(d.starsRank)}` : 'Stelle' },
+    { icon: 'flame', value: n(d.current), label: d.current === 1 ? 'Giorno di streak' : 'Giorni di streak' },
+    { icon: 'chat', value: n(d.messages), label: 'Messaggi' },
+    { icon: 'mic', value: d.voice, label: 'In vocale' },
+    { icon: 'users', value: n(d.invites), label: 'Inviti' },
   ];
-  const gap = 20, tW = (R - X - 2 * gap) / 3, tH = (H - 50 - y - gap) / 2;
-  tiles.forEach((t, i) => {
-    const x = X + (i % 3) * (tW + gap), ty = y + Math.floor(i / 3) * (tH + gap);
-    panel(ctx, x, ty, tW, tH, { r: 36 });
-    iconBadge(ctx, t.icon, t.colors, x + 22, ty + 22, 54);
-    ctx.fillStyle = dim(0.65); ctx.fillText(shrinkText(ctx, t.label, tW - 104, 28, 20, 'InterS'), x + 90, ty + 59);
-    ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, String(t.value), tW - 44, 64, 32, 'MontX'), x + 24, ty + tH - 30);
+  const colW = (R - X) / 3;
+  y += 210;
+  stats.forEach((s, i) => {
+    const cx = X + (i % 3) * colW + colW / 2, ry = y + Math.floor(i / 3) * 220;
+    shadow(true);
+    const value = shrinkText(ctx, String(s.value), colW - 100, 74, 40, 'InterM');
+    const vw = ctx.measureText(value).width, isz = 54, gapI = 22, total = isz + gapI + vw;
+    const ix = cx - total / 2;
+    if (s.icon === 'flame') flame(ctx, ix + isz / 2, ry - 26, isz * 1.05, { white: true, off: !d.current }); else topicIcon(ctx, s.icon, ix + isz / 2, ry - 26, isz);
+    ctx.fillStyle = WHITE; ctx.fillText(value, ix + isz + gapI, ry);
+    ctx.textAlign = 'center'; ctx.fillStyle = dim(0.82); ctx.fillText(shrinkText(ctx, s.label, colW - 16, 34, 22, 'InterM'), cx, ry + 62); ctx.textAlign = 'left';
+    shadow(false);
   });
+
+  // ── la riga della streak (prossimo traguardo)
+  y += 220 + 150;
+  const goal = d.next ? `Prossimo traguardo streak: ${n(d.next.days)} giorni · ${d.next.label}` : 'Hai raggiunto tutti i traguardi della streak!';
+  shadow(true); ctx.textAlign = 'center'; ctx.fillStyle = dim(0.78); ctx.fillText(shrinkText(ctx, goal, R - X, 32, 22, 'InterM'), W / 2, y); ctx.textAlign = 'left'; shadow(false);
+
+  // ── la pillola bianca: il livello dopo, che si riempie
+  const pH = 156, pX = 50, pW = W - 100, pY = H - 56 - pH;
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.22)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 12;
+  rr(ctx, pX, pY, pW, pH, pH / 2); ctx.fillStyle = WHITE; ctx.fill(); ctx.restore();
+  const pct = d.need ? Math.max(0, Math.min(1, d.into / d.need)) : 0;
+  if (pct > 0) {
+    ctx.save(); rr(ctx, pX, pY, pW, pH, pH / 2); ctx.clip();
+    const fill = ctx.createLinearGradient(pX, 0, pX + pW, 0);
+    fill.addColorStop(0, css(hexRgb(colors[0]), 0.38)); fill.addColorStop(1, css(hexRgb(colors[1]), 0.38));
+    rr(ctx, pX, pY, Math.max(pH, pW * pct), pH, pH / 2); ctx.fillStyle = fill; ctx.fill(); ctx.restore();
+  }
+  const cr = 54, ccx = pX + 22 + cr, ccy = pY + pH / 2;
+  ctx.beginPath(); ctx.arc(ccx, ccy, cr, 0, 7); ctx.fillStyle = '#0d0d12'; ctx.fill();
+  arrow(ctx, ccx, ccy, cr * 1.15, WHITE);
+  const left = Math.max(0, (d.need ?? 0) - (d.into ?? 0));
+  ctx.fillStyle = '#121218'; ctx.textAlign = 'center';
+  ctx.fillText(shrinkText(ctx, `Livello ${n(d.level + 1)} tra ${n(left)} XP`, pW - 2 * cr - 240, 46, 30, 'InterM'), pX + pW / 2 + cr / 2, ccy + 16);
+  ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(18,18,24,0.5)'; ctx.font = '38px InterS'; ctx.fillText(`${Math.floor(pct * 100)}%`, pX + pW - 52, ccy + 13); ctx.textAlign = 'left';
   return c.toBuffer('image/png');
 }
 

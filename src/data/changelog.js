@@ -7,6 +7,17 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-18-profilo-nuovo',
+    date: '2026-12-18',
+    title: 'Profilo nuovo',
+    items: [
+      { icon: 'sparkle', title: 'Scheda account rifatta', text: 'Sfondo sfumato come la seta, avatar grande, nome e i tuoi gradi a pillola.' },
+      { icon: 'bars', title: 'Tutto a colpo d\'occhio', text: 'Livello, stelle, streak, messaggi, ore in vocale e inviti, con le icone.' },
+      { icon: 'star', title: 'Il livello dopo', text: 'In fondo la pillola bianca si riempie man mano che ti avvicini al livello successivo.' },
+      { icon: 'drop', title: 'Con il tuo tema', text: 'Con Endless Premium la scheda prende i colori del tema che hai scelto con /tema.' },
+    ],
+  },
+  {
     id: '2026-12-18-calore-chat',
     date: '2026-12-18',
     title: 'Sicurezza della chat',
