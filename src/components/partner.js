@@ -3,7 +3,7 @@ import {
   TextDisplayBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import {
-  approve, confirmPublished, copyPayload, getPartner, isManager, ourDescription, ourTurnPayload, publishDescription,
+  approve, confirmPublished, copyPayload, getPartner, isManager, ourDescription, ourTurnPayload, previewPayloads, publishDescription,
   rawDescription, reject, saveDescription, verificationPayload, verifyRequest,
 } from '../lib/partners.js';
 import { closeTicket, getTicket } from '../lib/tickets.js';
@@ -81,6 +81,14 @@ export default {
         rowId: row.id, invite: i.fields.getTextInputValue('descrizione'), description: i.fields.getTextInputValue('descrizione'), test: isTester(i.member),
       });
       return i.editReply(payload);
+    }
+
+    if (action === 'preview') {
+      if (!canEdit(i, row)) return fail(i, 'L\'anteprima è per lo staff e per chi ha fatto la richiesta.');
+      const [first, ...rest] = previewPayloads(i.guild, row, i.member);
+      await i.reply(first);
+      for (const p of rest) await i.followUp(p);
+      return i.followUp({ content: `-# ${e.info} Anteprima: così uscirà in partnership${row.status === 'pending' ? '' : ' (questa richiesta è già stata gestita)'}.`, flags: MessageFlags.Ephemeral });
     }
 
     if (action === 'approve') {

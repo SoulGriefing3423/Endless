@@ -190,7 +190,7 @@ export async function openingPayload(guild, row, { extra = null } = {}) {
     .addTextDisplayComponents(new TextDisplayBuilder().setContent([
       `## ${e[t.icon]} Ticket #${row.number} · ${t.name}`,
       t.partner
-        ? `Ciao <@${row.user_id}>, grazie per la richiesta. Il bot sta controllando il vostro invito qui sotto: poi arriva un Partner Manager.`
+        ? `Ciao <@${row.user_id}>, grazie per la richiesta. Qui sotto trovi la nostra descrizione da pubblicare da voi: intanto il bot controlla il vostro invito e poi arriva un Partner Manager.`
         : `Ciao <@${row.user_id}>, grazie per averci scritto. Lo staff ti risponde qui: intanto puoi aggiungere dettagli o immagini.`,
     ].join('\n')))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));

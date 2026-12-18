@@ -4,7 +4,7 @@ import {
 import {
   TYPES, callStaff, callWait, changeType, claim, closeTicket, getTicket, isStaff, openTicket, rate, typeOf,
 } from '../lib/tickets.js';
-import { verifyRequest } from '../lib/partners.js';
+import { verifyRequest, welcomePayloads } from '../lib/partners.js';
 import { isTester } from '../lib/testmode.js';
 import { fail } from '../lib/commandUtils.js';
 import { e } from '../lib/theme.js';
@@ -54,7 +54,8 @@ export default {
       }
       const { channel, row } = opened;
       if (t.partner) {
-        // la verifica automatica arriva subito sotto il messaggio di apertura
+        // la nostra descrizione per loro, poi la scheda per lo staff
+        for (const p of await welcomePayloads(i.guild, i.user.id)) await channel.send(p);
         const { payload } = await verifyRequest(i.guild, {
           invite: answers.descrizione, description: answers.descrizione, // l'invito è dentro la descrizione
           repId: i.user.id, ticketId: row.id, test: isTester(i.member),
@@ -99,6 +100,7 @@ export default {
       // via i pulsanti dalla domanda "sei sicuro…", se c'è
       if (i.message?.components?.length && /categoria giusta/.test(i.message.content ?? '')) await i.message.edit({ components: [] }).catch(() => {});
       if (t.partner) {
+        for (const p of await welcomePayloads(i.guild, row.user_id)) await res.channel.send(p);
         const owner = await i.guild.members.fetch(row.user_id).catch(() => null);
         const { payload } = await verifyRequest(i.guild, {
           invite: answers.descrizione, description: answers.descrizione,

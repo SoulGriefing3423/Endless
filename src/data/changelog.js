@@ -7,6 +7,17 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-18-partnership-anteprima',
+    date: '2026-12-18',
+    title: 'Partnership più semplici',
+    items: [
+      { icon: 'mail', title: 'La nostra descrizione subito', text: 'Appena apri un ticket partnership il bot ti manda la descrizione di Endless, pronta da copiare. Uno dello staff ti risponde al più presto.' },
+      { icon: 'radar', title: 'Anteprima', text: 'Lo staff può vedere il vostro messaggio esattamente come uscirà nel canale partnership, prima di pubblicarlo.' },
+      { icon: 'check', title: 'Pubblica', text: 'Con un tasto la vostra descrizione va nel canale partnership.' },
+      { icon: 'shield', title: 'Niente @everyone', text: 'Gli @everyone e @here nella descrizione diventano il ping partnership se il server è di livello 2, altrimenti vengono tolti.' },
+    ],
+  },
+  {
     id: '2026-12-18-ticket-categoria',
     date: '2026-12-18',
     title: 'Ticket: categoria giusta',

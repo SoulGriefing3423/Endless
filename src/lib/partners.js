@@ -168,9 +168,10 @@ export async function checkRequest(guild, { invite, description, test = false })
     }
     add(!foreign, foreign ? `Nella descrizione c'è un invito che non porta al vostro server (\`${foreign}\`)` : 'La descrizione porta al vostro server');
   }
-  if (/@(everyone|here)/.test(description ?? '')) add(true, 'Gli @everyone e @here della descrizione vengono tolti', false);
-
   const level = levelFor(info.members);
+  if (/@(everyone|here)/.test(description ?? '')) {
+    add(true, level === 2 ? 'Gli @everyone e @here diventano il ping partnership (livello 2)' : 'Gli @everyone e @here vengono tolti: livello 1, senza ping', false);
+  }
   return { info, checks, level, pass: checks.every((c) => c.ok || !c.hard) };
 }
 
@@ -191,10 +192,12 @@ export async function verificationPayload(guild, row, result) {
       `### ${e.cerca} Controllo automatico`,
       ...checks.map((c) => `${c.ok ? e.verificato : c.hard ? e.croce : e.info} ${c.text}`),
       '',
-      pass ? `${e.scintille} **Tutto in regola.** Un Partner Manager deve solo approvare.` : `${e.attenzione} Sistemate i punti con la ✖️ e premete **Cambia descrizione**.`,
+      pass ? `${e.scintille} **Tutto in regola.** Un Partner Manager deve solo premere **Pubblica**.` : `${e.attenzione} Sistemate i punti con la ✖️ e premete **Cambia descrizione**.`,
+      `-# **Anteprima** fa vedere il messaggio esattamente come uscirà nel canale partnership.`,
     ].join('\n')))
     .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`partner:approve:${row.id}`).setLabel('Approva e pubblica').setStyle(ButtonStyle.Success).setEmoji(e.verificato).setDisabled(!pass),
+      new ButtonBuilder().setCustomId(`partner:preview:${row.id}`).setLabel('Anteprima').setStyle(ButtonStyle.Secondary).setEmoji(e.cerca),
+      new ButtonBuilder().setCustomId(`partner:approve:${row.id}`).setLabel('Pubblica').setStyle(ButtonStyle.Success).setEmoji(e.verificato).setDisabled(!pass),
       new ButtonBuilder().setCustomId(`partner:edit:${row.id}`).setLabel('Cambia descrizione').setStyle(ButtonStyle.Secondary).setEmoji(e.matita),
       new ButtonBuilder().setCustomId(`partner:reject:${row.id}`).setLabel('Rifiuta').setStyle(ButtonStyle.Secondary).setEmoji(e.croce),
     ));
@@ -234,6 +237,43 @@ function chunks(text, max = 2000) {
   return out;
 }
 
+// Il post come esce nel canale: gli @everyone e @here della loro descrizione
+// diventano il ping giusto per il livello (livello 2: ping partnership,
+// livello 1: niente). Se il ping non c'era nel testo, al livello 2 va in fondo.
+export function buildPost(guild, row, level, manager, { ping = level === 2 ? pingRole(guild) : null } = {}) {
+  const swap = ping ? `${ping}` : '';
+  let first = true; // un ping solo: il primo diventa il ruolo, gli altri spariscono
+  let text = String(row.description ?? '').replace(/@(everyone|here)/g, () => (first && swap ? ((first = false), swap) : ''));
+  text = text.replace(/(\S)[ \t]{2,}(?=\S)/g, '$1 ').replace(/[ \t]+$/gm, '');
+  const inline = ping && text.includes(swap);
+  const footer = `\n\n-# ${e.partner} Partnership di livello ${level} · Partner Manager ${manager}${ping && !inline ? `\n${ping}` : ''}`;
+  const parts = chunks(text);
+  if (!parts.length) parts.push('');
+  if ((parts[parts.length - 1] + footer).length <= 2000) parts[parts.length - 1] += footer;
+  else parts.push(footer.trim());
+  return { parts: parts.filter((p) => p.trim()), ping };
+}
+
+// Anteprima: gli stessi messaggi, solo per chi la chiede (nessuno viene pingato).
+export function previewPayloads(guild, row, manager) {
+  const level = row.level ?? 1;
+  const { parts } = buildPost(guild, row, level, manager);
+  return parts.map((content) => ({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }));
+}
+
+// Appena si apre il ticket: la nostra descrizione, pronta da copiare.
+export async function welcomePayloads(guild, userId) {
+  const text = await ourDescription(guild);
+  return [
+    { content: `${e.partner} <@${userId}> ecco la nostra descrizione, un membro dello staff risponderà al più presto.`, allowedMentions: { users: [userId] } },
+    {
+      content: text.slice(0, 2000), allowedMentions: { parse: [] },
+      components: [new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('partner:copy:0').setLabel('Copia il testo').setStyle(ButtonStyle.Secondary).setEmoji(e.appunti))],
+    },
+  ];
+}
+
 export async function approve(guild, row, manager, here = null) {
   if (row.status !== 'pending') throw Object.assign(new Error('già gestita'), { userMessage: 'Questa richiesta è già stata gestita.' });
   const result = await checkRequest(guild, { invite: row.invite, description: row.description, test: !!row.test });
@@ -244,11 +284,7 @@ export async function approve(guild, row, manager, here = null) {
   const channel = row.test ? here : partnerChannel(guild);
   if (!channel) throw Object.assign(new Error('canale'), { userMessage: 'Non trovo il canale delle partnership.' });
 
-  const text = row.description.replace(/@(everyone|here)/g, '$1');
-  const footer = `\n\n-# ${e.partner} Partnership di livello ${level} · Partner Manager ${manager}${ping ? `\n${ping}` : ''}`;
-  const parts = chunks(text);
-  if ((parts[parts.length - 1] + footer).length <= 2000) parts[parts.length - 1] += footer;
-  else parts.push(footer.trim());
+  const { parts } = buildPost(guild, row, level, manager, { ping });
   const ids = [];
   for (const [i, p] of parts.entries()) {
     const m = await channel.send({ content: p, allowedMentions: { roles: ping && i === parts.length - 1 ? [ping.id] : [] } });
@@ -263,18 +299,20 @@ export async function approve(guild, row, manager, here = null) {
 }
 
 // Dopo l'approvazione: la nostra descrizione da pubblicare da loro.
+// Nei ticket la nostra descrizione è già arrivata all'apertura: qui non si ripete.
 export async function ourTurnPayload(guild, row) {
-  const text = await ourDescription(guild);
   const container = new ContainerBuilder().setAccentColor(0x5865f2)
     .addTextDisplayComponents(new TextDisplayBuilder().setContent([
       `## ${e.verificato} ${row.name} è su Endless`,
-      `Ora tocca a voi: pubblicate la nostra descrizione nel vostro canale partnership, poi premete **L'ho pubblicata** e incollate il link del messaggio.`,
+      `Ora tocca a voi: pubblicate la nostra descrizione${row.ticket_id ? ' (è più su nel ticket)' : ''} nel vostro canale partnership, poi premete **L'ho pubblicata** e incollate il link del messaggio.`,
       '-# Per copiarla senza perdere la formattazione usate **Copia il testo**.',
     ].join('\n')))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(text.slice(0, 3900)))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
+  if (!row.ticket_id) {
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent((await ourDescription(guild)).slice(0, 3900)))
+      .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
+  }
+  container.addActionRowComponents(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`partner:copy:${row.id}`).setLabel('Copia il testo').setStyle(ButtonStyle.Secondary).setEmoji(e.appunti),
       new ButtonBuilder().setCustomId(`partner:done:${row.id}`).setLabel('L\'ho pubblicata').setStyle(ButtonStyle.Success).setEmoji(e.verificato),
     ));
