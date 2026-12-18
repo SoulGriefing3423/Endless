@@ -113,6 +113,13 @@ const SCHEMA = (pg) => {
     id ${id}, host_id TEXT NOT NULL, stars ${big} NOT NULL, winners INTEGER NOT NULL, ends_at ${big} NOT NULL,
     channel_id TEXT NOT NULL, message_id TEXT, entrants TEXT NOT NULL DEFAULT '[]', done INTEGER NOT NULL DEFAULT 0, created_at ${big} NOT NULL
   );
+  -- Livelli dello staff: attività di ogni giorno, bonus dati a mano, richieste di grado.
+  CREATE TABLE IF NOT EXISTS staff_activity (user_id TEXT NOT NULL, day TEXT NOT NULL, messages INTEGER NOT NULL DEFAULT 0, voice_min INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day));
+  CREATE TABLE IF NOT EXISTS staff_bonus (id ${id}, user_id TEXT NOT NULL, points INTEGER NOT NULL, reason TEXT, by_id TEXT, created_at ${big} NOT NULL);
+  CREATE TABLE IF NOT EXISTS pex_requests (
+    id ${id}, user_id TEXT NOT NULL, from_rank TEXT, to_rank TEXT NOT NULL, level INTEGER, points INTEGER, note TEXT,
+    status TEXT NOT NULL DEFAULT 'pending', decided_by TEXT, reason TEXT, message_id TEXT, created_at ${big} NOT NULL, decided_at ${big}
+  );
   -- Candidature per lo staff: una riga per candidatura.
   CREATE TABLE IF NOT EXISTS applications (
     id ${id}, user_id TEXT NOT NULL, role TEXT NOT NULL, answers TEXT, status TEXT NOT NULL DEFAULT 'pending',

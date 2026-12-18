@@ -7,6 +7,18 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-18-livelli-staff',
+    date: '2026-12-18',
+    title: 'Livelli dello staff',
+    items: [
+      { icon: 'bars', title: 'Punti per quello che fai', text: 'Lo staff guadagna punti con ticket, partnership, sanzioni, candidature e presenza in chat e in vocale.' },
+      { icon: 'star', title: 'Si sale di grado', text: 'Ogni grado ha il suo livello: da Trial Staff fino ad Admin.' },
+      { icon: 'flag', title: 'Chat richiesta pex', text: 'Nella nuova chat dello staff vedi il tuo livello e, quando ci arrivi, chiedi il grado dopo con un pulsante.' },
+      { icon: 'check', title: 'Risposta veloce', text: 'Owner e Staff Manager accettano con un tasto: il bot cambia i ruoli da solo e ti avvisa in privato.' },
+      { icon: 'gift', title: '/staff', text: 'Livello, classifica dello staff e punti bonus per eventi e lavori speciali.' },
+    ],
+  },
+  {
     id: '2026-12-18-candidature-separatore',
     date: '2026-12-18',
     title: 'Candidature staff',

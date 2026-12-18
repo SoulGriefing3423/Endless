@@ -20,6 +20,7 @@ import { startStreakTimer } from '../lib/streak.js';
 import { startTempVoice } from '../lib/tempvoice.js';
 import { publishAccountPanel } from '../lib/account.js';
 import { publishClubs } from '../lib/clubs.js';
+import { publishPex, startStaffActivity } from '../lib/stafflevels.js';
 import { ensureYtDlp } from '../lib/music.js';
 import { loadAfk, startReminders } from '../lib/perks.js';
 import { startGiveaways } from '../lib/giveaway.js';
@@ -142,6 +143,11 @@ export default {
     await publishClubs(guild)
       .then((r) => console.log(r.skipped ? `🔐 Club privati: ${r.skipped}` : `🔐 Club privati pubblicati in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
       .catch((err) => console.error('Club privati:', err.message));
+    // Livelli dello staff: conta chat e vocale; la prima volta crea "📈・richiesta-pex" in Endless Staff.
+    startStaffActivity(client, guild.id);
+    await publishPex(guild)
+      .then((r) => console.log(r.skipped ? `📈 Richiesta pex: ${r.skipped}` : `📈 Richiesta pex pubblicata in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
+      .catch((err) => console.error('Richiesta pex:', err.message));
     startThreadSweeper(client); // tavoli fermi da 2 giorni: via
 
     // Changelog: le novità di questo aggiornamento (solo quelle non ancora pubblicate).

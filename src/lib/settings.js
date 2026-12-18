@@ -230,6 +230,26 @@ export const DEFAULTS = {
     maxMembers: 25, // persone invitate al massimo
   },
 
+  // Livelli dello staff: punti per quello che si fa per il server, per salire di grado.
+  // Chi ha il livello del grado dopo lo chiede in "📈・richiesta-pex" (Endless Staff).
+  staffLevels: {
+    channel: null,
+    panelMessageId: null,
+    retryDays: 7, // dopo un rifiuto, quanto aspettare per richiedere
+    // la scala dei gradi: find = come si riconosce il ruolo, level = livello staff per chiederlo
+    ladder: [
+      { key: 'trial', name: 'Trial Staff', find: '・\\s*trial\\s*staff', level: 0 },
+      { key: 'helper', name: 'Helper', find: '・\\s*helper', level: 3 },
+      { key: 'moderatore', name: 'Moderatore', find: '・\\s*moderatore', level: 6 },
+      { key: 'staffplus', name: 'Staff +', find: '・\\s*staff\\s*\\+', level: 10 },
+      { key: 'admin', name: 'Admin', find: '・\\s*admin\\b', level: 15 },
+    ],
+    // punti: ticket chiuso preso in carico, voto 4-5 stelle, partnership approvata,
+    // sanzione (max al giorno), candidatura decisa, giorno di presenza (almeno 5 messaggi),
+    // ogni 10 messaggi (max al giorno), ogni 15 minuti in vocale con altri (max al giorno)
+    points: { ticket: 20, goodRating: 5, partner: 25, sanction: 5, sanctionsPerDay: 10, application: 10, presence: 5, per10Messages: 1, messagesPerDay: 10, per15Voice: 1, voicePerDay: 16 },
+  },
+
   // Classifica settimanale: domenica alle 12 (ora italiana) in "・classifica".
   weekly: {
     enabled: true,

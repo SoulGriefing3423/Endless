@@ -1016,7 +1016,7 @@ export async function verticalInfo({
       // velo colorato in alto
       ctx.save(); rr(ctx, x, y, tw, tierH, 48); ctx.clip();
       const v = ctx.createLinearGradient(0, y, 0, y + tierH * 0.6);
-      const [r1, g1, b1] = rgbOf(c1); v.addColorStop(0, `rgba(${r1},${g1},${b1},0.22)`); v.addColorStop(1, `rgba(${r1},${g1},${b1},0)`);
+      const [r1, g1, b1] = rgbOf(c1).split(','); v.addColorStop(0, `rgba(${r1},${g1},${b1},0.22)`); v.addColorStop(1, `rgba(${r1},${g1},${b1},0)`);
       ctx.fillStyle = v; ctx.fillRect(x, y, tw, tierH); ctx.restore();
       const k = tierH / 700; // tutto in proporzione all'altezza
       iconBadge(ctx, t.icon, [c1, c2], cx - 60 * k, y + 50 * k, 120 * k, { round: true });
