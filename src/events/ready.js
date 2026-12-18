@@ -21,6 +21,8 @@ import { startTempVoice } from '../lib/tempvoice.js';
 import { publishAccountPanel } from '../lib/account.js';
 import { publishClubs } from '../lib/clubs.js';
 import { ensureYtDlp } from '../lib/music.js';
+import { loadAfk, startReminders } from '../lib/perks.js';
+import { startGiveaways } from '../lib/giveaway.js';
 import { publishGamesPanel, refundOpenGames } from '../lib/games.js';
 import { startThreadSweeper } from '../lib/gamethreads.js';
 import { publishApplicationsPanel } from '../lib/applications.js';
@@ -130,6 +132,10 @@ export default {
     await publishGamesPanel(guild)
       .then((r) => console.log(r.skipped ? `🎰 Giochi: ${r.skipped}` : `🎰 Giochi pubblicati in #${r.channel}`))
       .catch((err) => console.error('Giochi:', err.message));
+    // Vantaggi dei gradi: AFK salvati, promemoria e giveaway che continuano dopo un riavvio.
+    await loadAfk().then((n) => n && console.log(`💤 ${n} AFK`)).catch((err) => console.error('AFK:', err.message));
+    startReminders(client, guild.id);
+    startGiveaways(client, guild.id);
     // Musica: scarica yt-dlp in sottofondo, così il primo /play è veloce.
     ensureYtDlp().then((bin) => console.log(`🎵 Musica pronta (${bin})`)).catch((err) => console.error('Musica (yt-dlp):', err.message));
     // Club privati: la prima volta crea "🔐・club-privati" nella categoria.

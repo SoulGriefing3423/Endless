@@ -193,15 +193,18 @@ export function perksFor(t, i) {
   const rows = [{ icon: 'bars', title: `+${t.xp}% di XP e di stelle`, text: 'In chat, in vocale e dal giornaliero' }];
   if (t.key === 'plus') rows.push(
     { icon: 'users', title: 'Cambia il nickname', text: 'Quando vuoi, anche con /nick' },
-    { icon: 'mic', title: 'Messaggi vocali', text: 'Mandali nelle chat del server' });
+    { icon: 'mic', title: 'Messaggi vocali', text: 'Mandali nelle chat del server' },
+    { icon: 'clock', title: '/afk, /promemoria, /playnext', text: 'Sei via, il bot ti ricorda le cose, la tua canzone prima' });
   if (t.key === 'premium') rows.push(
     { icon: 'drop', title: '3 colori esclusivi', text: 'Oro, Aurora e Rubino con /colore' },
-    { icon: 'mic', title: 'Soundboard', text: 'I suoni del server in vocale' },
     { icon: 'chest', title: 'Forziere doppio', text: 'Quando lo apri tu vale il doppio' },
-    { icon: 'lock', title: 'Vocale privata Premium', text: 'La stanza ▸ Premium 💎' });
+    { icon: 'lock', title: 'Vocale Premium e soundboard', text: 'La stanza ▸ Premium 💎 e i suoni del server' },
+    { icon: 'sparkle', title: '/tema, /playlist, /salvastreak', text: 'Colori della scheda, playlist salvate, streak salva' });
   if (t.key === 'titanium') rows.push(
     { icon: 'sparkle', title: 'Ruolo personale', text: 'Nome e colore li scegli tu con /ruolo' },
-    { icon: 'chat', title: 'Salotto Titanium', text: 'Chat e vocale solo per chi è Titanium' });
+    { icon: 'chat', title: 'Salotto Titanium', text: 'Chat e vocale solo per chi è Titanium' },
+    { icon: 'gift', title: '/giveaway, /badge, /dj', text: 'Regala stelle, il tuo distintivo, comandi la musica' },
+    { icon: 'door', title: 'Club privato potenziato', text: 'Fino a 50 invitati, con i colori del tuo tema' });
   if (t.maxBet) rows.push({ icon: 'dice', title: `Puntate fino a ${n(t.maxBet)}`, text: `Nei giochi del server (di base ${n(getSettings('games').maxBet)})` });
   if (t.freezes) {
     const prev = Number(items()[i - 1]?.freezes ?? 0); const more = t.freezes - prev;

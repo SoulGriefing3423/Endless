@@ -16,12 +16,16 @@ import { verticalCover, verticalInfo } from './cards.js';
 import { channelUrl, findText } from './channels.js';
 import { getLevelRow, levelFromXp } from './levels.js';
 import { hasTier, itemOf } from './shop.js';
+import { themeOf } from './perks.js';
 import { isTester } from './testmode.js';
 import { e } from './theme.js';
 
 const LAYOUT = 'v1';
 const COLORS = ['#c9a7ff', '#7b4dff'];
 const cfg = () => getSettings('clubs');
+// Club potenziato (Endless Titanium): il doppio degli invitati.
+const isTitanium = (guild, userId) => { const m = guild.members.cache.get(userId); return Boolean(m && hasTier(m, 'titanium')); };
+export const limitFor = (guild, ownerId) => (isTitanium(guild, ownerId) ? cfg().maxMembers * 2 : cfg().maxMembers);
 
 // ─── Categoria e chat ─────────────────────────────────────────────────────
 
@@ -75,7 +79,7 @@ export async function panelPayload(guild) {
     factsHeading: 'DA SAPERE',
     facts: [
       { icon: 'check', colors: ['#5ef0b0', '#1fae74'], text: 'Basta una delle due: non servono entrambe.' },
-      { icon: 'users', colors: ['#6f7bff', '#4752e0'], text: `Un club a testa, con fino a ${maxMembers} persone invitate.` },
+      { icon: 'users', colors: ['#6f7bff', '#4752e0'], text: `Un club a testa: fino a ${maxMembers} invitati, ${maxMembers * 2} con Titanium.` },
     ],
   };
   const how = {
@@ -190,7 +194,7 @@ export const guests = (channel, ownerId) => [...channel.permissionOverwrites.cac
 export const isHidden = (channel) => Boolean(channel.permissionOverwrites.cache.get(channel.guild.id)?.deny.has(P.ViewChannel));
 
 export async function invite(channel, ownerId, users) {
-  const room = Math.max(0, cfg().maxMembers - guests(channel, ownerId).length);
+  const room = Math.max(0, limitFor(channel.guild, ownerId) - guests(channel, ownerId).length);
   const fresh = users.filter((u) => !u.bot && u.id !== ownerId && !channel.permissionOverwrites.cache.get(u.id)?.allow.has(P.Connect));
   const added = fresh.slice(0, room);
   for (const u of added) await channel.permissionOverwrites.edit(u.id, GUEST, { reason: 'Invitato nel club' }).catch(() => {});
@@ -230,11 +234,13 @@ export async function clubCard(channel, ownerId, note = null) {
   const names = g.map((o) => nameOf(channel.guild, o.id)).filter(Boolean);
   const inside = channel.members.size;
   const hidden = isHidden(channel);
+  // club potenziato: la scheda prende il tema del proprietario (/tema)
+  const theme = isTitanium(channel.guild, ownerId) ? await themeOf(ownerId) : null;
   return verticalInfo({
-    colors: COLORS, heading: 'IL TUO CLUB',
+    colors: theme?.colors ?? COLORS, heading: 'IL TUO CLUB',
     facts: [
-      { icon: 'mic', colors: COLORS, title: 'Nome', text: channel.name.replace(/^▸\s*/, '') },
-      { icon: 'users', colors: ['#6f7bff', '#4752e0'], title: `Invitati · ${g.length}/${cfg().maxMembers}`, text: g.length ? list(names.slice(0, 4), g.length - Math.min(4, names.length)) : 'Ancora nessuno: premi Invita.' },
+      { icon: 'mic', colors: theme?.colors ?? COLORS, title: 'Nome', text: channel.name.replace(/^▸\s*/, '') },
+      { icon: 'users', colors: ['#6f7bff', '#4752e0'], title: `Invitati · ${g.length}/${limitFor(channel.guild, ownerId)}`, text: g.length ? list(names.slice(0, 4), g.length - Math.min(4, names.length)) : 'Ancora nessuno: premi Invita.' },
       { icon: 'radar', colors: ['#a8e6ff', '#3d8bff'], title: hidden ? 'Nascosto' : 'Visibile', text: hidden ? 'Lo vede solo chi hai invitato.' : 'Tutti lo vedono nella lista, ma entra solo chi inviti.' },
       { icon: 'clock', colors: ['#ffe08a', '#e09a1f'], title: 'Limite', text: channel.userLimit ? `${channel.userLimit} persone alla volta.` : 'Nessun limite.' },
       { icon: 'chat', colors: ['#5ef0b0', '#1fae74'], title: 'Adesso dentro', text: inside ? `${inside} ${inside === 1 ? 'persona' : 'persone'}.` : 'Nessuno.' },

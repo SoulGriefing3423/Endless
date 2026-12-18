@@ -20,6 +20,8 @@ import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { musicCard, musicClock, verticalInfo } from './cards.js';
+import { hasTier } from './shop.js';
+import { isTester } from './testmode.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const BIN_DIR = path.join(ROOT, 'data', 'bin');
@@ -266,19 +268,38 @@ export async function destroy(s, reason = null) {
 // ─── Comandi ──────────────────────────────────────────────────────────────
 
 // Aggiunge in coda (ed entra in vocale se serve). Restituisce cosa è successo.
-export async function play(member, query, textChannel) {
+// front: in cima alla coda (/playnext, Endless Plus+).
+export async function play(member, query, textChannel, { front = false } = {}) {
+  const s0 = await checkJoin(member);
+  const { tracks, skipped, playlist } = await resolve(query, member);
+  if (!tracks.length) throw new Oops(skipped ? 'Ho trovato solo dirette o video troppo lunghi: non li posso suonare.' : 'Non ho trovato niente con questo nome.');
+  const r = await enqueue(member, s0, tracks, textChannel, { front });
+  return { ...r, skipped: skipped + r.skipped, playlist };
+}
+
+// Una playlist salvata (/playlist suona): le canzoni sono già pronte, niente ricerca.
+export async function playSaved(member, saved, textChannel) {
+  const s0 = await checkJoin(member);
+  const tracks = saved.map((t) => ({ ...t, by: member.displayName, byId: member.id }));
+  return enqueue(member, s0, tracks, textChannel);
+}
+
+async function checkJoin(member) {
   const vc = member.voice?.channel;
-  if (!vc) throw new Oops('Entra in una vocale, poi usa /play.');
-  let s = sessionOf(member.guild.id);
+  if (!vc) throw new Oops('Entra in una vocale, poi riprova.');
+  const s = sessionOf(member.guild.id);
   if (s && s.channel.id !== vc.id && (s.current || s.queue.length) && humans(s.channel) > 0) {
     throw new Oops(`Sto già suonando in <#${s.channel.id}>: vieni lì oppure aspetta che finisca.`);
   }
   const problem = canUse(vc);
   if (problem) throw new Oops(problem);
-  const { tracks, skipped, playlist } = await resolve(query, member);
-  if (!tracks.length) throw new Oops(skipped ? 'Ho trovato solo dirette o video troppo lunghi: non li posso suonare.' : 'Non ho trovato niente con questo nome.');
+  return s;
+}
+
+async function enqueue(member, s, tracks, textChannel, { front = false } = {}) {
+  const vc = member.voice.channel;
   if (s && s.channel.id !== vc.id) { await destroy(s); s = null; }
-  if (!s) {
+  if (!s || s.ended) {
     // due /play insieme: una sola connessione
     let pending = connecting.get(vc.guild.id);
     if (!pending) { pending = connect(vc, textChannel).finally(() => connecting.delete(vc.guild.id)); connecting.set(vc.guild.id, pending); }
@@ -288,20 +309,51 @@ export async function play(member, query, textChannel) {
   const room = Math.max(0, MAX_QUEUE - s.queue.length);
   const added = tracks.slice(0, room);
   if (!added.length) throw new Oops(`La coda è piena (${MAX_QUEUE} canzoni).`);
-  const position = s.queue.length + (s.current ? 1 : 0);
-  s.queue.push(...added);
+  const position = front ? (s.current ? 1 : 0) : s.queue.length + (s.current ? 1 : 0);
+  if (front) s.queue.unshift(...added); else s.queue.push(...added);
   if (!s.current) await playNext(s);
   else await refreshPanel(s);
-  return { first: added[0], added: added.length, skipped: skipped + (tracks.length - added.length), playlist, now: position === 0, position };
+  return { first: added[0], added: added.length, skipped: tracks.length - added.length, now: position === 0, position };
 }
 
-// Chi può usare i pulsanti: chi è nella stessa vocale del bot (o lo staff).
+// Il DJ (Endless Titanium) controlla la musica da qualsiasi canale.
+const isDj = (member) => hasTier(member, 'titanium') || isTester(member);
+
+// Chi può usare i pulsanti: chi è nella stessa vocale del bot, il DJ o lo staff.
 export function controlError(member, s) {
   if (!s) return 'Al momento non sto suonando niente.';
-  if (member.permissions.has(P.MoveMembers)) return null;
+  if (member.permissions.has(P.MoveMembers) || isDj(member)) return null;
   if (member.voice?.channelId !== s.channel.id) return `Per usarlo devi essere in <#${s.channel.id}>.`;
   return null;
 }
+
+// Le canzoni di un DJ non le salta (né le ferma) chi non è DJ, staff o chi l'ha chiesta.
+export function protectedBy(member, s) {
+  const t = s?.current;
+  if (!t || t.byId === member.id || member.permissions.has(P.MoveMembers) || isDj(member)) return null;
+  const owner = s.guild.members.cache.get(t.byId);
+  return owner && hasTier(owner, 'titanium') ? `**${t.title}** l'ha messa un DJ Titanium (${owner.displayName}): non si può saltare.` : null;
+}
+
+// /dj: sposta, togli e svuota la coda (le posizioni partono da 1 = la prossima).
+export function moveTrack(s, from, to) {
+  if (from < 1 || from > s.queue.length) return null;
+  const [t] = s.queue.splice(from - 1, 1);
+  s.queue.splice(Math.max(0, Math.min(s.queue.length, to - 1)), 0, t);
+  refreshPanel(s);
+  return t;
+}
+export function removeTrack(s, at) {
+  if (at < 1 || at > s.queue.length) return null;
+  const [t] = s.queue.splice(at - 1, 1);
+  refreshPanel(s);
+  return t;
+}
+export function clearQueue(s) { const n = s.queue.length; s.queue = []; refreshPanel(s); return n; }
+
+// Cosa salvare in una playlist (/playlist salva): la canzone di adesso e la coda.
+export const savable = (s) => [s.current, ...s.queue].filter(Boolean).slice(0, MAX_QUEUE)
+  .map(({ id, title, author, duration, url, thumb }) => ({ id, title, author, duration, url, thumb }));
 
 export function togglePause(s) {
   if (!s.current) return false;

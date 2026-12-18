@@ -101,6 +101,18 @@ const SCHEMA = (pg) => {
   );
   -- Club privati: una vocale privata a testa.
   CREATE TABLE IF NOT EXISTS clubs (owner_id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, created_at ${big} NOT NULL);
+  -- Vantaggi dei gradi: AFK, tema, distintivo, recupero streak.
+  CREATE TABLE IF NOT EXISTS perks (
+    user_id TEXT PRIMARY KEY, afk TEXT, afk_since ${big}, theme TEXT, badge TEXT, badge_color TEXT, streak_save TEXT
+  );
+  CREATE TABLE IF NOT EXISTS reminders (id ${id}, user_id TEXT NOT NULL, channel_id TEXT, text TEXT NOT NULL, due_at ${big} NOT NULL, created_at ${big} NOT NULL);
+  CREATE INDEX IF NOT EXISTS reminders_due ON reminders(due_at);
+  CREATE TABLE IF NOT EXISTS playlists (id ${id}, user_id TEXT NOT NULL, name TEXT NOT NULL, tracks TEXT NOT NULL, created_at ${big} NOT NULL);
+  CREATE UNIQUE INDEX IF NOT EXISTS playlists_name ON playlists(user_id, name);
+  CREATE TABLE IF NOT EXISTS giveaways (
+    id ${id}, host_id TEXT NOT NULL, stars ${big} NOT NULL, winners INTEGER NOT NULL, ends_at ${big} NOT NULL,
+    channel_id TEXT NOT NULL, message_id TEXT, entrants TEXT NOT NULL DEFAULT '[]', done INTEGER NOT NULL DEFAULT 0, created_at ${big} NOT NULL
+  );
   -- Candidature per lo staff: una riga per candidatura.
   CREATE TABLE IF NOT EXISTS applications (
     id ${id}, user_id TEXT NOT NULL, role TEXT NOT NULL, answers TEXT, status TEXT NOT NULL DEFAULT 'pending',

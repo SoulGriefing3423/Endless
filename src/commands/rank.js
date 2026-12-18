@@ -3,6 +3,8 @@ import { getLevelRow, levelFromXp, nextReward, rankOf } from '../lib/levels.js';
 import { fmt, getStars } from '../lib/economy.js';
 import { tag } from '../lib/banners.js';
 import { e } from '../lib/theme.js';
+import { themeOf } from '../lib/perks.js';
+import { hasTier } from '../lib/shop.js';
 
 // Barra di testo finché non arriva la scheda disegnata.
 const bar = (part, total, size = 12) => {
@@ -29,6 +31,8 @@ export default {
       `${e.microfono} **${fmt(row.voice_min)}** minuti in vocale`,
     ];
     if (next) lines.push(`${e.regalo} Prossimo premio: **${next.role.name}** al livello ${next.level}`);
-    await interaction.reply({ embeds: [tag(new EmbedBuilder(), 'livelli').setColor(0xffb547).setThumbnail(user.displayAvatarURL({ size: 256 })).setDescription(lines.join('\n'))] });
+    const member = interaction.guild.members.cache.get(user.id);
+    const theme = member && hasTier(member, 'premium') ? await themeOf(user.id) : null; // il tema (Endless Premium)
+    await interaction.reply({ embeds: [tag(new EmbedBuilder(), 'livelli').setColor(theme ? Number.parseInt(theme.colors[0].slice(1), 16) : 0xffb547).setThumbnail(user.displayAvatarURL({ size: 256 })).setDescription(lines.join('\n'))] });
   },
 };

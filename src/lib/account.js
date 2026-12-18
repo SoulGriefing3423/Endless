@@ -16,6 +16,8 @@ import { myWeek, PLACES, placeRole } from './weekly.js';
 import { effective, getStreak, giorni, milestones, nextMilestone, rewardLabel, streakRole, weekView } from './streak.js';
 import { colorsChannel } from './colors.js';
 import { e } from './theme.js';
+import { looksOf, themeByKey } from './perks.js';
+import { hasTier } from './shop.js';
 
 const LAYOUT = 'v3'; // verticale, come la guida
 
@@ -31,8 +33,10 @@ const clean = (name) => name.replace(/^[^\p{L}\p{N}]+/u, '').replace(/[^\p{L}\p{
 const hex = (role) => (role?.color ? `#${role.color.toString(16).padStart(6, '0')}` : null);
 
 // Tre distintivi al massimo: ruoli della settimana, streak, booster, staff, poi il ruolo più alto.
-function badges(member) {
+function badges(member, looks = {}) {
   const out = []; const g = member.guild;
+  // il distintivo personale (Endless Titanium) viene per primo
+  if (looks.badge && hasTier(member, 'titanium')) out.push({ text: looks.badge, color: looks.badge_color ?? '#f4c430' });
   const add = (role, text, color) => { if (out.length < 3 && !out.some((b) => b.text === text)) out.push({ text, color: color ?? hex(role) ?? '#8a90b8' }); };
   for (const place of PLACES) { const r = placeRole(g, place); if (r && member.roles.cache.has(r.id)) add(r, clean(r.name), `#${place.color.toString(16)}`); }
   for (const key of ['legend', 'fire']) { const r = streakRole(g, key); if (r && member.roles.cache.has(r.id)) { add(r, clean(r.name), FIRE[key === 'fire' ? 0 : 1]); break; } }
@@ -46,19 +50,22 @@ function badges(member) {
 
 export async function accountData(member) {
   const id = member.id;
-  const [lv, rank, w, sRank, week, row, inv] = await Promise.all([
+  const [lv, rank, w, sRank, week, row, inv, looks] = await Promise.all([
     getLevelRow(id), rankOf(id), wallet(id), starsRank(id), myWeek(member.guild, id), getStreak(id),
     get('SELECT COUNT(*) AS n FROM invites WHERE inviter_id = ? AND left_at IS NULL AND user_id <> ?', id, id),
+    looksOf(id),
   ]);
+  // il tema (Endless Premium) cambia i colori della scheda
+  const theme = hasTier(member, 'premium') ? themeByKey(looks.theme) : null;
   const { level, into, need } = levelFromXp(Number(lv.xp));
   const today = romeDay();
   const eff = effective(row, today);
   const daily = w.daily_day && (w.daily_day === today || w.daily_day === romeDay(Date.now() - 86_400_000)) ? Number(w.streak) : 0;
   const next = nextMilestone(eff.current);
-  const color = member.displayHexColor && member.displayHexColor !== '#000000' ? member.displayHexColor : '#5865f2';
+  const color = theme?.colors[0] ?? (member.displayHexColor && member.displayHexColor !== '#000000' ? member.displayHexColor : '#5865f2');
   return {
     name: member.displayName, username: member.user.username, avatar: member.displayAvatarURL({ extension: 'png', size: 256 }),
-    accent: color, since: since(member.joinedTimestamp), badges: badges(member),
+    accent: color, theme: theme?.colors ?? null, since: since(member.joinedTimestamp), badges: badges(member, looks),
     level, into, need, xp: Number(lv.xp), rank,
     stars: Number(w.stars), starsRank: sRank, messages: Number(row.messages ?? 0), voice: voice(lv.voice_min),
     invites: Number(inv?.n ?? 0), weekXp: week.xp, weekPos: week.position, daily,

@@ -844,7 +844,12 @@ export async function accountCard(d) {
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
   background(ctx, W, H, { grid: true, beam: false });
   const accent = d.accent ?? BLURPLE;
-  glowAt(ctx, W / 2, 120, 520, rgbOf(accent), 0.32);
+  if (d.theme) {
+    // tema: due bagliori nei colori scelti, in alto e in fondo
+    glowAt(ctx, W * 0.25, 80, 640, rgbOf(d.theme[0]), 0.4);
+    glowAt(ctx, W * 0.8, 260, 560, rgbOf(d.theme[1]), 0.32);
+    glowAt(ctx, W / 2, H + 60, 760, rgbOf(d.theme[1]), 0.26);
+  } else glowAt(ctx, W / 2, 120, 520, rgbOf(accent), 0.32);
 
   // ── avatar, nome e distintivi al centro
   const av = await image(d.avatar); const as = 190, ax = W / 2 - as / 2, ay = 70;

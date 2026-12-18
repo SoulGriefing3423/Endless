@@ -7,6 +7,17 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-18-comandi-gradi',
+    date: '2026-12-18',
+    title: 'Nuovi comandi per i gradi',
+    items: [
+      { icon: 'clock', title: 'Endless Plus+', text: '/afk (chi ti menziona sa che sei via), /promemoria in privato e /playnext per mettere la tua canzone per prima.' },
+      { icon: 'sparkle', title: 'Endless Premium', text: '/tema per i colori della scheda account e di /rank, /playlist per salvare la musica e /salvastreak una volta al mese.' },
+      { icon: 'gift', title: 'Endless Titanium', text: '/giveaway con le tue stelle, /badge sulla scheda account e /dj per comandare la musica da ovunque.' },
+      { icon: 'door', title: 'Club potenziato', text: 'Con Titanium il club privato arriva a 50 invitati e la sua scheda prende i colori del tuo tema.' },
+    ],
+  },
+  {
     id: '2026-12-18-musica',
     date: '2026-12-18',
     title: 'Musica nelle vocali',
