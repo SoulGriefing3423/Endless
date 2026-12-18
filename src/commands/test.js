@@ -98,7 +98,7 @@ export default {
       if (!i.options.getBoolean('pubblica')) {
         const r = await runWeekly(i.guild, { preview: true });
         if (r.empty) return reply(i, `${e.info} Nessuno ha ancora XP questa settimana: l'anteprima è vuota.`);
-        const { flags, ...rest } = r.payload;
+        const { flags, ping, ...rest } = r.payload;
         return i.editReply({ ...rest, flags, allowedMentions: { parse: [] } });
       }
       const r = await runWeekly(i.guild);

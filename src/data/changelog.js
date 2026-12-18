@@ -7,6 +7,15 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-18-classifica-immagini',
+    date: '2026-12-18',
+    title: 'Classifica settimanale',
+    items: [
+      { icon: 'bars', title: 'Solo immagini', text: 'La classifica della domenica esce solo con le immagini, e subito sotto vengono menzionati i 3 vincitori.' },
+      { icon: 'users', title: 'Senza lo staff', text: 'Lo staff non entra più in classifica: il podio è tutto per i membri.' },
+    ],
+  },
+  {
     id: '2026-12-18-partner-solo-descrizione',
     date: '2026-12-18',
     title: 'Ticket partnership',

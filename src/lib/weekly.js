@@ -3,9 +3,8 @@
 // giorni e delle stelle. Il post è quello di sempre, tre immagini
 // (copertina, premi, podio) rifatte nello stile nuovo.
 import {
-  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, MediaGalleryBuilder,
-  MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits as P, PermissionsBitField, SeparatorBuilder,
-  SeparatorSpacingSize, TextDisplayBuilder,
+  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, MediaGalleryBuilder,
+  MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits as P, PermissionsBitField,
 } from 'discord.js';
 import { all, loadFile, run, saveFile } from './db.js';
 import { getSettings } from './settings.js';
@@ -65,7 +64,13 @@ export const weeklyChannel = (guild) => (cfg().channel && guild.channels.cache.g
 
 // ─── Classifica ───────────────────────────────────────────────────────────
 
-// I primi della settimana ancora nel server (niente bot né chi è in prigione).
+// Lo staff non entra in classifica: ruoli dello staff, permessi da amministratore, l'owner.
+const STAFF_RE = /staffer|\[extra\]|・\s*(co\s*owner|owner|supervisor|admin|staff\b|staff manager|moderatore|helper|trial staff|event manager|partner manager|gestore)/i;
+export const isStaffMember = (member) => member.id === member.guild.ownerId
+  || member.permissions?.has(P.Administrator)
+  || member.roles.cache.some((r) => STAFF_RE.test(r.name));
+
+// I primi della settimana ancora nel server (niente bot, staff né chi è in prigione).
 export async function standings(guild, limit = 10, { cacheOnly = false } = {}) {
   const rows = await all('SELECT user_id, week_xp, xp FROM levels WHERE week_xp > 0 ORDER BY week_xp DESC, xp DESC LIMIT ?', limit + 50);
   const jailed = new Set((await all('SELECT user_id FROM jail')).map((r) => r.user_id));
@@ -73,7 +78,7 @@ export async function standings(guild, limit = 10, { cacheOnly = false } = {}) {
   for (const r of rows) {
     if (jailed.has(r.user_id)) continue;
     const member = guild.members.cache.get(r.user_id) ?? (cacheOnly ? null : await guild.members.fetch(r.user_id).catch(() => null));
-    if (!member || member.user.bot) continue;
+    if (!member || member.user.bot || isStaffMember(member)) continue;
     out.push({ member, xp: Number(r.week_xp) });
     if (out.length >= limit) break;
   }
@@ -134,25 +139,18 @@ async function buildPost(guild, top, { from, to, roles }) {
     weeklyPodium({ logo, top: top.slice(0, 3).map((t) => ({ name: t.member.displayName, avatar: t.member.displayAvatarURL({ extension: 'png', size: 256 }), xp: t.xp })) }),
   ]);
   const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
-  const podiumLines = top.slice(0, 3).map((t, i) => {
-    const role = roles[i];
-    return `${PLACES[i].medal} **${i + 1}°** ${t.member} · **${fmt(t.xp)} XP**\n-# ${role ? `${role} per una settimana · ` : ''}+${fmt(s[PLACES[i].prize])} stelle · +${s[PLACES[i].boost]}% XP`;
-  });
-  const rest = top.slice(3, 10).map((t, i) => `**${i + 4}.** ${t.member} · ${fmt(t.xp)} XP`);
-  const container = new ContainerBuilder().setAccentColor(0x7c4dff)
-    .addMediaGalleryComponents(gallery('classifica.png'), gallery('premi.png'), gallery('podio.png'))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent([`## ${e.trofeo} Classifica della settimana`, `-# ${week}`, '', ...podiumLines].join('\n')));
-  if (rest.length) container.addTextDisplayComponents(new TextDisplayBuilder().setContent([`### ${e.classifica} Dal 4° al ${3 + rest.length}°`, ...rest].join('\n')));
-  container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Contano gli XP di chat e vocale. La classifica riparte da zero adesso: la prossima esce ${DAY_NAMES[s.day].toLowerCase()} alle ${String(s.hour).padStart(2, '0')}:00.`))
-    .addActionRowComponents(new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('classifica:me').setLabel('La mia posizione').setStyle(ButtonStyle.Secondary).setEmoji(e.classifica)));
   const ids = top.slice(0, 3).map((t) => t.member.id);
   return {
+    // solo le immagini (e il pulsante); i vincitori si menzionano nel messaggio subito sotto
     flags: MessageFlags.IsComponentsV2,
-    components: [new TextDisplayBuilder().setContent(`${e.trofeo} ${ids.map((id) => `<@${id}>`).join(' ')}`), container],
+    components: [
+      gallery('classifica.png'), gallery('premi.png'), gallery('podio.png'),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('classifica:me').setLabel('La mia posizione').setStyle(ButtonStyle.Secondary).setEmoji(e.classifica)),
+    ],
     files: [new AttachmentBuilder(cover, { name: 'classifica.png' }), new AttachmentBuilder(prizes, { name: 'premi.png' }), new AttachmentBuilder(podium, { name: 'podio.png' })],
-    allowedMentions: { users: ids },
+    allowedMentions: { parse: [] },
+    ping: { content: top.slice(0, 3).map((t, i) => `${PLACES[i].medal} <@${t.member.id}>`).join('  '), allowedMentions: { users: ids } },
   };
 }
 
@@ -180,7 +178,9 @@ export async function runWeekly(guild, { preview = false, now = Date.now() } = {
   for (const [i, t] of top.slice(0, 3).entries()) await addStars(t.member.id, cfg()[PLACES[i].prize]);
 
   const channel = weeklyChannel(guild);
-  const msg = channel ? await channel.send(payload).catch((err) => console.error('Classifica (post):', err.message)) : null;
+  const { ping, ...post } = payload;
+  const msg = channel ? await channel.send(post).catch((err) => console.error('Classifica (post):', err.message)) : null;
+  if (msg) await channel.send(ping).catch((err) => console.error('Classifica (menzioni):', err.message));
   for (const [i, t] of top.slice(0, 3).entries()) {
     await t.member.send({ content: `${PLACES[i].medal} Sei **${i + 1}°** nella classifica settimanale di **${guild.name}** con ${fmt(t.xp)} XP: ${roles[i] ? `hai il ruolo **${roles[i].name}** per una settimana e ` : ''}+${fmt(cfg()[PLACES[i].prize])} stelle.${msg ? `\n${msg.url}` : ''}` }).catch(() => {});
   }
