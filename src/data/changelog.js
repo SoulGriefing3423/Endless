@@ -7,6 +7,14 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-18-candidature-separatore',
+    date: '2026-12-18',
+    title: 'Candidature staff',
+    items: [
+      { icon: 'users', title: 'Ruoli dati da soli', text: 'Quando un Owner o uno Staff Manager accetta una candidatura, il bot dà il ruolo richiesto e anche il separatore Staff.' },
+    ],
+  },
+  {
     id: '2026-12-18-classifica-immagini',
     date: '2026-12-18',
     title: 'Classifica settimanale',

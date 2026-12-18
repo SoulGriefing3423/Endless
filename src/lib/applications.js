@@ -101,6 +101,10 @@ export function reviewChannel(guild) {
   return findText(guild, (n) => /・\s*candidature$/i.test(n)) ?? logChannel(guild);
 }
 
+// Il ruolo separatore dello staff: solo caratteri invisibili e la parola "Staff".
+const bare = (name) => name.replace(/[\s\u2000-\u200f\u2028-\u202f\u205f-\u2064\u2800\u3164\ufeff]/g, '');
+export const staffSeparator = (guild) => guild.roles.cache.find((r) => bare(r.name) === 'Staff' && bare(r.name) !== r.name) ?? null;
+
 // ─── Dati ────────────────────────────────────────────────────────────────
 
 export const getApplication = (id) => get('SELECT * FROM applications WHERE id = ?', id);
@@ -260,6 +264,7 @@ export async function decide(guild, row, decider, { accept, reason = null }) {
     const roles = [role];
     const staffer = roleBy(guild, /endless\s*staffer/i);
     if (!staffer || !member.roles.cache.has(staffer.id)) roles.push(roleBy(guild, /・\s*trial\s*staff/i), staffer);
+    roles.push(staffSeparator(guild)); // il separatore "Staff" (quello con i caratteri invisibili)
     given = roles.filter((x) => x && !member.roles.cache.has(x.id));
     const top = guild.members.me.roles.highest.position;
     const high = given.filter((x) => x.position >= top);
