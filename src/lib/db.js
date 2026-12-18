@@ -196,6 +196,10 @@ for (const table of ['cases', 'jail']) {
   }
 }
 
+// Ticket: se il bot ha già chiesto "sei sicuro della categoria?".
+if (url) await driver.exec('ALTER TABLE tickets ADD COLUMN IF NOT EXISTS hinted INTEGER NOT NULL DEFAULT 0');
+else if (!(await driver.query("SELECT name FROM pragma_table_info('tickets')", [])).some((c) => c.name === 'hinted')) await driver.exec('ALTER TABLE tickets ADD COLUMN hinted INTEGER NOT NULL DEFAULT 0');
+
 const clean = (params) => params.map((p) => (p === undefined ? null : p));
 
 /** Prima riga del risultato, o null. */

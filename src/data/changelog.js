@@ -7,6 +7,16 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-18-ticket-categoria',
+    date: '2026-12-18',
+    title: 'Ticket: categoria giusta',
+    items: [
+      { icon: 'ticket', title: 'Sei nella categoria giusta?', text: 'Se apri un ticket del tipo sbagliato (es. una partnership in Supporto), il bot te lo fa notare e ti chiede se vuoi cambiare.' },
+      { icon: 'check', title: 'Cambio con un tasto', text: 'Scegli il tipo giusto e compili il suo modulo: il ticket cambia nome e categoria e arriva alle persone giuste. Non serve aprirne un altro.' },
+      { icon: 'cards', title: 'Pulsante "Cambia tipo"', text: 'Lo trovi anche nel messaggio di apertura di ogni ticket, per te e per lo staff.' },
+    ],
+  },
+  {
     id: '2026-12-18-profilo-come-prima',
     date: '2026-12-18',
     title: 'Scheda account',

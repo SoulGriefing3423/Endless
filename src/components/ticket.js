@@ -1,8 +1,8 @@
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import {
-  TYPES, callStaff, callWait, claim, closeTicket, getTicket, isStaff, openTicket, rate, typeOf,
+  TYPES, callStaff, callWait, changeType, claim, closeTicket, getTicket, isStaff, openTicket, rate, typeOf,
 } from '../lib/tickets.js';
 import { verifyRequest } from '../lib/partners.js';
 import { isTester } from '../lib/testmode.js';
@@ -15,14 +15,16 @@ const ephemeral = (content, components = []) => ({ content, components, flags: M
 const jump = (guildId, channelId) => new ActionRowBuilder().addComponents(
   new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`https://discord.com/channels/${guildId}/${channelId}`).setLabel('Vai al ticket'));
 
-function formModal(type) {
+function formModal(type, customId = `ticket:form:${type}`, title = `Ticket · ${typeOf(type).name}`) {
   const t = typeOf(type);
-  return new ModalBuilder().setCustomId(`ticket:form:${type}`).setTitle(`Ticket · ${t.name}`).addComponents(t.questions.map((q) => {
+  return new ModalBuilder().setCustomId(customId).setTitle(title.slice(0, 45)).addComponents(t.questions.map((q) => {
     const input = new TextInputBuilder().setCustomId(q.id).setLabel(q.label).setStyle(q.style).setRequired(q.required !== false).setMaxLength(q.max);
     if (q.placeholder) input.setPlaceholder(q.placeholder);
     return new ActionRowBuilder().addComponents(input);
   }));
 }
+// Per cambiare tipo: il modulo del tipo nuovo (es. la descrizione per la partnership).
+const switchModal = (row, type) => formModal(type, `ticket:switchform:${row.id}:${type}`, `Passa a ${typeOf(type).name}`);
 
 async function ownerOrStaff(i, row) {
   if (!row || row.status !== 'open') { await fail(i, 'Questo ticket è già chiuso.'); return false; }
@@ -54,7 +56,8 @@ export default {
       if (t.partner) {
         // la verifica automatica arriva subito sotto il messaggio di apertura
         const { payload } = await verifyRequest(i.guild, {
-          invite: answers.descrizione, description: answers.descrizione, // l'invito è dentro la descrizione repId: i.user.id, ticketId: row.id, test: isTester(i.member),
+          invite: answers.descrizione, description: answers.descrizione, // l'invito è dentro la descrizione
+          repId: i.user.id, ticketId: row.id, test: isTester(i.member),
         });
         await channel.send(payload);
       }
@@ -63,6 +66,49 @@ export default {
 
     // ── durante ──
     const row = action === 'rate' ? null : await getTicket(a);
+    // ── cambiare tipo (chi l'ha aperto o lo staff) ──
+    if (action === 'switch') {
+      if (!(await ownerOrStaff(i, row))) return;
+      if (!TYPES[b] || b === row.type) return fail(i, 'Tipo di ticket non valido.');
+      return i.showModal(switchModal(row, b));
+    }
+    if (action === 'switchpick') {
+      if (!(await ownerOrStaff(i, row))) return;
+      const options = Object.entries(TYPES).filter(([k]) => k !== row.type).map(([k, t]) => ({ label: t.name, value: k, description: t.sub, emoji: t.unicode }));
+      return i.reply(ephemeral(`🔀 In che tipo vuoi cambiare il ticket **#${row.number}**? Ora è ${typeOf(row.type).unicode} **${typeOf(row.type).name}**.`, [
+        new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(`ticket:switchsel:${row.id}`).setPlaceholder('Scegli il tipo giusto').addOptions(options)),
+      ]));
+    }
+    if (action === 'switchsel') {
+      if (!(await ownerOrStaff(i, row))) return;
+      const type = i.values?.[0];
+      if (!TYPES[type] || type === row.type) return fail(i, 'Tipo di ticket non valido.');
+      return i.showModal(switchModal(row, type));
+    }
+    if (action === 'switchno') {
+      if (!(await ownerOrStaff(i, row))) return;
+      return i.update({ content: `${e.verificato} Ok, il ticket resta ${typeOf(row.type).unicode} **${typeOf(row.type).name}**.`, components: [], allowedMentions: { parse: [] } });
+    }
+    if (action === 'switchform') {
+      if (!(await ownerOrStaff(i, row))) return;
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
+      const t = typeOf(b);
+      const answers = Object.fromEntries(t.questions.map((q) => [q.id, i.fields.getTextInputValue(q.id)?.trim() ?? '']));
+      const res = await changeType(i.guild, row, b, answers, i.user.id);
+      if (res.error) return i.editReply({ content: res.error, allowedMentions: { parse: [] } });
+      // via i pulsanti dalla domanda "sei sicuro…", se c'è
+      if (i.message?.components?.length && /categoria giusta/.test(i.message.content ?? '')) await i.message.edit({ components: [] }).catch(() => {});
+      if (t.partner) {
+        const owner = await i.guild.members.fetch(row.user_id).catch(() => null);
+        const { payload } = await verifyRequest(i.guild, {
+          invite: answers.descrizione, description: answers.descrizione,
+          repId: row.user_id, ticketId: row.id, test: owner ? isTester(owner) : false,
+        });
+        await res.channel.send(payload);
+      }
+      return i.editReply(`${e.verificato} Fatto: ora è un ticket ${t.unicode} **${t.name}**.`);
+    }
+
     if (action === 'claim') {
       if (!row || row.status !== 'open') return fail(i, 'Questo ticket è già chiuso.');
       if (!isStaff(i.member, row.type)) return fail(i, 'Solo lo staff può prendere in carico un ticket.');

@@ -210,6 +210,7 @@ export async function openingPayload(guild, row, { extra = null } = {}) {
       new ButtonBuilder().setCustomId(`ticket:claim:${row.id}`).setLabel(row.claimed_by ? 'Passa a me' : 'Prendi in carico').setStyle(ButtonStyle.Secondary).setEmoji(e.scudo),
       new ButtonBuilder().setCustomId(`ticket:call:${row.id}`).setLabel('Chiama lo staff').setStyle(ButtonStyle.Secondary).setEmoji(e.campanella),
       new ButtonBuilder().setCustomId(`ticket:close:${row.id}`).setLabel('Chiudi').setStyle(ButtonStyle.Secondary).setEmoji(e.lucchetto),
+      new ButtonBuilder().setCustomId(`ticket:switchpick:${row.id}`).setLabel('Cambia tipo').setStyle(ButtonStyle.Secondary).setEmoji('🔀'),
     ));
 
   const pings = getSettings('tickets').pingOnOpen ? pingRoles(guild, row.type) : [];
@@ -288,6 +289,8 @@ export async function openTicket(member, type, answers) {
   await run('UPDATE tickets SET message_id = ? WHERE id = ?', msg.id, row.id);
   row.message_id = msg.id;
   await msg.pin().catch(() => {});
+  // ha scelto la categoria giusta? (dalle risposte del modulo)
+  await maybeHint(channel, row, Object.values(answers).join('\n')).catch((err) => console.error('Ticket (categoria):', err.message));
   return { channel, row };
 }
 
@@ -302,11 +305,101 @@ export async function onTicketMessage(message) {
   const now = Date.now();
   if (message.author.id === row.user_id) {
     await run('UPDATE tickets SET last_user_at = ?, reminded = 0 WHERE id = ?', now, id);
+    // i primi messaggi, finché lo staff non ha risposto: forse ha sbagliato categoria
+    const seen = (userMessages.get(id) ?? 0) + 1;
+    userMessages.set(id, seen);
+    if (!row.hinted && !row.first_staff_at && seen <= 5 && message.content) {
+      await maybeHint(message.channel, row, `${Object.values(answersOf(row)).join('\n')}\n${message.content}`).catch((err) => console.error('Ticket (categoria):', err.message));
+    }
   } else if (isStaff(message.member, row.type)) {
     const first = !row.first_staff_at;
     await run('UPDATE tickets SET last_staff_at = ?, first_staff_at = COALESCE(first_staff_at, ?), reminded = 0 WHERE id = ?', now, now, id);
     if (first) await refreshOpening(message.guild, { ...row, first_staff_at: now, last_staff_at: now });
   }
+}
+
+// ─── Categoria sbagliata ──────────────────────────────────────────────────
+// Dalle risposte e dai primi messaggi il bot capisce se il ticket sembra di un
+// altro tipo (es. una partnership aperta in Supporto) e chiede, una volta sola,
+// "sei sicuro di aver scelto la categoria giusta?", con il pulsante per cambiarla.
+
+const userMessages = new Map(); // ticket → messaggi di chi l'ha aperto
+// [peso, espressione]: 2 = quasi sicuro, 1 = indizio
+const INTENTS = {
+  partnership: [[2, /\bpartner\s*ship|\bpartnership|\bfare (una )?partner/i], [2, /discord(?:app)?\.(?:gg|com\/invite)\/[\w-]+/i], [1, /\bpartner\b/i], [1, /\b(collab|collaborazion|scambio|sponsor)/i], [1, /\b(mio|nostro) server\b/i]],
+  segnalazione: [[2, /\b(segnal|report)/i], [2, /\bmi (ha|hanno) (insultat|offes|minacciat|molestat|scritto in privato|spammat)/i], [1, /\b(insult|offes|minacc|molest|razzis|bestemmi|truff|scam|doxx|hacker|raid)/i], [1, /\b(in (dm|privato)|ha scritto)/i]],
+  premi: [[2, /\b(riscatt|ho vinto|abbiamo vinto|vinto (il|un|al)|ritirare il premio)/i], [1, /\bgiveaway\b/i], [1, /\b(premio|ricompens|perk|nitro)\b/i]],
+  supporto: [[1, /\bnon (riesco|funziona|va|vedo|posso|trovo)\b/i], [1, /\bcome (faccio|si fa|posso|funziona)\b/i], [1, /\b(bug|errore|problema|aiuto|domanda)\b/i]],
+};
+
+export function scoreTypes(text) {
+  const out = {};
+  for (const [type, list] of Object.entries(INTENTS)) out[type] = list.reduce((t, [w, re]) => t + (re.test(text) ? w : 0), 0);
+  return out;
+}
+
+// Il tipo che sembra giusto, se è un altro e ne siamo abbastanza sicuri.
+export function suggestType(current, text) {
+  // una descrizione di partnership con l'invito è nel posto giusto, anche se parla di giveaway
+  if (typeOf(current).partner && INTENTS.partnership[1][1].test(text ?? '')) return null;
+  const scores = scoreTypes(text ?? '');
+  const [best, score] = Object.entries(scores).filter(([k]) => k !== current).sort((a, b) => b[1] - a[1])[0];
+  return score >= 2 && score > scores[current] ? best : null;
+}
+
+export function hintPayload(row, suggested) {
+  const from = typeOf(row.type), to = typeOf(suggested);
+  return {
+    content: `🤔 <@${row.user_id}> **sei sicuro di aver scelto la categoria giusta?**\nHai aperto un ticket ${from.unicode} **${from.name}**, ma sembra una richiesta di ${to.unicode} **${to.name}**. Vuoi cambiare tipologia di ticket?`,
+    components: [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`ticket:switch:${row.id}:${suggested}`).setLabel(`Passa a ${to.name}`).setStyle(ButtonStyle.Primary).setEmoji(to.unicode),
+      new ButtonBuilder().setCustomId(`ticket:switchpick:${row.id}`).setLabel('Scegli un altro tipo').setStyle(ButtonStyle.Secondary).setEmoji('🔀'),
+      new ButtonBuilder().setCustomId(`ticket:switchno:${row.id}`).setLabel('No, va bene così').setStyle(ButtonStyle.Secondary),
+    )],
+    allowedMentions: { users: [row.user_id] },
+  };
+}
+
+export async function maybeHint(channel, row, text) {
+  if (row.hinted) return null;
+  const suggested = suggestType(row.type, text);
+  if (!suggested) return null;
+  // una volta sola per ticket (anche se arrivano due messaggi insieme)
+  const res = await all('UPDATE tickets SET hinted = 1 WHERE id = ? AND hinted = 0 RETURNING id', row.id);
+  if (!res.length) return null;
+  row.hinted = 1;
+  await channel.send(hintPayload(row, suggested));
+  return suggested;
+}
+
+// Cambia il tipo di un ticket aperto: nuove risposte, nome, categoria, chi lo vede.
+export async function changeType(guild, row, type, answers, by) {
+  const t = typeOf(type), from = typeOf(row.type);
+  if (row.status !== 'open') return { error: 'Questo ticket è già chiuso.' };
+  if (row.type === type) return { error: `È già un ticket ${t.name}.` };
+  const other = await get("SELECT * FROM tickets WHERE user_id = ? AND type = ? AND status = 'open' AND id <> ?", row.user_id, type, row.id);
+  if (other && guild.channels.cache.has(other.channel_id)) return { error: `C'è già un ticket **${t.name}** aperto: <#${other.channel_id}>` };
+  const channel = guild.channels.cache.get(row.channel_id);
+  if (!channel) return { error: 'Non trovo il canale del ticket.' };
+  await run('UPDATE tickets SET type = ?, answers = ?, hinted = 1 WHERE id = ?', type, JSON.stringify(answers), row.id);
+  // una richiesta di partnership ancora in attesa non vale più
+  if (from.partner) await run("UPDATE partners SET status = 'rejected', removed_reason = ? WHERE ticket_id = ? AND status = 'pending'", 'Ticket cambiato di tipo', row.id);
+  const next = { ...row, type, answers: JSON.stringify(answers), hinted: 1 };
+  // chi deve vederlo (es. i Partner Manager) e la categoria giusta
+  const allow = { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true, EmbedLinks: true };
+  for (const id of staffRoles(guild, type)) await channel.permissionOverwrites.edit(id, allow).catch(() => {});
+  const category = await categoryFor(guild, type).catch(() => null);
+  if (category && channel.parentId !== category.id) await channel.setParent(category.id, { lockPermissions: false }).catch(() => {});
+  // Discord concede 2 cambi di nome ogni 10 minuti: non restiamo appesi
+  const rename = channel.edit({ name: `${t.unicode}・${t.prefix}-${row.number}`, topic: `Endless | Ticket #${row.number} · ${t.name} · ${row.user_id}` }).catch(() => {});
+  await Promise.race([rename, new Promise((r) => setTimeout(r, 4000))]);
+  await refreshOpening(guild, next);
+  const pings = getSettings('tickets').pingOnOpen ? pingRoles(guild, type) : [];
+  await channel.send({
+    content: `🔀 Ticket cambiato da ${from.unicode} **${from.name}** a ${t.unicode} **${t.name}** da <@${by}>.${pings.length ? `\n${pings.map((id) => `<@&${id}>`).join(' ')}` : ''}`,
+    allowedMentions: { roles: pings },
+  });
+  return { row: next, channel };
 }
 
 export async function claim(row, member) {
