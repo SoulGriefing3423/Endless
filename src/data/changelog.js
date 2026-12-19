@@ -7,6 +7,15 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-descrizione-ritorno',
+    date: '2026-12-19',
+    title: 'Descrizione partnership: versione definitiva',
+    items: [
+      { icon: 'sparkle', title: 'Torna lo stile scuro', text: 'La descrizione torna scura con l\'astronauta col pianeta e "Solo su Endless".' },
+      { icon: 'check', title: 'Astronauta più pulito', text: 'Niente più bordi azzurri intorno al pianeta e alla valigia, e niente riga sotto i piedi.' },
+    ],
+  },
+  {
     id: '2026-12-19-descrizione-mix',
     date: '2026-12-19',
     title: 'Descrizione partnership: torna l\'astronauta',
