@@ -70,8 +70,10 @@ export function ensureYtDlp() {
 function baseArgs() {
   // tempi corti: se YouTube non risponde si sa subito, invece di aspettare in silenzio
   const args = ['--ignore-config', '--js-runtimes', `node:${process.execPath}`, '--socket-timeout', '10', '--retries', '2', '--extractor-retries', '1'];
-  if (process.env.YTDLP_COOKIES) {
-    if (!existsSync(COOKIES)) { mkdirSync(path.dirname(COOKIES), { recursive: true }); writeFileSync(COOKIES, process.env.YTDLP_COOKIES.replace(/\\n/g, '\n'), { mode: 0o600 }); }
+  const source = cookieSource();
+  if (source) {
+    // copia scrivibile: yt-dlp ci salva i cookie aggiornati da YouTube
+    if (!existsSync(COOKIES)) { mkdirSync(path.dirname(COOKIES), { recursive: true }); writeFileSync(COOKIES, source, { mode: 0o600 }); }
     args.push('--cookies', COOKIES);
   }
   args.push('--extractor-args', `youtube:player_client=${CLIENTS[clientSet]}`);
@@ -85,11 +87,19 @@ let clientSet = 0;
 const nextClients = () => { clientSet = (clientSet + 1) % CLIENTS.length; };
 
 // Stato dei cookie, per il dettaglio tecnico: yt-dlp li usa solo se c'è il login (LOGIN_INFO).
+// I cookie arrivano dalla variabile YTDLP_COOKIES oppure da un "Secret File" di Render
+// (/etc/secrets/cookies.txt o yt-cookies.txt), che è più comodo per un testo lungo.
+const SECRET_FILES = ['/etc/secrets/cookies.txt', '/etc/secrets/yt-cookies.txt', '/etc/secrets/youtube-cookies.txt'];
+function cookieSource() {
+  if (process.env.YTDLP_COOKIES?.trim()) return process.env.YTDLP_COOKIES.replace(/\\n/g, '\n');
+  for (const f of SECRET_FILES) { try { const t = readFileSync(f, 'utf8'); if (t.trim()) return t; } catch { /* non c'è */ } }
+  return null;
+}
 export function cookieStatus() {
-  if (!process.env.YTDLP_COOKIES) return 'cookie: non impostati';
+  const source = cookieSource();
+  if (!source) return 'cookie: non impostati';
   const has = (text) => /\tLOGIN_INFO\t/.test(text) && /\t(SAPISID|__Secure-[13]PAPISID)\t/.test(text);
-  const env = process.env.YTDLP_COOKIES.replace(/\\n/g, '\n');
-  if (!has(env)) return 'cookie: senza login (manca LOGIN_INFO)';
+  if (!has(source)) return 'cookie: senza login (manca LOGIN_INFO)';
   let now = '';
   try { now = readFileSync(COOKIES, 'utf8'); } catch { return 'cookie: ok'; }
   return has(now) ? 'cookie: ok' : 'cookie: login scaduto (YouTube li ha cambiati)';
@@ -97,7 +107,10 @@ export function cookieStatus() {
 export const clientsInUse = () => CLIENTS[clientSet];
 
 // Traduce gli errori di yt-dlp in qualcosa di comprensibile.
-export function explain(text = '') {
+export function explain(full = '') {
+  // conta la riga con ERROR (i tentativi falliti prima possono parlare di "timed out")
+  const text = errLine(full) || full;
+  if (/failed to extract any player response|sign in to confirm/i.test(text)) return 'YouTube sta bloccando il server del bot: serve accedere con i cookie di un account (lo sistema lo staff).';
   if (/confirm you.?re not a bot/i.test(text)) return 'YouTube sta bloccando il server del bot. Riprova tra un po\'.';
   if (/private video|video is private/i.test(text)) return 'Il video è privato.';
   if (/requested format is not available/i.test(text)) return 'Questo video non ha un audio che posso riprodurre.';
