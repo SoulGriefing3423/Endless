@@ -14,7 +14,7 @@ import { publishColors } from '../lib/colors.js';
 import { publishRules } from '../lib/rulebook.js';
 import { publishStaffRules } from '../lib/staffrules.js';
 import { loadOpenTickets, publishTicketPanel, startTicketTimer } from '../lib/tickets.js';
-import { descriptionChannel, publishDescription, publishRequirements, startPartnerTimer } from '../lib/partners.js';
+import { descriptionChannel, publishDescription, publishDescriptionText, publishRequirements, startPartnerTimer } from '../lib/partners.js';
 import { startWeeklyTimer } from '../lib/weekly.js';
 import { startStreakTimer } from '../lib/streak.js';
 import { startTempVoice } from '../lib/tempvoice.js';
@@ -101,6 +101,9 @@ export default {
     await publishDescription(guild)
       .then((r) => console.log(r.skipped ? `📃 Descrizione partnership: ${r.skipped}` : `📃 Descrizione partnership pubblicata in #${r.channel}`))
       .catch((err) => console.error('Descrizione partnership:', err.message));
+    await publishDescriptionText(guild)
+      .then((r) => console.log(r.skipped ? `📃 Testo descrizione: ${r.skipped}` : `📃 Testo descrizione ${r.edited ? 'aggiornato' : 'mandato'} in #${r.channel}`))
+      .catch((err) => console.error('Testo descrizione:', err.message));
 
     // Benvenuto: copiamo quello che c'è già in ・general (se manca, se mancano
     // le immagini o se era stato preso da un'altra chat).

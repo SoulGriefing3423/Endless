@@ -596,3 +596,19 @@ export async function publishDescription(guild, { force = false } = {}) {
   await saveFile('meta/partner-descrizione', Buffer.from(JSON.stringify({ version, channel: channel.id })));
   return { published: true, channel: channel.name };
 }
+
+// La descrizione così come la vedono i partner: testo semplice, con i link di imgur
+// che diventano immagini. Si manda una volta; se il testo cambia, si modifica sul posto.
+export async function publishDescriptionText(guild) {
+  const channel = descriptionChannel(guild);
+  if (!channel) return { skipped: 'canale "descrizione" non trovato' };
+  const text = (await ourDescription(guild)).slice(0, 2000);
+  const version = createHash('sha1').update(text).digest('hex');
+  const meta = JSON.parse((await loadFile('meta/partner-descrizione-testo'))?.toString() ?? 'null');
+  const old = meta?.messageId ? await channel.messages.fetch(meta.messageId).catch(() => null) : null;
+  if (old && meta.version === version) return { skipped: 'già aggiornata', channel: channel.name };
+  const payload = { content: text, allowedMentions: { parse: [] } };
+  const msg = old ? await old.edit(payload) : await channel.send(payload);
+  await saveFile('meta/partner-descrizione-testo', Buffer.from(JSON.stringify({ messageId: msg.id, channel: channel.id, version })));
+  return { published: true, edited: Boolean(old), channel: channel.name };
+}

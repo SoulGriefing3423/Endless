@@ -7,6 +7,14 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-descrizione-testo',
+    date: '2026-12-19',
+    title: 'La descrizione nuova è nel canale descrizione',
+    items: [
+      { icon: 'doc', title: 'Come la vedono i partner', text: 'Nel canale descrizione ora c\'è anche il testo nuovo, con le immagini, proprio come appare negli altri server.' },
+    ],
+  },
+  {
     id: '2026-12-19-ruolo-bot-ufficiale',
     date: '2026-12-19',
     title: 'Nuovo ruolo: Bot ufficiale',
