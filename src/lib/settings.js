@@ -175,6 +175,7 @@ export const DEFAULTS = {
     requirementsMessageId: null,
     descriptionChannel: null, // se vuoto: "・descrizione"
     descriptionMessageId: null,
+    deskChannel: null, // se vuoto: "📨・invia-partner" (lo crea il bot, solo per i Partner Manager)
     logChannel: null, // se vuoto: "registro-partner", poi i log di sicurezza
     managerRoles: [], // se vuoti: "Partner Manager"
     pingRole: null, // se vuoto: "ping partnership"

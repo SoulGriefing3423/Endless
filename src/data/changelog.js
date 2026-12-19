@@ -7,6 +7,17 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-invia-partner',
+    date: '2026-12-19',
+    title: 'Partnership in un attimo per i Partner Manager',
+    items: [
+      { icon: 'mail', title: 'Nuovo canale 📨・invia-partner', text: 'I Partner Manager incollano la descrizione del server e il resto lo fa il bot.' },
+      { icon: 'shield', title: 'Controllo automatico', text: 'Invito che non scade, server non già partner, niente NSFW: tutto controllato da solo.' },
+      { icon: 'bell', title: 'Il ping giusto', text: 'Il bot sceglie il ping dai membri del server: niente @everyone a caso in partnership.' },
+      { icon: 'check', title: 'Subito in partnership', text: 'Se è tutto in regola esce direttamente nel canale partnership.' },
+    ],
+  },
+  {
     id: '2026-12-19-descrizione-ticket',
     date: '2026-12-19',
     title: 'Descrizione nuova anche nei ticket',

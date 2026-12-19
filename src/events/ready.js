@@ -28,6 +28,7 @@ import { publishAnnouncement } from '../lib/announce.js';
 import { publishCommandsGuide } from '../lib/commandsguide.js';
 import { publishPings } from '../lib/pings.js';
 import { ensureBotRole } from '../lib/botrole.js';
+import { publishDesk } from '../lib/partnerdesk.js';
 import { ensureYtDlp } from '../lib/music.js';
 import { loadAfk, startReminders } from '../lib/perks.js';
 import { startGiveaways } from '../lib/giveaway.js';
@@ -104,6 +105,9 @@ export default {
     await publishDescriptionText(guild)
       .then((r) => console.log(r.skipped ? `📃 Testo descrizione: ${r.skipped}` : `📃 Testo descrizione ${r.edited ? 'aggiornato' : 'mandato'} in #${r.channel}`))
       .catch((err) => console.error('Testo descrizione:', err.message));
+    await publishDesk(guild)
+      .then((r) => console.log(r.skipped ? `📨 Invia partner: ${r.skipped}` : `📨 Invia partner pubblicato in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
+      .catch((err) => console.error('Invia partner:', err.message));
     await refreshTicketDescriptions(guild)
       .then((n) => n && console.log(`📃 Descrizione aggiornata in ${n} ticket partnership aperti`))
       .catch((err) => console.error('Descrizione nei ticket:', err.message));
