@@ -71,35 +71,32 @@ export async function ourInvite(guild) {
   return inv.url;
 }
 
-// La descrizione che i partner pubblicano da loro. Solo emoji normali: quelle
-// del server non si vedono fuori da Endless. {invito} diventa il nostro link.
-export const DEFAULT_DESCRIPTION = `# ✦ Endless
-Una community italiana dove si sta bene davvero: si chiacchiera, si gioca e si fa tardi in vocale. 🌙
+// La descrizione che i partner pubblicano da loro (quella scelta dall'owner):
+// le due immagini, il nostro invito e il ping che usano da loro.
+// {invito} (se qualcuno lo rimette) diventa il nostro link.
+export const DEFAULT_DESCRIPTION = `https://imgur.com/G4RvP72 ・https://imgur.com/Tv0pBcY
+https://discord.gg/k5DR2atPzG ping: @everyone/@here`;
 
-**Cosa trovi da noi**
-> Chat sempre attiva e vocali chill, più stanze tue da creare al volo
-> Livelli con premi veri: dal livello 5 mandi foto, GIF e link
-> Stelle ogni giorno, con serie e classifiche
-> 36 colori per il tuo nome, da scegliere con un menu
-> Eventi e giveaway, anche Nitro
-> Un bot fatto su misura solo per Endless
-> Staff presente, regole chiare e appelli se pensi di aver ragione
-
-**Cerchiamo**
-> Persone nuove, staffer e partner
-
-Entra anche tu ✨
-{invito}`;
+// Una volta sola: la descrizione salvata prima viene sostituita da quella nuova.
+const DESCRIPTION_VERSION = '2';
+async function ensureDescription() {
+  if ((await loadFile('partner/descrizione-versione'))?.toString() === DESCRIPTION_VERSION) return;
+  await saveFile('partner/descrizione.txt', Buffer.from(DEFAULT_DESCRIPTION));
+  await saveFile('partner/descrizione-versione', Buffer.from(DESCRIPTION_VERSION));
+}
 
 export async function rawDescription() {
+  await ensureDescription();
   return (await loadFile('partner/descrizione.txt'))?.toString() ?? DEFAULT_DESCRIPTION;
 }
 export async function saveDescription(text) {
   await saveFile('partner/descrizione.txt', Buffer.from(text));
 }
 export async function ourDescription(guild) {
+  const text = await rawDescription();
+  if (!text.includes('{invito}')) return text;
   const invite = (await ourInvite(guild)) ?? 'https://discord.gg/EndlessIT';
-  return (await rawDescription()).replaceAll('{invito}', invite);
+  return text.replaceAll('{invito}', invite);
 }
 
 // Testo da copiare: dentro un blocco di codice si copia tutto com'è.

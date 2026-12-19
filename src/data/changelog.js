@@ -7,6 +7,14 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-descrizione-partner',
+    date: '2026-12-19',
+    title: 'Nuova descrizione per i partner',
+    items: [
+      { icon: 'link', title: 'Descrizione aggiornata', text: 'Nei ticket partnership e nel canale descrizione ora c\'è la nuova descrizione di Endless, con le immagini e il nostro invito.' },
+    ],
+  },
+  {
     id: '2026-12-18-partnership-anteprima',
     date: '2026-12-18',
     title: 'Partnership più semplici',
