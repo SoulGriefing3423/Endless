@@ -1245,3 +1245,153 @@ export async function musicCard({ track, status = 'play', loop = 'off', next = [
   return c.toBuffer('image/png');
 }
 function fitTitle(ctx, text, max) { ctx.font = '32px InterS'; return fit(ctx, text ?? '', max); }
+
+// ─── Giornaliero e nuovo livello (verticali) ──────────────────────────────
+const GOLD_RGB = '255,190,60';
+const ORANGE = ['#ffb547', '#e2821b'];
+
+// Testo centrato con una stella disegnata subito dopo (es. "+238 ★").
+function centerWithStar(ctx, text, cx, y, size, family, colors) {
+  ctx.font = `${size}px ${family}`;
+  const tw = ctx.measureText(text).width, ss = size * 0.78, gap = size * 0.14;
+  const left = cx - (tw + gap + ss) / 2;
+  const g = ctx.createLinearGradient(0, y - size, 0, y); g.addColorStop(0, colors[0]); g.addColorStop(1, colors[1]);
+  ctx.save(); ctx.shadowColor = `rgba(${GOLD_RGB},0.45)`; ctx.shadowBlur = 40;
+  ctx.fillStyle = g; ctx.textAlign = 'left'; ctx.fillText(text, left, y); ctx.restore();
+  topicIcon(ctx, 'star', left + tw + gap + ss / 2, y - size * 0.36, ss, colors[0]);
+}
+
+// Un giorno della serie del giornaliero: moneta piena se fatto, vuota se no.
+function dailyCoin(ctx, x, y, r, n, state) {
+  ctx.save();
+  if (state === 'done') {
+    ctx.shadowColor = GOLD[1]; ctx.shadowBlur = 22;
+    const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, GOLD[0]); g.addColorStop(1, GOLD[1]);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = g; ctx.fill(); ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.arc(x, y, r * 0.78, 0, 7); ctx.strokeStyle = 'rgba(120,70,0,0.35)'; ctx.lineWidth = r * 0.07; ctx.stroke();
+    ctx.fillStyle = '#5a3500';
+  } else {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = dim(0.06); ctx.fill();
+    ctx.strokeStyle = state === 'next' ? `rgba(${GOLD_RGB},0.8)` : dim(0.12); ctx.lineWidth = r * 0.08;
+    if (state === 'next') { ctx.setLineDash([r * 0.22, r * 0.16]); }
+    ctx.beginPath(); ctx.arc(x, y, r - r * 0.04, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = state === 'next' ? GOLD[0] : dim(0.4);
+  }
+  ctx.font = `${Math.round(r * 0.8)}px MontX`; ctx.textAlign = 'center'; ctx.fillText(n, x, y + r * 0.29);
+  ctx.restore();
+}
+
+// Scheda del giornaliero.
+// { amount, streak, streakDays, total, maxed, bonuses: [testo], done (già preso oggi) }
+export async function dailyCard({ amount = 0, streak = 0, streakDays = 7, total = 0, maxed = false, bonuses = [], done = false }) {
+  const W = VW, H = VH, X = 60, R = W - 60;
+  const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  background(ctx, W, H, { grid: true, beam: false, tint: GOLD_RGB });
+  glowAt(ctx, W / 2, 330, 560, GOLD_RGB, done ? 0.18 : 0.32);
+
+  // l'astronauta sdraiato sulle monete (o in relax, se l'ha già preso)
+  const m = await mascotImage(done ? 'sdraio' : 'monete');
+  if (m) {
+    const k = Math.min(780 / m.width, 440 / m.height), mw = m.width * k, mh = m.height * k;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 18;
+    ctx.drawImage(m, W / 2 - mw / 2, 520 - mh, mw, mh); ctx.restore();
+  }
+  ctx.textAlign = 'center';
+  ctx.fillStyle = GOLD[0]; ctx.font = '34px InterS'; ctx.fillText(done ? 'GIORNALIERO GIÀ PRESO' : 'GIORNALIERO', W / 2, 596);
+  if (done) {
+    ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, 'Torna domani', R - X, 130, 70, 'MontX'), W / 2, 730);
+    ctx.fillStyle = dim(0.6); ctx.font = '40px MontB'; ctx.fillText('dalle 00:00 è di nuovo pronto', W / 2, 800);
+  } else {
+    centerWithStar(ctx, `+${n(amount)}`, W / 2, 735, 150, 'MontX', GOLD);
+    ctx.fillStyle = dim(0.7); ctx.font = '42px MontB'; ctx.textAlign = 'center'; ctx.fillText('stelle', W / 2, 800);
+  }
+  if (bonuses.length) pill(ctx, bonuses.join('  ·  '), W / 2, 822, { color: '#ffd77a', bg: 'rgba(255,181,71,0.16)', font: '28px InterS', align: 'center' });
+  ctx.textAlign = 'left';
+
+  // i giorni di fila
+  let y = 900;
+  panel(ctx, X, y, R - X, 250);
+  ctx.fillStyle = dim(0.55); ctx.font = '30px InterS'; ctx.fillText('GIORNI DI FILA', X + 40, y + 58);
+  ctx.textAlign = 'right'; ctx.fillStyle = WHITE; ctx.font = '34px MontB'; ctx.fillText(`${n(streak)} ${streak === 1 ? 'giorno' : 'giorni'}`, R - 40, y + 60); ctx.textAlign = 'left';
+  const r = 44, step = (R - X - 80 - 2 * r) / (streakDays - 1), filled = Math.min(streak, streakDays);
+  for (let i = 0; i < streakDays; i++) {
+    const state = i < filled ? 'done' : i === filled ? 'next' : 'off';
+    dailyCoin(ctx, X + 40 + r + i * step, y + 132, r, i === streakDays - 1 ? '×2' : String(i + 1), state);
+  }
+  ctx.fillStyle = maxed ? GOLD[0] : dim(0.6);
+  ctx.fillText(shrinkText(ctx, maxed ? 'Serie al massimo: vale il doppio finché non salti un giorno' : `Torna ogni giorno: al ${streakDays}° di fila vale il doppio`, R - X - 80, 30, 22, 'InterS'), X + 40, y + 222);
+
+  // quante ne hai e quando torna
+  y += 280;
+  const gap = 20, tw = (R - X - gap) / 2, th = H - 54 - y;
+  [
+    { icon: 'star', colors: GOLD, label: 'ORA HAI', value: n(total), unit: 'stelle' },
+    { icon: 'clock', colors: ['#6f7bff', '#4752e0'], label: 'IL PROSSIMO', value: '00:00', unit: 'a mezzanotte' },
+  ].forEach((t, i) => {
+    const tx = X + i * (tw + gap);
+    panel(ctx, tx, y, tw, th, { r: 36 });
+    iconBadge(ctx, t.icon, t.colors, tx + 26, y + 26, 58);
+    ctx.fillStyle = dim(0.6); ctx.font = '28px InterS'; ctx.fillText(t.label, tx + 102, y + 66);
+    ctx.fillStyle = WHITE; const v = shrinkText(ctx, t.value, tw - 52, 64, 34, 'MontX'); ctx.fillText(v, tx + 26, y + th - 34);
+    const vw = ctx.measureText(v).width; ctx.fillStyle = dim(0.6); ctx.fillText(shrinkText(ctx, t.unit, tw - 52 - vw - 14, 28, 18, 'InterS'), tx + 26 + vw + 14, y + th - 36);
+  });
+  return c.toBuffer('image/png');
+}
+
+// Scheda del nuovo livello.
+// { name, avatar, level, bonus, unlocked: [{ name, text }], next: { name, level } | null }
+export async function levelUpCard({ name, avatar, level, bonus = 0, unlocked = [], next = null }) {
+  const W = VW, H = VH, X = 60, R = W - 60;
+  const c = createCanvas(W, H); const ctx = c.getContext('2d');
+  background(ctx, W, H, { grid: true, beam: false, tint: rgbOf(ORANGE[0]) });
+  const rows = [{ icon: 'star', colors: GOLD, title: `+${n(bonus)} stelle`, text: 'Il premio per il nuovo livello' },
+    ...unlocked.slice(0, 2).map((u) => ({ icon: 'gift', colors: ['#ff8fb1', '#e0457b'], title: `Nuovo ruolo: ${u.name}`, text: u.text ?? 'Si vede accanto al tuo nome' }))];
+  const as = 340, rowH = 128, blockH = as + 74 + 330 + rows.length * (rowH + 18) + (next ? 182 : 0);
+  let y = Math.max(50, Math.round((H - blockH) / 2));
+
+  // avatar grande con l'anello arancione
+  const ay = y;
+  glowAt(ctx, W / 2, ay + as / 2, 520, rgbOf(ORANGE[0]), 0.36);
+  ctx.save(); ctx.shadowColor = ORANGE[1]; ctx.shadowBlur = 60;
+  const ring = ctx.createLinearGradient(W / 2 - as / 2, ay, W / 2 + as / 2, ay + as); ring.addColorStop(0, ORANGE[0]); ring.addColorStop(1, ORANGE[1]);
+  ctx.beginPath(); ctx.arc(W / 2, ay + as / 2, as / 2 + 12, 0, 7); ctx.fillStyle = ring; ctx.fill(); ctx.restore();
+  const av = await image(avatar);
+  ctx.save(); ctx.beginPath(); ctx.arc(W / 2, ay + as / 2, as / 2, 0, 7); ctx.clip();
+  ctx.fillStyle = '#20212b'; ctx.fillRect(W / 2 - as / 2, ay, as, as);
+  const face = av ?? await mascotImage('account'); // senza avatar, l'astronauta
+  if (face) { const k = av ? as / Math.min(face.width, face.height) : (as * 0.86) / Math.max(face.width, face.height); const fw = face.width * k, fh = face.height * k; ctx.drawImage(face, W / 2 - fw / 2, ay + as / 2 - fh / 2, fw, fh); }
+  ctx.restore();
+  // il bollino col trofeo sull'avatar
+  const bs = 116; iconBadge(ctx, 'bars', ORANGE, W / 2 + as / 2 - bs + 20, ay + as - bs + 14, bs, { round: true });
+
+  // LIVELLO e il numero enorme
+  y = ay + as + 74;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = ORANGE[0]; ctx.font = '36px InterS'; ctx.fillText('NUOVO LIVELLO', W / 2, y);
+  ctx.save(); ctx.shadowColor = `rgba(${rgbOf(ORANGE[0])},0.5)`; ctx.shadowBlur = 50;
+  const g = ctx.createLinearGradient(0, y + 20, 0, y + 210); g.addColorStop(0, '#ffe2a8'); g.addColorStop(1, ORANGE[1]);
+  ctx.fillStyle = g; ctx.font = '230px MontX'; ctx.fillText(n(level), W / 2, y + 215); ctx.restore();
+  ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, `${name} è salito/a di livello`, R - X - 40, 46, 28, 'MontB'), W / 2, y + 275);
+  ctx.textAlign = 'left';
+
+  // premi
+  y += 330;
+  rows.forEach((r) => {
+    panel(ctx, X, y, R - X, rowH, { r: 36 });
+    iconBadge(ctx, r.icon, r.colors, X + 28, y + 24, 80, { round: true });
+    ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, r.title, R - X - 170, 42, 28, 'MontB'), X + 134, y + 62);
+    ctx.fillStyle = dim(0.6); ctx.fillText(shrinkText(ctx, r.text, R - X - 170, 30, 22, 'InterS'), X + 134, y + 102);
+    y += rowH + 18;
+  });
+
+  // il prossimo premio
+  if (next) {
+    y += 12;
+    panel(ctx, X, y, R - X, 170);
+    ctx.fillStyle = dim(0.55); ctx.font = '30px InterS'; ctx.fillText('PROSSIMO PREMIO', X + 40, y + 56);
+    ctx.textAlign = 'right'; ctx.fillStyle = WHITE; ctx.font = '34px MontB'; ctx.fillText(`${n(level)} / ${n(next.level)}`, R - 40, y + 58); ctx.textAlign = 'left';
+    ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, `${next.name} al livello ${n(next.level)}`, R - X - 80, 42, 28, 'MontB'), X + 40, y + 110);
+    progress(ctx, X + 40, y + 134, R - X - 80, 18, level / next.level, ORANGE);
+  }
+  return c.toBuffer('image/png');
+}

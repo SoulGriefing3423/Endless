@@ -4,7 +4,8 @@
 // - I ruoli sono quelli già nel server ("🕹️level 5+", "🪄level 10+"…): si
 //   tengono tutti quelli raggiunti, così i permessi dei livelli bassi restano.
 // - Dal livello 5 si sbloccano i media (immagini, GIF, file, link).
-import { EmbedBuilder, PermissionFlagsBits } from 'discord.js';
+import { AttachmentBuilder, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
+import { levelUpCard } from './cards.js';
 import { all, get, loadFile, run, saveFile } from './db.js';
 import { getSettings } from './settings.js';
 import { addStars, fmt } from './economy.js';
@@ -100,7 +101,10 @@ async function onLevelChange(member, from, to, channel) {
   await addStars(member.id, bonus);
   const target = announceChannel(member.guild) ?? channel;
   if (!target?.send) return;
-  await target.send({ content: `${member}`, embeds: [levelUpEmbed(member, from, to, bonus)], allowedMentions: { users: [member.id] } }).catch(() => {});
+  const img = await levelUpImage(member, from, to, bonus).catch((err) => { console.error('Livelli (scheda):', err.message); return null; });
+  // il tag sopra (per la notifica) e sotto la scheda grande
+  const payload = img ? { content: `${member}`, files: [new AttachmentBuilder(img, { name: 'livello.png' })] } : { content: `${member}`, embeds: [levelUpEmbed(member, from, to, bonus)] };
+  await target.send({ ...payload, allowedMentions: { users: [member.id] } }).catch(() => {});
 }
 
 function announceChannel(guild) {
@@ -108,7 +112,25 @@ function announceChannel(guild) {
   return id ? guild.channels.cache.get(id) ?? null : null;
 }
 
-// Messaggio quando si sale (per ora un embed: la grafica arriva dopo).
+// I nomi dei ruoli senza emoji (nella grafica non si vedrebbero).
+const plainName = (name) => name.replace(/[^\p{L}\p{N}\s+.\-&]/gu, '').replace(/\s+/g, ' ').trim() || name;
+const plainText = (text) => text.replace(/\*\*/g, '');
+
+// La scheda grande quando si sale di livello.
+export async function levelUpImage(member, from, to, bonus) {
+  const unlocked = levelRoles(member.guild).filter((r) => r.level > from && r.level <= to).slice(-2);
+  const next = nextReward(member.guild, to);
+  return levelUpCard({
+    name: member.displayName,
+    avatar: member.displayAvatarURL({ extension: 'png', size: 512 }),
+    level: to,
+    bonus,
+    unlocked: unlocked.map((r) => ({ name: plainName(r.role.name), text: rewardText(r.level) ? `Da ora ${plainText(rewardText(r.level))}` : null })),
+    next: next ? { name: plainName(next.role.name), level: next.level } : null,
+  });
+}
+
+// Messaggio di riserva, se la scheda non si riesce a disegnare.
 export function levelUpEmbed(member, from, to, bonus) {
   const unlocked = levelRoles(member.guild).filter((r) => r.level > from && r.level <= to);
   const next = nextReward(member.guild, to);

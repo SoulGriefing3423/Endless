@@ -7,6 +7,15 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-giornaliero-livelli-grafica',
+    date: '2026-12-19',
+    title: 'Giornaliero e livelli con la grafica',
+    items: [
+      { icon: 'coin', title: '/giornaliero a immagine', text: 'Le stelle di oggi, i giorni di fila e quante ne hai in tutto, con l\'astronauta sulle monete.' },
+      { icon: 'bars', title: 'Nuovo livello a immagine', text: 'Quando sali di livello arriva una scheda grande con la tua foto, le stelle vinte, i ruoli nuovi e il prossimo premio.' },
+    ],
+  },
+  {
     id: '2026-12-19-prezzi-gradi',
     date: '2026-12-19',
     title: 'Nuovi prezzi dei gradi',
