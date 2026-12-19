@@ -34,13 +34,33 @@ export function familyRoles(guild, family) {
 }
 export const allColorRoles = (guild) => FAMILIES.flatMap((f) => familyRoles(guild, f));
 
+// Il canale colori di sempre ("🪅・colori"): da dicembre 2026 il pannello sta
+// lì e non più nella copia.
+export const OLD_COLORS_ID = '990999144661414009';
+const colorChannels = (guild) => guild.channels.cache.filter((c) => c.type === ChannelType.GuildText && /colori/i.test(c.name))
+  .sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+
 export function colorsChannel(guild) {
   const id = getSettings('colors').channel;
-  if (id) return guild.channels.cache.get(id) ?? null;
-  // La copia fatta apposta: tra i canali "colori", quello creato per ultimo.
-  const found = guild.channels.cache.filter((c) => c.type === ChannelType.GuildText && /colori/i.test(c.name))
-    .sort((a, b) => b.createdTimestamp - a.createdTimestamp);
-  return found.size >= 2 ? found.first() : null;
+  if (id && guild.channels.cache.has(id)) return guild.channels.cache.get(id);
+  return guild.channels.cache.get(OLD_COLORS_ID) ?? colorChannels(guild).first() ?? null;
+}
+
+// Una volta sola: via i messaggi vecchi dal canale di sempre (le grafiche dei
+// webhook e delle app di prima), così resta solo il pannello del bot.
+async function clearOldMessages(channel) {
+  let removed = 0;
+  let before;
+  for (let page = 0; page < 10; page++) {
+    const batch = await channel.messages.fetch({ limit: 100, ...(before ? { before } : {}) }).catch(() => null);
+    if (!batch?.size) break;
+    before = batch.last().id;
+    for (const m of batch.values()) {
+      if (await m.delete().then(() => true, () => false)) removed++;
+    }
+    if (batch.size < 100) break;
+  }
+  return removed;
 }
 
 const hex = (role) => `#${role.color.toString(16).padStart(6, '0')}`;
@@ -98,9 +118,31 @@ function versionOf(guild, emojis, back) {
 }
 
 export async function publishColors(guild) {
-  const channel = colorsChannel(guild);
-  if (!channel) return { skipped: 'non trovo la copia del canale colori (servono due canali "colori", o impostalo nelle impostazioni)' };
+  const done = (await loadFile('meta/colori-trasloco'))?.toString();
+  const channel = done ? colorsChannel(guild) : guild.channels.cache.get(OLD_COLORS_ID) ?? colorsChannel(guild);
+  if (!channel) return { skipped: 'non trovo il canale colori' };
   if (!allColorRoles(guild).length) return { skipped: 'non trovo i ruoli dei colori' };
+  // trasloco dalla copia al canale di sempre: prima si pulisce, poi si pubblica,
+  // poi si tolgono i messaggi del bot dalla copia
+  const moved = Boolean(done); // il trasloco si fa una volta sola
+  let cleared = 0;
+  let from = null;
+  if (!moved) {
+    const before = JSON.parse((await loadFile('meta/colori'))?.toString() ?? 'null');
+    if (before?.channel && before.channel !== channel.id) from = { channel: guild.channels.cache.get(before.channel) ?? null, ids: [...getSettings('colors').messages] };
+    cleared = await clearOldMessages(channel);
+    updateSettings('colors', (v) => { v.channel = channel.id; });
+  }
+  const res = await publishTo(guild, channel);
+  if (!moved) {
+    if (from?.channel) for (const id of from.ids) await from.channel.messages.delete(id).catch(() => {});
+    await saveFile('meta/colori-trasloco', Buffer.from(channel.id));
+    return { ...res, moved: true, cleared, from: from?.channel?.name ?? null };
+  }
+  return res;
+}
+
+async function publishTo(guild, channel) {
   const emojis = await colorEmojis(guild.client, guild);
   const back = await guideLink(guild);
   const version = versionOf(guild, emojis, back);

@@ -400,6 +400,9 @@ export function topicIcon(ctx, kind, x, y, s, color = WHITE) {
       ctx.restore();
     }
     ctx.stroke();
+  } else if (kind === 'hash') {
+    ctx.moveTo(-12, -42); ctx.lineTo(-22, 42); ctx.moveTo(22, -42); ctx.lineTo(12, 42);
+    ctx.moveTo(-38, -14); ctx.lineTo(42, -14); ctx.moveTo(-42, 16); ctx.lineTo(38, 16); ctx.stroke();
   } else if (kind === 'shield') {
     ctx.moveTo(0, -44); ctx.lineTo(36, -30); ctx.lineTo(36, 0); ctx.quadraticCurveTo(34, 30, 0, 44); ctx.quadraticCurveTo(-34, 30, -36, 0); ctx.lineTo(-36, -30); ctx.closePath(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-3, 11); ctx.lineTo(16, -10); ctx.stroke();

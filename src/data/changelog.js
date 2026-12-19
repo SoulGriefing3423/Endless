@@ -7,6 +7,27 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-colori-casa',
+    date: '2026-12-19',
+    title: 'I colori tornano a casa',
+    items: [
+      { icon: 'drop', title: 'Canale colori di sempre', text: 'Il pannello per scegliere il colore ora sta nel canale colori di sempre. I messaggi vecchi sono stati tolti.' },
+    ],
+  },
+  {
+    id: '2026-12-19-counting',
+    date: '2026-12-19',
+    title: 'Counting nuovo',
+    items: [
+      { icon: 'check', title: 'Contiamo insieme', text: 'Nel canale counting scrivi il numero dopo quello di prima. Un numero a testa: mai due volte di fila.' },
+      { icon: 'sparkle', title: 'Anche con i calcoli', text: 'Al posto di 100 puoi scrivere 5*20, (3+2)x20 o 200:2.' },
+      { icon: 'shield', title: 'Salvataggi', text: 'Ogni 100 numeri il server guadagna un salvataggio (massimo 3): un errore non fa ripartire da 1.' },
+      { icon: 'coin', title: 'Stelle', text: '+50 stelle a chi scrive ogni 100 e +25 a chi batte il record del server.' },
+      { icon: 'bars', title: 'Statistiche e classifica', text: 'Con i pulsanti nel canale o con /counting vedi i tuoi numeri, gli errori e chi ha contato di più.' },
+      { icon: 'alert', title: 'Niente trucchi', text: 'Se qualcuno cancella o cambia l\'ultimo numero il bot ricorda a tutti quello giusto.' },
+    ],
+  },
+  {
     id: '2026-12-19-descrizione-partner',
     date: '2026-12-19',
     title: 'Nuova descrizione per i partner',

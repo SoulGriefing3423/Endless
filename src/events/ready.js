@@ -22,6 +22,7 @@ import { publishAccountPanel } from '../lib/account.js';
 import { publishClubs } from '../lib/clubs.js';
 import { publishPex, startStaffActivity } from '../lib/stafflevels.js';
 import { startChatTimers } from '../lib/chatguard.js';
+import { setupCounting } from '../lib/counting.js';
 import { ensureYtDlp } from '../lib/music.js';
 import { loadAfk, startReminders } from '../lib/perks.js';
 import { startGiveaways } from '../lib/giveaway.js';
@@ -122,7 +123,7 @@ export default {
 
     // Colori dopo il regolamento: il "torna alla Guida" usa lo stesso link.
     await publishColors(guild)
-      .then((r) => console.log(r.skipped ? `🎨 Colori: ${r.skipped}` : `🎨 Colori pubblicati in #${r.channel} (${r.published} messaggi)`))
+      .then((r) => console.log(r.skipped ? `🎨 Colori: ${r.skipped}` : `🎨 Colori pubblicati in #${r.channel} (${r.published} messaggi)${r.moved ? ` · spostati qui${r.from ? ` da #${r.from}` : ''}, ${r.cleared} messaggi vecchi tolti` : ''}`))
       .catch((err) => console.error('Colori:', err.message));
 
     // "Il mio account": la prima volta crea il canale sotto i colori.
@@ -150,6 +151,9 @@ export default {
     await publishPex(guild)
       .then((r) => console.log(r.skipped ? `📈 Richiesta pex: ${r.skipped}` : `📈 Richiesta pex pubblicata in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
       .catch((err) => console.error('Richiesta pex:', err.message));
+    await setupCounting(guild)
+      .then((r) => console.log(`💯 Counting in #${r.channel}: siamo a ${r.current}${r.created ? ' (canale creato)' : ''}${r.resumed ? ` (ripreso dal vecchio bot a ${r.resumed})` : ''}${r.published ? ' · pannello pubblicato' : ''}${r.oldBot ? ' · ⚠️ il vecchio bot counting è ancora nel server: va tolto' : ''}`))
+      .catch((err) => console.error('Counting:', err.message));
     startThreadSweeper(client); // tavoli fermi da 2 giorni: via
 
     // Changelog: le novità di questo aggiornamento (solo quelle non ancora pubblicate).

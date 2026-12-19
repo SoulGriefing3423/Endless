@@ -43,6 +43,8 @@ const SCHEMA = (pg) => {
   -- Stato dei canali prima del lockdown, per ripristinarlo.
   CREATE TABLE IF NOT EXISTS lockdown (channel_id TEXT PRIMARY KEY, previous TEXT);
   -- Slowmode e blocchi a tempo dei singoli canali (/chat), per rimetterli com'erano.
+  CREATE TABLE IF NOT EXISTS counting_state (id TEXT PRIMARY KEY, current INTEGER NOT NULL DEFAULT 0, last_user TEXT, last_message TEXT, record INTEGER NOT NULL DEFAULT 0, record_at ${big}, saves INTEGER NOT NULL DEFAULT 0, runs INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE IF NOT EXISTS counting_users (user_id TEXT PRIMARY KEY, counts INTEGER NOT NULL DEFAULT 0, mistakes INTEGER NOT NULL DEFAULT 0, best INTEGER NOT NULL DEFAULT 0, last_at ${big});
   CREATE TABLE IF NOT EXISTS chat_timers (channel_id TEXT NOT NULL, kind TEXT NOT NULL, previous TEXT, until ${big}, PRIMARY KEY (channel_id, kind));
 
   -- File salvati dal bot (immagini del benvenuto, backup di /stile).

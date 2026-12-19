@@ -274,6 +274,17 @@ export const DEFAULTS = {
     points: { ticket: 20, goodRating: 5, partner: 25, sanction: 5, sanctionsPerDay: 10, application: 10, presence: 5, per10Messages: 1, messagesPerDay: 10, per15Voice: 1, voicePerDay: 16 },
   },
 
+  // Counting: si conta insieme in "💯・counting", un numero a testa.
+  counting: {
+    channel: null,
+    panelMessageId: null,
+    saveEvery: 100, // ogni quanti numeri il server guadagna un salvataggio
+    maxSaves: 3,
+    milestone: 100, // ogni 100 numeri: stelle a chi scrive il numero tondo
+    milestoneStars: 50,
+    recordStars: 25, // a chi supera il record del server
+  },
+
   // Classifica settimanale: domenica alle 12 (ora italiana) in "・classifica".
   weekly: {
     enabled: true,
