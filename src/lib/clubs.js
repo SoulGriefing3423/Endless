@@ -12,7 +12,7 @@ import {
 import { createHash } from 'node:crypto';
 import { get, loadFile, run, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
-import { verticalCover, verticalInfo } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
 import { channelUrl, findText } from './channels.js';
 import { getLevelRow, levelFromXp } from './levels.js';
 import { hasTier, itemOf } from './shop.js';
@@ -68,7 +68,7 @@ const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryIte
 export async function panelPayload(guild) {
   const { minLevel, maxMembers } = cfg();
   const cover = {
-    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Club privati', icon: 'lock', mascot: 'club', colors: COLORS,
+    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Club privati', icon: 'lock', mascot: 'club', look: COVER_LOOK, colors: COLORS,
     lines: ['Una vocale privata tutta tua', 'dove entra solo chi inviti tu'],
   };
   const who = {

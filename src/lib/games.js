@@ -13,7 +13,7 @@ import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { e } from './theme.js';
 import { isTester } from './testmode.js';
-import { verticalCover, verticalInfo } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
 import { chestFactor, maxBetFor, memberOf } from './shop.js';
 import { blackjackCard, chestCard, coinCard, diceCard, duelCard, slotCard, trisCard } from './gamecards.js';
 import { backToTop } from './backtotop.js';
@@ -600,7 +600,7 @@ const VIOLET = ['#9b7bff', '#6a3ff0'];
 async function panelPayload(guild) {
   const { minBet, maxBet } = cfg();
   const cover = {
-    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Giochi', icon: 'dice', mascot: 'giochi', colors: VIOLET,
+    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Giochi', icon: 'dice', mascot: 'giochi', look: COVER_LOOK, colors: VIOLET,
     lines: ['Gioca le tue stelle:', 'vinci, perdi, raddoppia.'],
   };
   const info = {

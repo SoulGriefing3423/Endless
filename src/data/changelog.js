@@ -7,6 +7,15 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-copertine-pulite',
+    date: '2026-12-19',
+    title: 'Copertine più pulite',
+    items: [
+      { icon: 'sparkle', title: 'Logo bianco', text: 'In cima alle copertine ora c\'è solo il simbolo bianco di Endless, senza riquadro.' },
+      { icon: 'check', title: 'Astronauti ritagliati meglio', text: 'Niente più alone colorato intorno alla mascotte: i bordi sono puliti.' },
+    ],
+  },
+  {
     id: '2026-12-19-torna-su-pulsante',
     date: '2026-12-19',
     title: 'Torna su, ora con un pulsante',

@@ -19,7 +19,7 @@ import { getSettings, updateSettings } from './settings.js';
 import { findText, channelUrl } from './channels.js';
 import { freshChannel } from './relocate.js';
 import { tag } from './banners.js';
-import { verticalCover, verticalInfo } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
 import { logChannel } from './security.js';
 import { e } from './theme.js';
 import { backToTop } from './backtotop.js';
@@ -488,7 +488,7 @@ async function requirementsPayload(guild) {
   const pingName = ping ? plain(ping.name) : '';
   const spec = {
     cover: {
-      logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Partnership', icon: 'link', mascot: 'partnership', colors: GREEN,
+      logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Partnership', icon: 'link', mascot: 'partnership', look: COVER_LOOK, colors: GREEN,
       lines: ['Il bot controlla da solo invito e server:', 'al Partner Manager resta solo da approvare.'],
     },
     rules: {

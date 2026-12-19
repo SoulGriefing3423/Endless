@@ -8,7 +8,7 @@ import {
 import { createHash } from 'node:crypto';
 import { get, loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
-import { accountCard, verticalCover, verticalInfo, FIRE } from './cards.js';
+import { accountCard, verticalCover, verticalInfo, FIRE, COVER_LOOK } from './cards.js';
 import { findText } from './channels.js';
 import { getLevelRow, levelFromXp, rankOf } from './levels.js';
 import { fmt, starsRank, wallet, romeDay } from './economy.js';
@@ -123,7 +123,7 @@ export async function panelPayload(guild) {
   const list = milestones();
   const max = list.length ? Math.max(...list.map((m) => m.stars)) : 0;
   const cover = {
-    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Il mio account', icon: 'card', mascot: 'account', colors: FIRE,
+    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Il mio account', icon: 'card', mascot: 'account', look: COVER_LOOK, colors: FIRE,
     lines: ['Livello, stelle, streak e statistiche', 'in una scheda che vedi solo tu'],
   };
   const info = {

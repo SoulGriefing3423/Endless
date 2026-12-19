@@ -929,6 +929,10 @@ export async function accountCard(d) {
 // { logo, title, kicker, icon, colors, lines? }
 // La mascotte di Endless (l'astronauta) nelle copertine: una posa per sezione.
 // I file sono in assets/mascotte/<nome>.png, già senza sfondo.
+// Cambiarlo rifà tutte le copertine (ritagli o logo nuovi).
+export const COVER_LOOK = 2;
+let whiteLogoP = null;
+const whiteLogo = () => (whiteLogoP ??= loadImage(path.join(ASSETS, 'logo-bianco.png')).catch(() => null));
 const mascots = new Map();
 async function mascotImage(name) {
   if (!mascots.has(name)) mascots.set(name, loadImage(path.join(ASSETS, 'mascotte', `${name}.png`)).catch(() => null));
@@ -947,7 +951,7 @@ export async function verticalCover({ logo, title, kicker, icon: kind = 'sparkle
   const m = mascot ? await mascotImage(mascot) : null;
   if (m) {
     // l'astronauta al posto del riquadro, con l'icona della sezione accanto in piccolo
-    const k = Math.min(620 / m.width, (s + 70) / m.height);
+    const k = Math.min(620 / m.width, (s + 45) / m.height);
     const mw = m.width * k, mh = m.height * k, mx = W / 2 - mw / 2 - 20, my = y + s + 20 - mh;
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 18; ctx.drawImage(m, mx, my, mw, mh); ctx.restore();
     const bs = 160, bx = Math.min(mx + mw - 70, W - 80 - bs), by = y + s - bs + 10;
@@ -963,9 +967,15 @@ export async function verticalCover({ logo, title, kicker, icon: kind = 'sparkle
   rr(ctx, x + 1.5, y + 1.5, s - 3, s - 3, 118); ctx.strokeStyle = dim(0.35); ctx.lineWidth = 3; ctx.stroke();
   if (kind === 'flame') flame(ctx, W / 2, y + s / 2 + 8, s * 0.62, { white: true }); else topicIcon(ctx, kind, W / 2, y + s / 2, s * 0.56);
   }
-  // il logo piccolo in alto
-  const lg = await image(logo);
-  if (lg) { ctx.save(); rr(ctx, W / 2 - 50, top, 100, 100, 30); ctx.clip(); ctx.drawImage(lg, W / 2 - 50, top, 100, 100); ctx.restore(); }
+  // il logo in alto: solo il simbolo bianco, senza sfondo (se manca, l'icona del server)
+  const white = await whiteLogo();
+  if (white) {
+    const lh = 104, lw = white.width * lh / white.height;
+    ctx.drawImage(white, W / 2 - lw / 2, top - 24, lw, lh);
+  } else {
+    const lg = await image(logo);
+    if (lg) { ctx.save(); rr(ctx, W / 2 - 50, top, 100, 100, 30); ctx.clip(); ctx.drawImage(lg, W / 2 - 50, top, 100, 100); ctx.restore(); }
+  }
   ctx.textAlign = 'center';
   ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, 'Endless', W - 160, 150, 90, 'MontX'), W / 2, y + s + 170);
   ctx.fillStyle = colors[0]; ctx.fillText(shrinkText(ctx, kicker ?? `#${title}`, W - 160, 76, 44, 'MontX'), W / 2, y + s + 270);

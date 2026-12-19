@@ -11,7 +11,7 @@ import { findPanel, backToTop } from './backtotop.js';
 import { loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText, channelUrl } from './channels.js';
-import { verticalCover, verticalInfo } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
 
 const cfg = () => getSettings('commandsGuide');
 const BLUE = ['#6f7bff', '#4752e0'];
@@ -106,7 +106,7 @@ export async function commandsChannel(guild) {
 }
 
 export async function guidePayload(guild) {
-  const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Comandi', icon: 'doc', mascot: 'comandi', colors: BLUE, lines: ['Tutto quello che puoi fare con il bot:', 'scrivi / in chat e scegli il comando'] };
+  const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Comandi', icon: 'doc', mascot: 'comandi', look: COVER_LOOK, colors: BLUE, lines: ['Tutto quello che puoi fare con il bot:', 'scrivi / in chat e scegli il comando'] };
   const list = pages();
   const images = await Promise.all([verticalCover(cover), ...list.map((p) => verticalInfo(p))]);
   const names = images.map((_, k) => (k === 0 ? 'comandi.png' : `comandi-${k}.png`));

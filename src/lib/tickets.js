@@ -18,7 +18,7 @@ import { getSettings, updateSettings } from './settings.js';
 import { channelUrl, findText } from './channels.js';
 import { freshChannel } from './relocate.js';
 import { bannerFile, tag } from './banners.js';
-import { verticalCover, verticalInfo } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
 import { e } from './theme.js';
 import { logChannel } from './security.js';
 import { fetchAll, saveTranscript, transcriptHtml } from './transcript.js';
@@ -626,7 +626,7 @@ async function panelPayload(guild) {
   const req = requirementsChannel(guild);
   const spec = {
     cover: {
-      logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Ticket', icon: 'ticket', mascot: 'domanda', colors: ORANGE,
+      logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Ticket', icon: 'ticket', mascot: 'domanda', look: COVER_LOOK, colors: ORANGE,
       lines: ['Hai bisogno dello staff?', 'Scegli qui sotto: si apre un canale privato.'],
     },
     info: {

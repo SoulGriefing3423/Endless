@@ -14,7 +14,7 @@ import { all, get, loadFile, run, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { addStars } from './economy.js';
-import { verticalCover, verticalInfo } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
 
 const cfg = () => getSettings('counting');
 const fmt = (n) => Number(n ?? 0).toLocaleString('it-IT');
@@ -308,7 +308,7 @@ export async function boardCard(guild) {
 
 export async function panelPayload(guild) {
   const c = cfg();
-  const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Counting', icon: 'hash', mascot: 'counting', colors: BLUE, lines: ['Contiamo insieme fino all\'infinito:', 'un numero a testa, senza sbagliare'] };
+  const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Counting', icon: 'hash', mascot: 'counting', look: COVER_LOOK, colors: BLUE, lines: ['Contiamo insieme fino all\'infinito:', 'un numero a testa, senza sbagliare'] };
   const info = {
     colors: BLUE, heading: 'COME SI GIOCA',
     rows: [

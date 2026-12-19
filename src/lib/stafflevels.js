@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { all, get, loadFile, run, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { romeDay } from './economy.js';
-import { verticalCover, verticalInfo } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
 import { findText } from './channels.js';
 import { isStaffMember } from './weekly.js';
 import { canDecide, staffSeparator } from './applications.js';
@@ -189,7 +189,7 @@ const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryIte
 export async function panelPayload(guild) {
   const p = pts();
   const steps = ladder().filter((s) => s.level > 0);
-  const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Richiesta pex', icon: 'bars', mascot: 'pex', colors: BLUE, lines: ['Più fai per Endless, più sali:', 'livelli dello staff e nuovi gradi'] };
+  const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Richiesta pex', icon: 'bars', mascot: 'pex', look: COVER_LOOK, colors: BLUE, lines: ['Più fai per Endless, più sali:', 'livelli dello staff e nuovi gradi'] };
   const how = {
     colors: BLUE, heading: 'COME SI FANNO PUNTI',
     facts: [
