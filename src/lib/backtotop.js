@@ -1,20 +1,27 @@
-import { MessageFlags } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { loadFile, saveFile } from './db.js';
 
 // "Clicca per andare su": sotto ogni pannello lungo (più immagini, o più
 // messaggi di fila) il bot lascia un link che riporta all'inizio.
 // Si manda una volta sola e resta lì; se il pannello viene rimandato,
 // il vecchio link se ne va e ne arriva uno nuovo sotto al pannello nuovo.
+// È un pulsante: il testo con il link dentro su telefono non si poteva cliccare.
 
 const FILE = 'meta/torna-su';
 export const TOP_LABEL = 'Clicca per andare su';
-export const topContent = (url) => `### [⬆️ ${TOP_LABEL}](${url})`;
+export const topPayload = (url) => ({
+  content: '',
+  components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(url).setLabel(TOP_LABEL).setEmoji('⬆️'))],
+  allowedMentions: { parse: [] },
+});
+const buttonOf = (m) => m.components?.[0]?.components?.[0] ?? null;
+const isCurrent = (m, url) => !m.content && buttonOf(m)?.url === url;
 
 let state = null;
 let queue = Promise.resolve();
 const load = async () => (state ??= JSON.parse((await loadFile(FILE))?.toString() ?? '{}'));
 const save = () => saveFile(FILE, Buffer.from(JSON.stringify(state)));
-const isTopLink = (m, me) => m.author?.id === me && m.content?.includes(TOP_LABEL);
+const isTopLink = (m, me) => m.author?.id === me && (m.content?.includes(TOP_LABEL) || buttonOf(m)?.label === TOP_LABEL);
 
 // key: nome fisso del pannello. ids: i messaggi del pannello, dal primo all'ultimo.
 export function backToTop(key, channel, ids, { min = 2 } = {}) {
@@ -31,14 +38,14 @@ async function sync(key, channel, ids, min) {
   const me = (channel.client ?? channel.guild?.client)?.user?.id;
   if (!me) return null;
   const lastId = ids.at(-1);
-  const content = topContent(`https://discord.com/channels/${channel.guildId}/${channel.id}/${ids[0]}`);
+  const url = `https://discord.com/channels/${channel.guildId}/${channel.id}/${ids[0]}`;
   const prev = state[key];
 
   // già al suo posto: al massimo si sistema il link
   if (prev?.reply && prev.channel === channel.id && prev.last === lastId) {
     const r = await channel.messages.fetch(prev.reply).catch(() => null);
     if (r) {
-      if (r.content !== content) await r.edit({ content, allowedMentions: { parse: [] } });
+      if (!isCurrent(r, url)) await r.edit(topPayload(url));
       return 'ok';
     }
   }
@@ -61,10 +68,10 @@ async function sync(key, channel, ids, min) {
   if (list.some((m) => !links.includes(m) && !m.system)) { await save(); return 'skip'; }
   let reply = links.shift() ?? null;
   for (const m of links) await m.delete().catch(() => {});
-  if (reply && reply.content !== content) await reply.edit({ content, allowedMentions: { parse: [] } });
+  if (reply && !isCurrent(reply, url)) await reply.edit(topPayload(url));
   if (!reply) {
     if (channel.isThread?.() && channel.archived) await channel.setArchived(false).catch(() => {});
-    reply = await channel.send({ content, flags: MessageFlags.SuppressEmbeds, allowedMentions: { parse: [] } });
+    reply = await channel.send(topPayload(url));
   }
   state[key] = { channel: channel.id, last: lastId, reply: reply.id };
   await save();
