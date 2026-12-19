@@ -75,14 +75,22 @@ export async function ourInvite(guild) {
 // La descrizione che i partner pubblicano da loro (quella scelta dall'owner):
 // le due immagini, il nostro invito e il ping che usano da loro.
 // {invito} (se qualcuno lo rimette) diventa il nostro link.
-export const DEFAULT_DESCRIPTION = `https://imgur.com/G4RvP72 ・https://imgur.com/Tv0pBcY
+export const DEFAULT_DESCRIPTION = `https://imgur.com/MermZ65 ・https://imgur.com/55aR1Zi
 https://discord.gg/k5DR2atPzG ping: @everyone/@here`;
 
-// Una volta sola: la descrizione salvata prima viene sostituita da quella nuova.
-const DESCRIPTION_VERSION = '2';
+// Le immagini di prima → quelle nuove (dicembre 2026: stile scuro "Solo su Endless").
+const IMAGE_SWAP = [['https://imgur.com/G4RvP72', 'https://imgur.com/MermZ65'], ['https://imgur.com/Tv0pBcY', 'https://imgur.com/55aR1Zi']];
+
+// Una volta sola: nella descrizione salvata si cambiano i link delle immagini
+// (il resto, se lo staff l'ha modificato, resta com'è). Se i link vecchi non ci sono, si rimette quella nuova.
+const DESCRIPTION_VERSION = '3';
 async function ensureDescription() {
   if ((await loadFile('partner/descrizione-versione'))?.toString() === DESCRIPTION_VERSION) return;
-  await saveFile('partner/descrizione.txt', Buffer.from(DEFAULT_DESCRIPTION));
+  const saved = (await loadFile('partner/descrizione.txt'))?.toString() ?? null;
+  let text = saved ?? DEFAULT_DESCRIPTION;
+  for (const [from, to] of IMAGE_SWAP) text = text.replaceAll(from, to);
+  if (!IMAGE_SWAP.every(([, to]) => text.includes(to))) text = DEFAULT_DESCRIPTION;
+  await saveFile('partner/descrizione.txt', Buffer.from(text));
   await saveFile('partner/descrizione-versione', Buffer.from(DESCRIPTION_VERSION));
 }
 
