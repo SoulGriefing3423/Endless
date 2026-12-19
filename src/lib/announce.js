@@ -8,6 +8,7 @@ import { loadFile, saveFile } from './db.js';
 import { getSettings } from './settings.js';
 import { findText, channelUrl } from './channels.js';
 import { verticalCover, verticalInfo } from './cards.js';
+import { backToTop } from './backtotop.js';
 
 const cfg = () => getSettings('announce');
 const BLUE = ['#6f7bff', '#4752e0'];
@@ -245,7 +246,11 @@ export async function publishAnnouncement(guild) {
   const old = meta?.message ? await channel.messages.fetch(meta.message).catch(() => null) : null;
   const known = old && meta.thread ? `https://discord.com/channels/${guild.id}/${meta.thread}` : null;
   const { version } = await announcePayload(guild, known ?? 'https://discord.com');
-  if (old && meta.version === version && meta.thread) return { skipped: 'già mandato', channel: channel.name };
+  const top = `annuncio-${c.id}-${channel.id}`;
+  if (old && meta.version === version && meta.thread) {
+    await backToTop(top, channel, [old.id]);
+    return { skipped: 'già mandato', channel: channel.name };
+  }
 
   let msg = old;
   if (!msg) {
@@ -258,5 +263,6 @@ export async function publishAnnouncement(guild) {
   const { version: v, ping: _p, ...payload } = await announcePayload(guild, `https://discord.com/channels/${guild.id}/${thread.id}`);
   await msg.edit({ ...payload, attachments: [] });
   await saveFile(key, Buffer.from(JSON.stringify({ version: v, message: msg.id, thread: thread.id, details: ids })));
+  await backToTop(top, channel, [msg.id]);
   return { published: true, edited: Boolean(old), channel: channel.name, details: ids.length };
 }

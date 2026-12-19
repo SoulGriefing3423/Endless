@@ -14,6 +14,7 @@ import { loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { verticalInfo } from './cards.js';
+import { backToTop, findPanel } from './backtotop.js';
 
 const cfg = () => getSettings('freePerks');
 const fmt = (n) => Number(n ?? 0).toLocaleString('it-IT');
@@ -276,7 +277,11 @@ export async function publishPerkThreads(guild, channel, backUrl) {
     ];
     const version = createHash('sha1').update('v1' + createHash('sha1').update(png).digest('hex') + JSON.stringify(components.map((c) => c.toJSON()))).digest('hex');
     const prev = saved[key];
-    if (prev?.thread === thread.id && prev.version === version) { out[key] = prev; continue; }
+    if (prev?.thread === thread.id && prev.version === version) {
+      out[key] = prev;
+      await backToTop(`perks-${key}`, thread, [prev.message]).catch(() => {});
+      continue;
+    }
     if (thread.archived) await thread.setArchived(false).catch(() => {});
     const payload = { flags: MessageFlags.IsComponentsV2, components, files: pngs.map((b, k) => new AttachmentBuilder(b, { name: names[k] })) };
     let msg = prev?.thread === thread.id && prev.message ? await thread.messages.fetch(prev.message).catch(() => null) : null;
@@ -287,6 +292,7 @@ export async function publishPerkThreads(guild, channel, backUrl) {
       for (const m of old?.values() ?? []) if (!m.system) await m.delete().catch(() => {});
       msg = await thread.send(payload);
     }
+    await backToTop(`perks-${key}`, thread, [msg.id]).catch(() => {});
     await thread.setLocked(true).catch(() => {}); // si legge e basta
     out[key] = { thread: thread.id, message: msg.id, version };
   }
@@ -320,12 +326,18 @@ export async function publishPerksGuide(guild, { force = false } = {}) {
   const originals = await captureGuide(channel, guild.members.me.id);
   if (originals.error) return { skipped: `grafiche di prima non trovate: ${originals.error}` };
   const meta = JSON.parse((await loadFile('meta/perks-guida'))?.toString() ?? 'null');
-  const id = cfg().guideMessageId;
-  const back = id && meta?.channel === channel.id ? `https://discord.com/channels/${guild.id}/${channel.id}/${id}` : null;
+  const known = (meta?.channel ?? cfg().guideChannel) === channel.id ? meta?.message ?? cfg().guideMessageId : null;
+  // la guida è una sola: le copie in più se ne vanno
+  const found = known || meta ? await findPanel(channel, known, 'perks.png') : { message: null, removed: 0 };
+  const id = found.message?.id ?? null;
+  const back = id ? `https://discord.com/channels/${guild.id}/${channel.id}/${id}` : null;
   const threads = await publishPerkThreads(guild, channel, back);
   const { version, ...payload } = await guidePayload(guild, originals, threads);
-  const old = id && meta?.channel === channel.id ? await channel.messages.fetch(id).catch(() => null) : null;
-  if (!force && old && meta?.version === version) return { skipped: 'già aggiornata', channel: channel.name };
+  const old = found.message;
+  if (!force && old && meta?.version === version) {
+    await backToTop('perks', channel, [old.id]);
+    return { skipped: 'già aggiornata', channel: channel.name };
+  }
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   let removed = 0;
   if (!old) {
@@ -335,6 +347,7 @@ export async function publishPerksGuide(guild, { force = false } = {}) {
   updateSettings('freePerks', (v) => { v.guideChannel = channel.id; v.guideMessageId = msg.id; });
   // la prima volta il "Torna alla guida" dei thread non sapeva ancora dove puntare
   if (!back) await publishPerkThreads(guild, channel, `https://discord.com/channels/${guild.id}/${channel.id}/${msg.id}`);
-  await saveFile('meta/perks-guida', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  await saveFile('meta/perks-guida', Buffer.from(JSON.stringify({ version, channel: channel.id, message: msg.id })));
+  await backToTop('perks', channel, [msg.id]);
   return { published: true, channel: channel.name, removed };
 }

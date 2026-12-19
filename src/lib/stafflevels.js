@@ -16,6 +16,7 @@ import { verticalCover, verticalInfo } from './cards.js';
 import { findText } from './channels.js';
 import { isStaffMember } from './weekly.js';
 import { canDecide, staffSeparator } from './applications.js';
+import { backToTop, findPanel } from './backtotop.js';
 
 const cfg = () => getSettings('staffLevels');
 const pts = () => cfg().points;
@@ -231,11 +232,12 @@ export async function publishPex(guild, { force = false } = {}) {
   const { version, ...payload } = await panelPayload(guild);
   const meta = JSON.parse((await loadFile('meta/pex-panel'))?.toString() ?? 'null');
   const id = cfg().panelMessageId;
-  const old = id ? await channel.messages.fetch(id).catch(() => null) : null;
-  if (!force && old && meta?.version === version) return { skipped: 'già aggiornato', channel: channel.name };
+  const { message: old } = await findPanel(channel, id, 'pex.png');
+  if (!force && old && meta?.version === version) { await backToTop('pex', channel, [old.id]); return { skipped: 'già aggiornato', channel: channel.name }; }
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   updateSettings('staffLevels', (v) => { v.panelMessageId = msg.id; });
   await saveFile('meta/pex-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  await backToTop('pex', channel, [msg.id]);
   return { published: true, channel: channel.name, created: Boolean(created) };
 }
 

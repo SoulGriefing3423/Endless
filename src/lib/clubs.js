@@ -19,6 +19,7 @@ import { hasTier, itemOf } from './shop.js';
 import { themeOf } from './perks.js';
 import { isTester } from './testmode.js';
 import { e } from './theme.js';
+import { backToTop, findPanel } from './backtotop.js';
 
 const LAYOUT = 'v1';
 const COLORS = ['#c9a7ff', '#7b4dff'];
@@ -117,11 +118,12 @@ export async function publishClubs(guild, { force = false } = {}) {
   const { version, ...payload } = await panelPayload(guild);
   const meta = JSON.parse((await loadFile('meta/clubs-panel'))?.toString() ?? 'null');
   const id = cfg().panelMessageId;
-  const old = id ? await channel.messages.fetch(id).catch(() => null) : null;
-  if (!force && old && meta?.version === version) return { skipped: 'già aggiornato', channel: channel.name };
+  const { message: old } = await findPanel(channel, id, 'club.png');
+  if (!force && old && meta?.version === version) { await backToTop('club', channel, [old.id]); return { skipped: 'già aggiornato', channel: channel.name }; }
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   updateSettings('clubs', (v) => { v.panelMessageId = msg.id; });
   await saveFile('meta/clubs-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  await backToTop('club', channel, [msg.id]);
   return { published: true, channel: channel.name, created: Boolean(created) };
 }
 

@@ -13,6 +13,7 @@ import { loadFile, saveFile } from './db.js';
 import { findText } from './channels.js';
 import { freshChannel } from './relocate.js';
 import { e } from './theme.js';
+import { backToTop } from './backtotop.js';
 
 const LAYOUT = 'v1';
 const COLORS = [0x5865f2, 0x1fbf8f, 0xf29b30, 0xf0507a, 0x8b5cf6, 0x3a3f5c];
@@ -182,7 +183,10 @@ export async function publishStaffRules(guild, { force = false } = {}) {
   const existing = meta?.channel === channel.id
     ? (await Promise.all(s.messages.map((id) => channel.messages.fetch(id).catch(() => null)))).filter(Boolean)
     : [];
-  if (!force && meta?.version === version && existing.length === s.messages.length && existing.length) return { skipped: 'già aggiornato', channel: channel.name };
+  if (!force && meta?.version === version && existing.length === s.messages.length && existing.length) {
+    await backToTop('regolamento-staff', channel, s.messages);
+    return { skipped: 'già aggiornato', channel: channel.name };
+  }
 
   const payloads = await buildMessages(guild);
   let ids;
@@ -196,5 +200,6 @@ export async function publishStaffRules(guild, { force = false } = {}) {
   }
   updateSettings('staffRules', (v) => { v.messages = ids; });
   await saveFile('meta/regolamento-staff', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  await backToTop('regolamento-staff', channel, ids);
   return { published: ids.length, channel: channel.name, cloned, note };
 }

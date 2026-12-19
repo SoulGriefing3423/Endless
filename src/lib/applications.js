@@ -18,6 +18,7 @@ import { freshChannel } from './relocate.js';
 import { verticalCover, verticalInfo } from './cards.js';
 import { logChannel } from './security.js';
 import { e } from './theme.js';
+import { backToTop, findPanel as findPanelMessage } from './backtotop.js';
 
 const LAYOUT = 'v1';
 const DAY = 86_400_000;
@@ -344,10 +345,11 @@ export async function publishApplicationsPanel(guild, { force = false } = {}) {
   const { version, ...payload } = await panelPayload(guild);
   const meta = JSON.parse((await loadFile('meta/candidature-panel'))?.toString() ?? 'null');
   const s = getSettings('applications');
-  const old = s.panelMessageId ? await channel.messages.fetch(s.panelMessageId).catch(() => null) : null;
-  if (!force && old && meta?.version === version) return { skipped: 'già aggiornato', channel: channel.name };
+  const { message: old } = await findPanelMessage(channel, s.panelMessageId, 'candidature.png');
+  if (!force && old && meta?.version === version) { await backToTop('candidature', channel, [old.id]); return { skipped: 'già aggiornato', channel: channel.name }; }
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   updateSettings('applications', (v) => { v.panelMessageId = msg.id; });
   await saveFile('meta/candidature-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  await backToTop('candidature', channel, [msg.id]);
   return { published: true, channel: channel.name, cloned, note };
 }

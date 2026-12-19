@@ -7,6 +7,7 @@ import {
   OverwriteType, PermissionFlagsBits as P,
 } from 'discord.js';
 import { createHash } from 'node:crypto';
+import { findPanel, backToTop } from './backtotop.js';
 import { loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText, channelUrl } from './channels.js';
@@ -135,11 +136,16 @@ export async function publishCommandsGuide(guild, { force = false } = {}) {
   if (!channel) return { skipped: 'canale comandi non trovato' };
   const { version, ...payload } = await guidePayload(guild);
   const meta = JSON.parse((await loadFile('meta/comandi'))?.toString() ?? 'null');
-  const id = cfg().messageId;
-  const old = id && meta?.channel === channel.id ? await channel.messages.fetch(id).catch(() => null) : null;
-  if (!force && old && meta?.version === version) return { skipped: 'già aggiornata', channel: channel.name };
+  const id = meta?.channel === channel.id ? meta.message ?? cfg().messageId : null;
+  // la guida è una sola: se ce n'è più di una copia, restano solo la prima
+  const { message: old, removed } = await findPanel(channel, id, 'comandi.png');
+  if (!force && old && meta?.version === version) {
+    await backToTop('comandi', channel, [old.id]);
+    return { skipped: removed ? `già aggiornata, tolte ${removed} copie in più` : 'già aggiornata', channel: channel.name };
+  }
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   updateSettings('commandsGuide', (v) => { v.messageId = msg.id; });
-  await saveFile('meta/comandi', Buffer.from(JSON.stringify({ version, channel: channel.id })));
-  return { published: true, channel: channel.name, created: Boolean(created) };
+  await saveFile('meta/comandi', Buffer.from(JSON.stringify({ version, channel: channel.id, message: msg.id })));
+  await backToTop('comandi', channel, [msg.id]);
+  return { published: true, channel: channel.name, created: Boolean(created), removed };
 }

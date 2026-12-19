@@ -7,6 +7,15 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-torna-su',
+    date: '2026-12-19',
+    title: 'Torna su con un clic',
+    items: [
+      { icon: 'link', title: 'Clicca per andare su', text: 'Sotto le guide lunghe, fatte di più immagini, ora c\'è un link che ti riporta subito all\'inizio.' },
+      { icon: 'check', title: 'Niente doppioni', text: 'La guida dei comandi era arrivata due volte: la copia in più è sparita e non succederà più.' },
+    ],
+  },
+  {
     id: '2026-12-19-livello-per-livello',
     date: '2026-12-19',
     title: 'Livello per livello',

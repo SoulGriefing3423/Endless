@@ -5,6 +5,7 @@ import { loadFile, saveFile } from './db.js';
 import { findText } from './channels.js';
 import { verticalInfo } from './cards.js';
 import { CHANGELOG } from '../data/changelog.js';
+import { backToTop } from './backtotop.js';
 
 const META = 'meta/changelog';
 const COLORS = ['#5ee0c4', '#1fa88a'];
@@ -43,8 +44,9 @@ export async function publishChangelog(guild) {
   if (!meta) CHANGELOG.slice(1).forEach((x) => posted.add(x.id));
   if (!fresh.length) return { skipped: 'nessuna novità', channel: channel.name };
   for (const entry of fresh) {
-    await channel.send(await changelogPayload(entry));
+    const msg = await channel.send(await changelogPayload(entry));
     posted.add(entry.id);
+    await backToTop(`changelog-${entry.id}`, channel, [msg.id]).catch(() => {});
     await saveFile(META, Buffer.from(JSON.stringify({ posted: [...posted] })));
   }
   return { published: fresh.length, channel: channel.name };

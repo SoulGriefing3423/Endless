@@ -18,6 +18,7 @@ import { colorsChannel } from './colors.js';
 import { e } from './theme.js';
 import { looksOf, themeByKey } from './perks.js';
 import { hasTier } from './shop.js';
+import { backToTop, findPanel } from './backtotop.js';
 
 const LAYOUT = 'v3'; // verticale, come la guida
 
@@ -162,10 +163,11 @@ export async function publishAccountPanel(guild, { force = false } = {}) {
   const { version, ...payload } = await panelPayload(guild);
   const meta = JSON.parse((await loadFile('meta/account-panel'))?.toString() ?? 'null');
   const id = getSettings('account').panelMessageId;
-  const old = id ? await channel.messages.fetch(id).catch(() => null) : null;
-  if (!force && old && meta?.version === version) return { skipped: 'già aggiornato', channel: channel.name };
+  const { message: old } = await findPanel(channel, id, 'account.png');
+  if (!force && old && meta?.version === version) { await backToTop('account', channel, [old.id]); return { skipped: 'già aggiornato', channel: channel.name }; }
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   updateSettings('account', (v) => { v.panelMessageId = msg.id; });
   await saveFile('meta/account-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  await backToTop('account', channel, [msg.id]);
   return { published: true, channel: channel.name, created: Boolean(created) };
 }

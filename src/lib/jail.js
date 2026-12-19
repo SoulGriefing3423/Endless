@@ -11,6 +11,7 @@ import { recordAction } from './security.js';
 import { e } from './theme.js';
 import { config } from '../config.js';
 import { findText } from './channels.js';
+import { backToTop } from './backtotop.js';
 
 const cfg = () => getSettings('jail');
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
@@ -234,6 +235,7 @@ export async function setupJail(guild) {
   if (!current) panel = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   if (meta?.version !== version) await saveFile('meta/jail-panel', Buffer.from(JSON.stringify({ version })));
   updateSettings('jail', (v) => { v.panelMessageId = panel.id; v.role = role.id; v.channel = channel.id; });
+  await backToTop('prigione', channel, [panel.id]).catch(() => {});
   return { changed, role, channel, visible };
 }
 

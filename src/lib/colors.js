@@ -14,6 +14,7 @@ import { ensureEmojis } from './emojis.js';
 import { loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
+import { backToTop } from './backtotop.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../assets/colori');
 const LAYOUT = 'v1';
@@ -147,7 +148,10 @@ async function publishTo(guild, channel) {
   const back = await guideLink(guild);
   const version = versionOf(guild, emojis, back);
   const meta = JSON.parse((await loadFile('meta/colori'))?.toString() ?? 'null');
-  if (meta?.version === version && meta.channel === channel.id) return { skipped: 'già aggiornato', channel: channel.name };
+  if (meta?.version === version && meta.channel === channel.id) {
+    await backToTop('colori', channel, getSettings('colors').messages);
+    return { skipped: 'già aggiornato', channel: channel.name };
+  }
 
   const payloads = buildMessages(guild, emojis, back);
   const ids = getSettings('colors').messages;
@@ -165,6 +169,7 @@ async function publishTo(guild, channel) {
   }
   updateSettings('colors', (v) => { v.messages = out; });
   await saveFile('meta/colori', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  await backToTop('colori', channel, out);
   return { published: out.length, channel: channel.name };
 }
 

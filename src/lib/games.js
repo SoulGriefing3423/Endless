@@ -16,6 +16,7 @@ import { isTester } from './testmode.js';
 import { verticalCover, verticalInfo } from './cards.js';
 import { chestFactor, maxBetFor, memberOf } from './shop.js';
 import { blackjackCard, chestCard, coinCard, diceCard, duelCard, slotCard, trisCard } from './gamecards.js';
+import { backToTop } from './backtotop.js';
 
 const cfg = () => getSettings('games');
 const rand = (min, max) => Math.floor(min + Math.random() * (max - min + 1));
@@ -647,10 +648,14 @@ export async function publishGamesPanel(guild, { force = false } = {}) {
   const meta = JSON.parse((await loadFile('meta/giochi-panel'))?.toString() ?? 'null');
   const old = cfg().panelMessageId ? await channel.messages.fetch(cfg().panelMessageId).catch(() => null) : null;
   if (locked) await clearOldMessages(channel, old?.id).catch(() => {});
-  if (!force && old && meta?.version === version) return { skipped: locked ? 'già aggiornato (canale chiuso)' : 'già aggiornato', channel: channel.name };
+  if (!force && old && meta?.version === version) {
+    await backToTop('giochi', channel, [old.id]);
+    return { skipped: locked ? 'già aggiornato (canale chiuso)' : 'già aggiornato', channel: channel.name };
+  }
   const msg = old ? await old.edit({ ...p, attachments: [] }) : await channel.send(p);
   updateSettings('games', (v) => { v.panelMessageId = msg.id; });
   await saveFile('meta/giochi-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  await backToTop('giochi', channel, [msg.id]);
   return { published: true, channel: channel.name };
 }
 

@@ -25,6 +25,7 @@ import { fetchAll, saveTranscript, transcriptHtml } from './transcript.js';
 import { colorsChannel } from './colors.js';
 import { jailChannel } from './jail.js';
 import { fmtMs } from './rules.js';
+import { backToTop } from './backtotop.js';
 
 const LAYOUT = 'v3';
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
@@ -656,11 +657,12 @@ export async function publishTicketPanel(guild, { force = false } = {}) {
   const meta = JSON.parse((await loadFile('meta/ticket-panel'))?.toString() ?? 'null');
   const s = getSettings('tickets');
   const old = s.panelMessageId ? await channel.messages.fetch(s.panelMessageId).catch(() => null) : null;
-  if (!force && old && meta?.version === version) return { skipped: 'già aggiornato', channel: channel.name };
+  if (!force && old && meta?.version === version) { await backToTop('ticket', channel, [old.id]); return { skipped: 'già aggiornato', channel: channel.name }; }
   let msg;
   if (old) msg = await old.edit({ ...payload, attachments: [] });
   else msg = await channel.send(payload);
   updateSettings('tickets', (v) => { v.panelMessageId = msg.id; });
   await saveFile('meta/ticket-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  await backToTop('ticket', channel, [msg.id]);
   return { published: true, channel: channel.name, cloned, note };
 }

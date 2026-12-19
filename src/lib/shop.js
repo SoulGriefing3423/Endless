@@ -20,6 +20,7 @@ import { freshChannel } from './relocate.js';
 import { topicIcon } from './cards.js'; // registra anche i caratteri
 import { wallet } from './economy.js';
 import { freeBonus } from './freeperks.js';
+import { backToTop } from './backtotop.js';
 
 const LAYOUT = 'v1';
 const PERKS_LAYOUT = 'v2'; // immagine dei vantaggi nei thread
@@ -348,7 +349,10 @@ export async function publishShop(guild, { force = false } = {}) {
   const meta = JSON.parse((await loadFile('meta/shop-panel'))?.toString() ?? 'null');
   const existing = meta?.channel === channel.id
     ? (await Promise.all(s.messages.map((id) => channel.messages.fetch(id).catch(() => null)))).filter(Boolean) : [];
-  if (!force && meta?.version === version && existing.length === payloads.length) return { skipped: 'già aggiornato', channel: channel.name };
+  if (!force && meta?.version === version && existing.length === payloads.length) {
+    await backToTop('shop', channel, s.messages);
+    return { skipped: 'già aggiornato', channel: channel.name };
+  }
   let ids;
   if (existing.length === payloads.length) {
     for (const [i, m] of existing.entries()) await m.edit({ ...payloads[i], attachments: [] });
@@ -361,6 +365,7 @@ export async function publishShop(guild, { force = false } = {}) {
   updateSettings('shop', (v) => { v.messages = ids; v.channel = channel.id; });
   await ensureThreads(guild, channel, backTo(ids)); // ora che i messaggi ci sono, il "Torna indietro" punta a loro
   await saveFile('meta/shop-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  await backToTop('shop', channel, ids);
   return { published: ids.length, channel: channel.name, cloned, note };
 }
 

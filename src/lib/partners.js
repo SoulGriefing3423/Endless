@@ -22,6 +22,7 @@ import { tag } from './banners.js';
 import { verticalCover, verticalInfo } from './cards.js';
 import { logChannel } from './security.js';
 import { e } from './theme.js';
+import { backToTop } from './backtotop.js';
 
 const LAYOUT = 'v4';
 const HOUR = 3_600_000;
@@ -545,10 +546,11 @@ export async function publishRequirements(guild, { force = false } = {}) {
   const { version, ...payload } = await requirementsPayload(guild);
   const meta = JSON.parse((await loadFile('meta/partner-requisiti'))?.toString() ?? 'null');
   const old = s.requirementsMessageId ? await channel.messages.fetch(s.requirementsMessageId).catch(() => null) : null;
-  if (!force && old && meta?.version === version) return { skipped: 'già aggiornato', channel: channel.name };
+  if (!force && old && meta?.version === version) { await backToTop('requisiti', channel, [old.id]); return { skipped: 'già aggiornato', channel: channel.name }; }
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   updateSettings('partners', (v) => { v.requirementsMessageId = msg.id; });
   await saveFile('meta/partner-requisiti', Buffer.from(JSON.stringify({ version, channel: channel.id })));
+  await backToTop('requisiti', channel, [msg.id]);
   return { published: true, channel: channel.name, cloned, note };
 }
 

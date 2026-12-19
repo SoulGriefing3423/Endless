@@ -14,6 +14,7 @@ import { getSettings, updateSettings } from './settings.js';
 import { listFiles, loadFile, saveFile } from './db.js';
 import { logChannel } from './security.js';
 import { tag } from './banners.js';
+import { backToTop } from './backtotop.js';
 
 const LAYOUT = 'v4'; // cambiarlo ripubblica tutto
 const COLORS = [0x5865f2, 0x1fbf8f, 0xf29b30, 0xf0507a, 0x8b5cf6, 0x3a3f5c];
@@ -141,7 +142,10 @@ export async function publishRules(guild) {
   if (!thread) throw new Error(`thread del regolamento ${threadId} non trovato (il bot lo vede?)`);
 
   const meta = JSON.parse((await loadFile('meta/regolamento'))?.toString() ?? 'null');
-  if (meta && meta.version === versionOf(meta.back)) return { skipped: 'già aggiornato' };
+  if (meta && meta.version === versionOf(meta.back)) {
+    await backToTop('regolamento', thread, getSettings('rules').messages);
+    return { skipped: 'già aggiornato' };
+  }
 
   if (thread.archived) await thread.setArchived(false, 'Aggiornamento regolamento').catch(() => {});
   const messages = await thread.messages.fetch({ limit: 100 });
@@ -184,5 +188,6 @@ export async function publishRules(guild) {
   }
   updateSettings('rules', (v) => { v.messages = ids; });
   await saveFile('meta/regolamento', Buffer.from(JSON.stringify({ version: versionOf(back), back, backFrom })));
+  await backToTop('regolamento', thread, ids);
   return { published: ids.length, back, backFrom, notes };
 }

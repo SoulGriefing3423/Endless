@@ -371,13 +371,20 @@ export function getSettings(key) {
   return value;
 }
 
+const writes = new Map();
+
 // Cambia subito in memoria e salva nel database in sottofondo.
 export function updateSettings(key, mutate) {
   const value = structuredClone(getSettings(key));
   mutate(value);
   cache.set(key, value);
   stored.set(key, value);
-  run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', key, JSON.stringify(value))
+  // i salvataggi della stessa chiave vanno in fila: l'ultimo è sempre quello che resta
+  const json = JSON.stringify(value);
+  const job = (writes.get(key) ?? Promise.resolve())
+    .then(() => run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', key, json))
     .catch((err) => console.error(`Impostazioni "${key}" non salvate:`, err.message));
+  writes.set(key, job);
+  job.then(() => { if (writes.get(key) === job) writes.delete(key); });
   return value;
 }
