@@ -194,7 +194,7 @@ function links(guild) {
 }
 
 export async function announcePayload(guild, threadUrl = null) {
-  const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Aggiornamento', icon: 'sparkle', colors: BLUE, lines: ['Il bot di Endless è tutto nuovo:', 'ecco cosa puoi fare da oggi'] };
+  const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Aggiornamento', icon: 'sparkle', mascot: 'annuncio', colors: BLUE, lines: ['Il bot di Endless è tutto nuovo:', 'ecco cosa puoi fare da oggi'] };
   const list = pages();
   const images = await Promise.all([verticalCover(cover), ...list.map((p) => verticalInfo(p))]);
   const names = images.map((_, k) => (k === 0 ? 'aggiornamento.png' : `aggiornamento-${k}.png`));

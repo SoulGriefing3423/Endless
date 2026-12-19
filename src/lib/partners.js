@@ -488,7 +488,7 @@ async function requirementsPayload(guild) {
   const pingName = ping ? plain(ping.name) : '';
   const spec = {
     cover: {
-      logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Partnership', icon: 'link', colors: GREEN,
+      logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Partnership', icon: 'link', mascot: 'partnership', colors: GREEN,
       lines: ['Il bot controlla da solo invito e server:', 'al Partner Manager resta solo da approvare.'],
     },
     rules: {

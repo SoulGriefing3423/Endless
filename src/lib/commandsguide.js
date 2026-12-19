@@ -106,7 +106,7 @@ export async function commandsChannel(guild) {
 }
 
 export async function guidePayload(guild) {
-  const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Comandi', icon: 'doc', colors: BLUE, lines: ['Tutto quello che puoi fare con il bot:', 'scrivi / in chat e scegli il comando'] };
+  const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Comandi', icon: 'doc', mascot: 'comandi', colors: BLUE, lines: ['Tutto quello che puoi fare con il bot:', 'scrivi / in chat e scegli il comando'] };
   const list = pages();
   const images = await Promise.all([verticalCover(cover), ...list.map((p) => verticalInfo(p))]);
   const names = images.map((_, k) => (k === 0 ? 'comandi.png' : `comandi-${k}.png`));

@@ -123,7 +123,7 @@ export async function panelPayload(guild) {
   const list = milestones();
   const max = list.length ? Math.max(...list.map((m) => m.stars)) : 0;
   const cover = {
-    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Il mio account', icon: 'card', colors: FIRE,
+    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Il mio account', icon: 'card', mascot: 'account', colors: FIRE,
     lines: ['Livello, stelle, streak e statistiche', 'in una scheda che vedi solo tu'],
   };
   const info = {

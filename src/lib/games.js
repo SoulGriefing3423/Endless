@@ -600,7 +600,7 @@ const VIOLET = ['#9b7bff', '#6a3ff0'];
 async function panelPayload(guild) {
   const { minBet, maxBet } = cfg();
   const cover = {
-    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Giochi', icon: 'dice', colors: VIOLET,
+    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Giochi', icon: 'dice', mascot: 'giochi', colors: VIOLET,
     lines: ['Gioca le tue stelle:', 'vinci, perdi, raddoppia.'],
   };
   const info = {

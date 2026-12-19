@@ -68,7 +68,7 @@ const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryIte
 export async function panelPayload(guild) {
   const { minLevel, maxMembers } = cfg();
   const cover = {
-    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Club privati', icon: 'lock', colors: COLORS,
+    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Club privati', icon: 'lock', mascot: 'club', colors: COLORS,
     lines: ['Una vocale privata tutta tua', 'dove entra solo chi inviti tu'],
   };
   const who = {

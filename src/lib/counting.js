@@ -308,7 +308,7 @@ export async function boardCard(guild) {
 
 export async function panelPayload(guild) {
   const c = cfg();
-  const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Counting', icon: 'hash', colors: BLUE, lines: ['Contiamo insieme fino all\'infinito:', 'un numero a testa, senza sbagliare'] };
+  const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Counting', icon: 'hash', mascot: 'counting', colors: BLUE, lines: ['Contiamo insieme fino all\'infinito:', 'un numero a testa, senza sbagliare'] };
   const info = {
     colors: BLUE, heading: 'COME SI GIOCA',
     rows: [

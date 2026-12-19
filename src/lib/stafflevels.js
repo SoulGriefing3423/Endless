@@ -189,7 +189,7 @@ const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryIte
 export async function panelPayload(guild) {
   const p = pts();
   const steps = ladder().filter((s) => s.level > 0);
-  const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Richiesta pex', icon: 'bars', colors: BLUE, lines: ['Più fai per Endless, più sali:', 'livelli dello staff e nuovi gradi'] };
+  const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Richiesta pex', icon: 'bars', mascot: 'pex', colors: BLUE, lines: ['Più fai per Endless, più sali:', 'livelli dello staff e nuovi gradi'] };
   const how = {
     colors: BLUE, heading: 'COME SI FANNO PUNTI',
     facts: [

@@ -927,7 +927,15 @@ export async function accountCard(d) {
 
 // Copertina verticale di un canale o pannello (come la prima immagine della guida).
 // { logo, title, kicker, icon, colors, lines? }
-export async function verticalCover({ logo, title, kicker, icon: kind = 'sparkle', colors = ['#6f7bff', '#4752e0'], lines = [] }) {
+// La mascotte di Endless (l'astronauta) nelle copertine: una posa per sezione.
+// I file sono in assets/mascotte/<nome>.png, già senza sfondo.
+const mascots = new Map();
+async function mascotImage(name) {
+  if (!mascots.has(name)) mascots.set(name, loadImage(path.join(ASSETS, 'mascotte', `${name}.png`)).catch(() => null));
+  return mascots.get(name);
+}
+
+export async function verticalCover({ logo, title, kicker, icon: kind = 'sparkle', colors = ['#6f7bff', '#4752e0'], lines = [], mascot = null }) {
   const W = VW, H = VH;
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
   background(ctx, W, H, { grid: true, beam: false, tint: rgbOf(colors[0]) });
@@ -936,12 +944,25 @@ export async function verticalCover({ logo, title, kicker, icon: kind = 'sparkle
   const top = Math.round((H - blockH) / 2);
   const x = W / 2 - s / 2, y = top + 150;
   glowAt(ctx, W / 2, y + s / 2, 560, rgbOf(colors[1]), 0.4);
+  const m = mascot ? await mascotImage(mascot) : null;
+  if (m) {
+    // l'astronauta al posto del riquadro, con l'icona della sezione accanto in piccolo
+    const k = Math.min(620 / m.width, (s + 70) / m.height);
+    const mw = m.width * k, mh = m.height * k, mx = W / 2 - mw / 2 - 20, my = y + s + 20 - mh;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 18; ctx.drawImage(m, mx, my, mw, mh); ctx.restore();
+    const bs = 160, bx = Math.min(mx + mw - 70, W - 80 - bs), by = y + s - bs + 10;
+    ctx.save(); ctx.shadowColor = colors[1]; ctx.shadowBlur = 60; ctx.shadowOffsetY = 10;
+    rr(ctx, bx, by, bs, bs, 48); const gb = ctx.createLinearGradient(bx, by, bx + bs, by + bs); gb.addColorStop(0, colors[0]); gb.addColorStop(1, colors[1]); ctx.fillStyle = gb; ctx.fill(); ctx.restore();
+    rr(ctx, bx + 1.5, by + 1.5, bs - 3, bs - 3, 46); ctx.strokeStyle = dim(0.35); ctx.lineWidth = 3; ctx.stroke();
+    if (kind === 'flame') flame(ctx, bx + bs / 2, by + bs / 2 + 4, bs * 0.62, { white: true }); else topicIcon(ctx, kind, bx + bs / 2, by + bs / 2, bs * 0.56);
+  } else {
   ctx.save(); ctx.shadowColor = colors[1]; ctx.shadowBlur = 110; ctx.shadowOffsetY = 20;
   rr(ctx, x, y, s, s, 120); const g = ctx.createLinearGradient(x, y, x + s, y + s); g.addColorStop(0, colors[0]); g.addColorStop(1, colors[1]); ctx.fillStyle = g; ctx.fill(); ctx.restore();
   const sh = ctx.createLinearGradient(0, y, 0, y + s * 0.6); sh.addColorStop(0, dim(0.28)); sh.addColorStop(1, dim(0));
   rr(ctx, x, y, s, s, 120); ctx.fillStyle = sh; ctx.fill();
   rr(ctx, x + 1.5, y + 1.5, s - 3, s - 3, 118); ctx.strokeStyle = dim(0.35); ctx.lineWidth = 3; ctx.stroke();
   if (kind === 'flame') flame(ctx, W / 2, y + s / 2 + 8, s * 0.62, { white: true }); else topicIcon(ctx, kind, W / 2, y + s / 2, s * 0.56);
+  }
   // il logo piccolo in alto
   const lg = await image(logo);
   if (lg) { ctx.save(); rr(ctx, W / 2 - 50, top, 100, 100, 30); ctx.clip(); ctx.drawImage(lg, W / 2 - 50, top, 100, 100); ctx.restore(); }

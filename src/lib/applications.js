@@ -220,7 +220,7 @@ async function resultDm(guild, row, member) {
   const yes = row.status === 'accepted';
   const s = getSettings('applications');
   const cover = await verticalCover({
-    logo, kicker: yes ? '#Staff' : '#Candidatura', icon: yes ? 'check' : 'doc', colors: yes ? GREEN : RED,
+    logo, kicker: yes ? '#Staff' : '#Candidatura', icon: yes ? 'check' : 'doc', mascot: yes ? 'candidature' : null, colors: yes ? GREEN : RED,
     lines: yes ? ['Candidatura accettata!', `Benvenuto/a nello staff come ${r.name}.`] : ['Candidatura non accettata', `Questa volta come ${r.name} non è andata.`],
   });
   const info = await verticalInfo({
@@ -303,7 +303,7 @@ async function panelPayload(guild) {
   const keys = openRoles(guild);
   const spec = {
     cover: {
-      logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Candidature', icon: 'users', colors: BLURPLE,
+      logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Candidature', icon: 'users', mascot: 'candidature', colors: BLURPLE,
       lines: keys.length ? ['Vuoi entrare nello staff?', 'Scegli il ruolo e candidati qui sotto.'] : ['Lo staff per ora è al completo.', 'Le candidature riaprono presto!'],
     },
     roles: keys.length ? {
