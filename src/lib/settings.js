@@ -115,6 +115,7 @@ export const DEFAULTS = {
     cooldownSeconds: 60, // un messaggio che dà XP al minuto
     voiceXp: 10, // al minuto, in vocale con almeno un'altra persona
     mediaLevel: 5, // da questo livello si mandano immagini, GIF, file e link
+    mediaHint: { enabled: true, after: 5, seconds: 20 }, // dopo 5 messaggi, a chi non può ancora mandare media: quanto manca (si cancella da solo)
     ignoredChannels: [],
   },
 

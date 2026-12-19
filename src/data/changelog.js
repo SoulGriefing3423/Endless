@@ -7,6 +7,14 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-avviso-media',
+    date: '2026-12-19',
+    title: 'Quando arrivano le immagini',
+    items: [
+      { icon: 'chat', title: 'Avviso per i nuovi', text: 'Dopo qualche messaggio il bot ti dice quanti XP mancano al livello 5, quando sblocchi immagini, GIF, file e link. Arriva una volta sola e sparisce da solo.' },
+    ],
+  },
+  {
     id: '2026-12-19-perks',
     date: '2026-12-19',
     title: 'Guida ai perks e vantaggi gratis',
