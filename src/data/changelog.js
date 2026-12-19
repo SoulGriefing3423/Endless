@@ -7,6 +7,16 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-mascotte-rifinita',
+    date: '2026-12-19',
+    title: 'Astronauti più puliti in tutte le grafiche',
+    items: [
+      { icon: 'sparkle', title: 'Contorni puliti', text: "Tolti i bordini azzurri rimasti attorno all'astronauta in tutte le immagini." },
+      { icon: 'check', title: 'Niente più righe sotto', text: 'Sparita la riga del pavimento sotto il divano, il tavolino e la valigia.' },
+      { icon: 'star', title: 'Copertine aggiornate', text: 'Tutti i pannelli del server si aggiornano da soli con la versione nuova.' },
+    ],
+  },
+  {
     id: '2026-12-19-descrizione-link',
     date: '2026-12-19',
     title: 'Descrizione partnership aggiornata ovunque',

@@ -42,7 +42,7 @@ function wave(g) {
   }
 }
 
-export const VERSION = 'v8'; // cambia se cambia il disegno: il messaggio nel canale si aggiorna
+export const VERSION = 'v9'; // cambia se cambia il disegno: il messaggio nel canale si aggiorna
 export const BAR_TEXT = 'Sali a bordo con noi!';
 
 export async function partnerArt({ since = 2022, features = FEATURES, title = 'Cosa trovi su Endless', bar = BAR_TEXT } = {}) {

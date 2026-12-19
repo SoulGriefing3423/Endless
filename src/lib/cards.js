@@ -937,7 +937,7 @@ export async function accountCard(d) {
 // La mascotte di Endless (l'astronauta) nelle copertine: una posa per sezione.
 // I file sono in assets/mascotte/<nome>.png, già senza sfondo.
 // Cambiarlo rifà tutte le copertine (ritagli o logo nuovi).
-export const COVER_LOOK = 2;
+export const COVER_LOOK = 3;
 let whiteLogoP = null;
 const whiteLogo = () => (whiteLogoP ??= loadImage(path.join(ASSETS, 'logo-bianco.png')).catch(() => null));
 const mascots = new Map();
