@@ -15,7 +15,7 @@ import {
   MessageFlags, PermissionFlagsBits as P,
 } from 'discord.js';
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -74,8 +74,27 @@ function baseArgs() {
     if (!existsSync(COOKIES)) { mkdirSync(path.dirname(COOKIES), { recursive: true }); writeFileSync(COOKIES, process.env.YTDLP_COOKIES.replace(/\\n/g, '\n'), { mode: 0o600 }); }
     args.push('--cookies', COOKIES);
   }
+  args.push('--extractor-args', `youtube:player_client=${CLIENTS[clientSet]}`);
   return args;
 }
+
+// Da Render il client "tv_samsung" di YouTube a volte non risponde: si parte senza,
+// e se YouTube non risponde si passa al gruppo di client successivo (e ci si resta).
+const CLIENTS = ['default,-tv_samsung', 'web_safari,mweb', 'default'];
+let clientSet = 0;
+const nextClients = () => { clientSet = (clientSet + 1) % CLIENTS.length; };
+
+// Stato dei cookie, per il dettaglio tecnico: yt-dlp li usa solo se c'è il login (LOGIN_INFO).
+export function cookieStatus() {
+  if (!process.env.YTDLP_COOKIES) return 'cookie: non impostati';
+  const has = (text) => /\tLOGIN_INFO\t/.test(text) && /\t(SAPISID|__Secure-[13]PAPISID)\t/.test(text);
+  const env = process.env.YTDLP_COOKIES.replace(/\\n/g, '\n');
+  if (!has(env)) return 'cookie: senza login (manca LOGIN_INFO)';
+  let now = '';
+  try { now = readFileSync(COOKIES, 'utf8'); } catch { return 'cookie: ok'; }
+  return has(now) ? 'cookie: ok' : 'cookie: login scaduto (YouTube li ha cambiati)';
+}
+export const clientsInUse = () => CLIENTS[clientSet];
 
 // Traduce gli errori di yt-dlp in qualcosa di comprensibile.
 export function explain(text = '') {
@@ -96,7 +115,7 @@ async function ytdlp(args, timeout = 40_000) {
     proc.stdout.on('data', (d) => { out += d; });
     proc.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
     // a tempo scaduto si dice anche dove si era fermato (l'ultima riga di yt-dlp)
-    const timer = setTimeout(() => { proc.kill('SIGKILL'); reject(new Error(`timed out${err.trim() ? ` · ${err.trim().split('\n').at(-1).slice(0, 200)}` : ''}`)); }, timeout);
+    const timer = setTimeout(() => { proc.kill('SIGKILL'); nextClients(); reject(new Error(`timed out${err.trim() ? ` · ${err.trim().split('\n').at(-1).slice(0, 200)}` : ''}`)); }, timeout);
     proc.on('error', (e) => { clearTimeout(timer); reject(e); });
     proc.on('close', (code) => { clearTimeout(timer); if (code === 0) resolve({ out, err }); else reject(new Error(err.trim() || `yt-dlp: codice ${code}`)); });
   });
@@ -122,13 +141,19 @@ export async function resolve(query, member) {
   args.push('--verbose'); // se si blocca, l'ultima riga dice dove
   args.push(isUrl ? q : `ytsearch5:${q}`);
   let info; let warn = '';
-  try { const r = await ytdlp(args); warn = r.err; info = JSON.parse(r.out); } catch (err) { console.error('Musica (ricerca):', errLine(err.message)); throw new Oops(explain(err.message), errLine(err.message)); }
+  const tech = (text) => `${errLine(text)} · ${cookieStatus()} · client: ${clientsInUse()}`;
+  try {
+    let r;
+    // se YouTube non risponde si riprova subito una volta, con altri client
+    try { r = await ytdlp(args); } catch (err) { if (!/timed out/.test(err.message)) throw err; r = await ytdlp(args); }
+    warn = r.err; info = JSON.parse(r.out);
+  } catch (err) { console.error('Musica (ricerca):', tech(err.message)); throw new Oops(explain(err.message), tech(err.message)); }
   let list = info.entries ? info.entries.filter(Boolean) : [info];
   if (!isUrl) list = list.slice(0, 5); // la ricerca: il primo risultato adatto
   const ok = (v) => v?.id && v.live_status !== 'is_live' && v.live_status !== 'is_upcoming' && !(Number(v.duration) > MAX_SECONDS);
   const good = list.filter(ok);
   // la ricerca può "riuscire" vuota quando YouTube risponde con un errore
-  if (!good.length && /ERROR/.test(warn)) { console.error('Musica (ricerca):', errLine(warn)); throw new Oops(explain(warn), errLine(warn)); }
+  if (!good.length && /ERROR/.test(warn)) { console.error('Musica (ricerca):', tech(warn)); throw new Oops(explain(warn), tech(warn)); }
   const tracks = (isUrl ? good : good.slice(0, 1)).map((v) => toTrack(v, member));
   return { tracks, skipped: isUrl ? list.length - good.length : 0, playlist: playlist ? info.title ?? 'Playlist' : null };
 }
