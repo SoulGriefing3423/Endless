@@ -278,6 +278,8 @@ export const DEFAULTS = {
 
   // Canale "📋・comandi": la guida ai comandi per i membri (creato sotto la guida).
   // Canale dove ognuno sceglie i ping (ruoli "ping news", "ping eventi"…).
+  memberCount: { channel: null }, // vocale "›› Membri N" (se vuoto: quella col nome "Membri" e un numero)
+
   botRole: { id: null }, // ruolo "Bot ufficiale" (creato dal bot all'avvio)
 
   pings: {

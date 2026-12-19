@@ -7,6 +7,14 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-vocale-membri',
+    date: '2026-12-19',
+    title: 'Contatore dei membri automatico',
+    items: [
+      { icon: 'users', title: 'Membri sempre aggiornati', text: 'La vocale "Membri" cambia numero da sola quando qualcuno entra o esce dal server.' },
+    ],
+  },
+  {
     id: '2026-12-19-changelog-intero',
     date: '2026-12-19',
     title: 'Novità leggibili per intero',

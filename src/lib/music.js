@@ -68,7 +68,8 @@ export function ensureYtDlp() {
 // Se YouTube blocca il server ("conferma di non essere un bot") si possono
 // mettere i cookie di un account YouTube in YTDLP_COOKIES (formato Netscape).
 function baseArgs() {
-  const args = ['--ignore-config', '--no-warnings', '--js-runtimes', `node:${process.execPath}`];
+  // tempi corti: se YouTube non risponde si sa subito, invece di aspettare in silenzio
+  const args = ['--ignore-config', '--js-runtimes', `node:${process.execPath}`, '--socket-timeout', '10', '--retries', '2', '--extractor-retries', '1'];
   if (process.env.YTDLP_COOKIES) {
     if (!existsSync(COOKIES)) { mkdirSync(path.dirname(COOKIES), { recursive: true }); writeFileSync(COOKIES, process.env.YTDLP_COOKIES.replace(/\\n/g, '\n'), { mode: 0o600 }); }
     args.push('--cookies', COOKIES);
@@ -94,7 +95,8 @@ async function ytdlp(args, timeout = 40_000) {
     let out = ''; let err = '';
     proc.stdout.on('data', (d) => { out += d; });
     proc.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
-    const timer = setTimeout(() => { proc.kill('SIGKILL'); reject(new Error('timed out')); }, timeout);
+    // a tempo scaduto si dice anche dove si era fermato (l'ultima riga di yt-dlp)
+    const timer = setTimeout(() => { proc.kill('SIGKILL'); reject(new Error(`timed out${err.trim() ? ` · ${err.trim().split('\n').at(-1).slice(0, 200)}` : ''}`)); }, timeout);
     proc.on('error', (e) => { clearTimeout(timer); reject(e); });
     proc.on('close', (code) => { clearTimeout(timer); if (code === 0) resolve({ out, err }); else reject(new Error(err.trim() || `yt-dlp: codice ${code}`)); });
   });
@@ -117,6 +119,7 @@ export async function resolve(query, member) {
   const playlist = isUrl && /[?&]list=/.test(q) && !/[?&]v=|youtu\.be\//.test(q);
   const args = ['-J', '--flat-playlist', '--playlist-end', String(MAX_PLAYLIST)];
   if (isUrl && !playlist) args.push('--no-playlist');
+  args.push('--verbose'); // se si blocca, l'ultima riga dice dove
   args.push(isUrl ? q : `ytsearch5:${q}`);
   let info; let warn = '';
   try { const r = await ytdlp(args); warn = r.err; info = JSON.parse(r.out); } catch (err) { console.error('Musica (ricerca):', errLine(err.message)); throw new Oops(explain(err.message), errLine(err.message)); }
