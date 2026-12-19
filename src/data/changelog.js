@@ -7,6 +7,15 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-descrizione-moderna',
+    date: '2026-12-19',
+    title: 'Nuova descrizione per le partnership',
+    items: [
+      { icon: 'link', title: 'Stile nuovo', text: 'La descrizione di Endless ora è scura e moderna come le altre schede, con l\'astronauta.' },
+      { icon: 'sparkle', title: 'Solo su Endless', text: 'Mette in evidenza la dashboard sul sito, il bot fatto su misura, le streak e i club privati.' },
+    ],
+  },
+  {
     id: '2026-12-19-scegli-ping',
     date: '2026-12-19',
     title: 'Scegli tu i ping',
