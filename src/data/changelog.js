@@ -7,6 +7,14 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-livello-per-livello',
+    date: '2026-12-19',
+    title: 'Livello per livello',
+    items: [
+      { icon: 'bars', title: 'Cosa dà ogni livello', text: 'Nel thread Livelli della guida ai perks ora c\'è ogni traguardo, dal 5 al 100: le stelle in regalo, il ruolo, la stanza vocale e i vantaggi in più.' },
+    ],
+  },
+  {
     id: '2026-12-19-canale-comandi',
     date: '2026-12-19',
     title: 'Canale comandi',

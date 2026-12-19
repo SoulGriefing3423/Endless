@@ -144,6 +144,40 @@ export async function levelsCard(guild, member) {
   });
 }
 
+// Livello per livello: cosa dà ogni traguardo (due immagini).
+const SPECIAL = {
+  5: 'Immagini, GIF, file, link e reazioni',
+  10: 'Giornaliero +10% · stanza 10+',
+  30: 'Il tuo club privato · stanza 30+',
+  50: 'Giornaliero doppio · stanza 50+',
+};
+const darker = (hex, f = 0.65) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * f).toString(16).padStart(2, '0')).join('')}`;
+
+export async function levelDetailCards(guild) {
+  const { levelRoles } = await import('./levels.js');
+  const bonus = getSettings('economy').levelUpBonus;
+  const clubLevel = getSettings('clubs').minLevel;
+  const found = levelRoles(guild).filter((r) => r.level > 0);
+  const list = found.length ? found : [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((level) => ({ level, role: null }));
+  const special = { ...SPECIAL, [clubLevel]: `Il tuo club privato · stanza ${clubLevel}+` };
+  if (clubLevel !== 30) delete special[30];
+  const facts = list.map(({ level, role }) => {
+    const hex = role?.color ? `#${role.color.toString(16).padStart(6, '0')}` : '#6f7bff';
+    const c = [hex, darker(hex)];
+    return {
+      icon: level === 5 ? 'link' : special[level]?.startsWith('Giornaliero') ? 'coin' : level === clubLevel ? 'lock' : 'star',
+      colors: c, title: `Livello ${level}`, tag: { text: `+${fmt(level * bonus)} ⭐`.replace(' ⭐', ' STELLE'), colors: c },
+      text: special[level] ?? `Nuovo ruolo e stanza vocale ${level}+`,
+    };
+  });
+  const first = facts.slice(0, 6), rest = facts.slice(6, 12);
+  const pages = [
+    { colors: BLUE, heading: 'LIVELLO PER LIVELLO', factsHeading: 'OGNI TRAGUARDO: RUOLO COLORATO E STELLE', facts: first },
+  ];
+  if (rest.length) pages.push({ colors: BLUE, heading: 'LIVELLO PER LIVELLO', factsHeading: 'FINO AL 100', facts: rest, footer: 'Usa /rank per vedere a che livello sei' });
+  return Promise.all(pages.map((p) => verticalInfo(p)));
+}
+
 export async function freeCard(guild, member) {
   const s = statusPerk(guild);
   const c = cfg().supporter;
@@ -214,7 +248,7 @@ const THREAD_KEYS = ['boost', 'livelli', 'gratis'];
 const LABELS = { boost: 'Boost', livelli: 'Livelli', gratis: 'Gratis' };
 const THREAD_IDS = { boost: '1205286672368009298', livelli: '1205286616160280646', gratis: '1205286432780976239' };
 const THREAD_NAMES = { boost: '🚀・vantaggi boost', livelli: '📈・vantaggi livelli', gratis: '🎁・vantaggi gratis' };
-const CARDS = { boost: boostCard, livelli: levelsCard, gratis: freeCard };
+const CARDS = { boost: boostCard, livelli: async (g) => [await levelsCard(g, null), ...(await levelDetailCards(g))], gratis: freeCard };
 
 async function findThread(guild, channel, key) {
   const id = cfg().threads?.[key] ?? THREAD_IDS[key];
@@ -232,17 +266,19 @@ export async function publishPerkThreads(guild, channel, backUrl) {
   for (const key of THREAD_KEYS) {
     const thread = await findThread(guild, channel, key);
     ids[key] = thread.id;
-    const png = await CARDS[key](guild, null);
-    const name = `vantaggi-${key}.png`;
+    const made = await CARDS[key](guild, null);
+    const pngs = Array.isArray(made) ? made : [made];
+    const names = pngs.map((_, k) => `vantaggi-${key}${k ? `-${k}` : ''}.png`);
+    const png = Buffer.concat(pngs);
     const components = [
-      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`)),
+      ...names.map((name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`))),
       ...(backUrl ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(backUrl).setLabel('Torna alla guida perks').setEmoji(emojiFor(guild, 'guida')))] : []),
     ];
     const version = createHash('sha1').update('v1' + createHash('sha1').update(png).digest('hex') + JSON.stringify(components.map((c) => c.toJSON()))).digest('hex');
     const prev = saved[key];
     if (prev?.thread === thread.id && prev.version === version) { out[key] = prev; continue; }
     if (thread.archived) await thread.setArchived(false).catch(() => {});
-    const payload = { flags: MessageFlags.IsComponentsV2, components, files: [new AttachmentBuilder(png, { name })] };
+    const payload = { flags: MessageFlags.IsComponentsV2, components, files: pngs.map((b, k) => new AttachmentBuilder(b, { name: names[k] })) };
     let msg = prev?.thread === thread.id && prev.message ? await thread.messages.fetch(prev.message).catch(() => null) : null;
     if (msg) msg = await msg.edit({ ...payload, attachments: [] });
     else {
