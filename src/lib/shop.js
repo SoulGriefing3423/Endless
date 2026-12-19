@@ -21,6 +21,7 @@ import { topicIcon } from './cards.js'; // registra anche i caratteri
 import { wallet } from './economy.js';
 import { freeBonus } from './freeperks.js';
 import { backToTop } from './backtotop.js';
+import { repriceCard } from './shopprice.js';
 
 const LAYOUT = 'v1';
 const PERKS_LAYOUT = 'v2'; // immagine dei vantaggi nei thread
@@ -317,7 +318,15 @@ async function ensureThreads(guild, channel, back = {}) {
   return threads;
 }
 
+// Prezzi in stelle rivisti (dicembre 2026): i gradi sono per sempre, quindi
+// devono costare qualche settimana/mese di attività. Si applicano una volta sola.
+const PRICES = { version: '2', plus: 15000, premium: 35000, titanium: 60000 };
+
 export async function publishShop(guild, { force = false } = {}) {
+  if ((await loadFile('meta/prezzi-gradi'))?.toString() !== PRICES.version) {
+    updateSettings('shop', (v) => { v.items = v.items.map((t) => (PRICES[t.key] ? { ...t, price: PRICES[t.key] } : t)); });
+    await saveFile('meta/prezzi-gradi', Buffer.from(PRICES.version));
+  }
   // prima si ricopiano le immagini dal canale di prima (finché c'è)
   const s = getSettings('shop');
   const before = s.channel ? guild.channels.cache.get(s.channel) : findShop(guild);
@@ -333,14 +342,20 @@ export async function publishShop(guild, { force = false } = {}) {
 
   const files = [originals.cover, ...items().map((t) => originals.items[t.key])];
   const buffers = await Promise.all(files.map((f) => loadFile(f)));
+  const names = files.map(fileName);
+  // sulle card c'è il prezzo scritto: si ridisegna con quello di adesso
+  for (const [i, t] of items().entries()) {
+    const r = await repriceCard(buffers[i + 1], t.price).catch((err) => { console.error(`Shop (prezzo ${t.name}):`, err.message); return null; });
+    if (r?.changed) { buffers[i + 1] = r.buffer; names[i + 1] = names[i + 1].replace(/\.\w+$/, '.png'); } else console.log(`⭐ Shop: prezzo di ${t.name} non trovato sulla card, resta quello disegnato`);
+  }
   const payloads = [
-    { flags: MessageFlags.IsComponentsV2, components: [gallery(fileName(files[0]))], files: [new AttachmentBuilder(buffers[0], { name: fileName(files[0]) })] },
+    { flags: MessageFlags.IsComponentsV2, components: [gallery(names[0])], files: [new AttachmentBuilder(buffers[0], { name: names[0] })] },
     ...items().map((t, i) => {
       const thread = guild.channels.cache.get(threads[t.key]?.id) ?? (threads[t.key] ? { id: threads[t.key].id } : null);
       return {
         flags: MessageFlags.IsComponentsV2,
-        components: [gallery(fileName(files[i + 1])), cardRow(t, thread, guild)],
-        files: [new AttachmentBuilder(buffers[i + 1], { name: fileName(files[i + 1]) })],
+        components: [gallery(names[i + 1]), cardRow(t, thread, guild)],
+        files: [new AttachmentBuilder(buffers[i + 1], { name: names[i + 1] })],
       };
     }),
   ];

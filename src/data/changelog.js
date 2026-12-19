@@ -7,6 +7,16 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-prezzi-gradi',
+    date: '2026-12-19',
+    title: 'Nuovi prezzi dei gradi',
+    items: [
+      { icon: 'star', title: 'Gradi in stelle', text: 'I gradi sono per sempre, quindi ora costano un po\' di più: Plus+ 15.000 ⭐, Premium 35.000 ⭐, Titanium 60.000 ⭐.' },
+      { icon: 'check', title: 'Chi li ha già li tiene', text: 'Se hai già comprato un grado non cambia niente: resta tuo.' },
+      { icon: 'card', title: 'PayPal uguale', text: 'Con PayPal i prezzi restano gli stessi di prima.' },
+    ],
+  },
+  {
     id: '2026-12-19-copertine-pulite',
     date: '2026-12-19',
     title: 'Copertine più pulite',

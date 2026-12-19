@@ -196,9 +196,9 @@ export const DEFAULTS = {
     // maxBet: puntata massima nei giochi · freezes: protezioni della streak in più (regalate e tenibili)
     // chest: moltiplicatore del forziere · eur: prezzo con PayPal (0 = solo stelle)
     items: [
-      { key: 'plus', name: 'Endless Plus+', role: 'endless\\s*plus', price: 6000, eur: 2.99, xp: 10, daily: 10, maxBet: 10000, freezes: 1, chest: 1 },
-      { key: 'premium', name: 'Endless Premium', role: 'endless\\s*premium', price: 12000, eur: 5.99, xp: 25, daily: 25, maxBet: 25000, freezes: 2, chest: 2 },
-      { key: 'titanium', name: 'Endless Titanium', role: 'endless\\s*titanium', price: 18000, eur: 9.99, xp: 50, daily: 50, maxBet: 50000, freezes: 3, chest: 2 },
+      { key: 'plus', name: 'Endless Plus+', role: 'endless\\s*plus', price: 15000, eur: 2.99, xp: 10, daily: 10, maxBet: 10000, freezes: 1, chest: 1 },
+      { key: 'premium', name: 'Endless Premium', role: 'endless\\s*premium', price: 35000, eur: 5.99, xp: 25, daily: 25, maxBet: 25000, freezes: 2, chest: 2 },
+      { key: 'titanium', name: 'Endless Titanium', role: 'endless\\s*titanium', price: 60000, eur: 9.99, xp: 50, daily: 50, maxBet: 50000, freezes: 3, chest: 2 },
     ],
     // Colori esclusivi (da Premium in su, con /colore)
     colors: [
@@ -281,12 +281,12 @@ export const DEFAULTS = {
     messageId: null,
   },
 
-  // Annuncio del grande aggiornamento: prima in anteprima in "haru-nero-lol".
+  // Annuncio del grande aggiornamento: anteprima in "haru-nero-lol", poi in 📣・news.
   announce: {
     enabled: true,
     id: 'grande-aggiornamento', // cambiandolo si manda un annuncio nuovo
-    channel: null, // se vuoto: il canale di prova "haru-nero-lol"
-    ping: false, // @everyone sopra l'annuncio
+    channel: '1021465431199993906', // 📣・news (se vuoto: il canale di prova "haru-nero-lol")
+    ping: true, // @everyone sopra l'annuncio
   },
 
   // Vantaggi gratis e guida ai perks.
