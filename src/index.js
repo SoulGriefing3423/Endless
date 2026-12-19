@@ -9,8 +9,24 @@ installBanners();
 
 await loadSettings();
 
+// Gli stati dei membri (per il vantaggio gratis) si leggono solo se nel
+// Developer Portal è acceso "Presence Intent": chiederli senza permesso
+// impedirebbe il login, quindi prima si controlla.
+async function presenceAllowed() {
+  try {
+    const res = await fetch('https://discord.com/api/v10/applications/@me', { headers: { Authorization: `Bot ${config.token}` } });
+    if (!res.ok) return false;
+    const { flags = 0 } = await res.json();
+    return Boolean(flags & ((1 << 12) | (1 << 13))); // GATEWAY_PRESENCE o GATEWAY_PRESENCE_LIMITED
+  } catch {
+    return false;
+  }
+}
+const presences = await presenceAllowed();
+
 const client = new Client({
   intents: [
+    ...(presences ? [GatewayIntentBits.GuildPresences] : []),
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
@@ -22,6 +38,9 @@ const client = new Client({
   ],
   partials: [Partials.Message, Partials.Reaction, Partials.Channel, Partials.GuildMember, Partials.User],
 });
+
+client.presencesEnabled = presences;
+console.log(presences ? '🟢 Stati dei membri: leggibili' : '⚪ Stati dei membri: non leggibili (Presence Intent spento nel Developer Portal)');
 
 client.commands = new Collection();
 for (const command of await loadModules('commands')) {

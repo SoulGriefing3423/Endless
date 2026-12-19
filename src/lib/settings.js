@@ -274,6 +274,27 @@ export const DEFAULTS = {
     points: { ticket: 20, goodRating: 5, partner: 25, sanction: 5, sanctionsPerDay: 10, application: 10, presence: 5, per10Messages: 1, messagesPerDay: 10, per15Voice: 1, voicePerDay: 16 },
   },
 
+  // Annuncio del grande aggiornamento: prima in anteprima in "haru-nero-lol".
+  announce: {
+    enabled: true,
+    id: 'grande-aggiornamento', // cambiandolo si manda un annuncio nuovo
+    channel: null, // se vuoto: il canale di prova "haru-nero-lol"
+    ping: false, // @everyone sopra l'annuncio
+  },
+
+  // Vantaggi gratis e guida ai perks.
+  freePerks: {
+    statusEnabled: true, // 💠・supporter a chi ha l'invito di Endless nello stato (serve l'invito personalizzato)
+    vanity: 'EndlessIT', // l'invito da mettere nello stato (si usa quello vero del server, se c'è)
+    supporterRole: null, // se vuoto: il ruolo "supporter"
+    boosterRole: null, // se vuoto: il ruolo "Server Booster" (non quello automatico di Discord)
+    boosterRoleSync: true, // il ruolo dei booster segue il boost vero
+    supporter: { xp: 10, daily: 10 }, // % in più
+    booster: { xp: 20, daily: 20 },
+    guideChannel: null,
+    guideMessageId: null,
+  },
+
   // Counting: si conta insieme in "💯・counting", un numero a testa.
   counting: {
     channel: null,

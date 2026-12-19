@@ -23,6 +23,8 @@ import { publishClubs } from '../lib/clubs.js';
 import { publishPex, startStaffActivity } from '../lib/stafflevels.js';
 import { startChatTimers } from '../lib/chatguard.js';
 import { setupCounting } from '../lib/counting.js';
+import { publishPerksGuide, sweepFreePerks } from '../lib/freeperks.js';
+import { publishAnnouncement } from '../lib/announce.js';
 import { ensureYtDlp } from '../lib/music.js';
 import { loadAfk, startReminders } from '../lib/perks.js';
 import { startGiveaways } from '../lib/giveaway.js';
@@ -151,10 +153,21 @@ export default {
     await publishPex(guild)
       .then((r) => console.log(r.skipped ? `📈 Richiesta pex: ${r.skipped}` : `📈 Richiesta pex pubblicata in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
       .catch((err) => console.error('Richiesta pex:', err.message));
+    await publishPerksGuide(guild)
+      .then((r) => console.log(r.skipped ? `🧼 Guida perks: ${r.skipped}` : `🧼 Guida perks pubblicata in #${r.channel}${r.removed ? ` (tolti ${r.removed} messaggi di prima)` : ''}`))
+      .catch((err) => console.error('Guida perks:', err.message));
+    await sweepFreePerks(guild)
+      .then((r) => console.log(`💠 Vantaggio gratis: ${r.ready ? `attivo con discord.gg/${r.code}` : !r.hasVanity ? 'in attesa dell\'invito personalizzato (livello 3 di boost)' : 'serve il Presence Intent nel Developer Portal'} · supporter cambiati ${r.supporters}, booster cambiati ${r.boosters}`))
+      .catch((err) => console.error('Vantaggio gratis:', err.message));
     await setupCounting(guild)
       .then((r) => console.log(`💯 Counting in #${r.channel}: siamo a ${r.current}${r.created ? ' (canale creato)' : ''}${r.resumed ? ` (ripreso dal vecchio bot a ${r.resumed})` : ''}${r.published ? ' · pannello pubblicato' : ''}${r.oldBot ? ' · ⚠️ il vecchio bot counting è ancora nel server: va tolto' : ''}`))
       .catch((err) => console.error('Counting:', err.message));
     startThreadSweeper(client); // tavoli fermi da 2 giorni: via
+
+    // Annuncio del grande aggiornamento (prima in anteprima nel canale di prova).
+    await publishAnnouncement(guild)
+      .then((r) => console.log(r.skipped ? `📣 Annuncio: ${r.skipped}` : `📣 Annuncio ${r.edited ? 'aggiornato' : 'mandato'} in #${r.channel}`))
+      .catch((err) => console.error('Annuncio:', err.message));
 
     // Changelog: le novità di questo aggiornamento (solo quelle non ancora pubblicate).
     await publishChangelog(guild)

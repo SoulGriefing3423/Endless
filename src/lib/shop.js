@@ -19,6 +19,7 @@ import { channelUrl, findText } from './channels.js';
 import { freshChannel } from './relocate.js';
 import { topicIcon } from './cards.js'; // registra anche i caratteri
 import { wallet } from './economy.js';
+import { freeBonus } from './freeperks.js';
 
 const LAYOUT = 'v1';
 const PERKS_LAYOUT = 'v2'; // immagine dei vantaggi nei thread
@@ -55,7 +56,8 @@ export function tierPerk(member, field, base = 0) {
   return i < 0 ? base : Math.max(base, Number(items()[i][field] ?? base));
 }
 // Moltiplicatore dei vantaggi: kind = 'xp' oppure 'daily'.
-export const shopBoost = (member, kind) => 1 + tierPerk(member, kind, 0) / 100;
+// (più i vantaggi gratis: supporter con l'invito nello stato e booster)
+export const shopBoost = (member, kind) => 1 + (tierPerk(member, kind, 0) + freeBonus(member, kind)) / 100;
 export const maxBetFor = (member, base) => tierPerk(member, 'maxBet', base);
 export const chestFactor = (member) => tierPerk(member, 'chest', 1);
 export const extraFreezes = (member) => tierPerk(member, 'freezes', 0);
