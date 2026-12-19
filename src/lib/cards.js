@@ -297,6 +297,13 @@ export function topicIcon(ctx, kind, x, y, s, color = WHITE) {
   if (kind === 'heart') {
     ctx.moveTo(0, 38); ctx.bezierCurveTo(-60, 0, -48, -46, -20, -40); ctx.bezierCurveTo(-8, -38, -2, -28, 0, -20);
     ctx.bezierCurveTo(2, -28, 8, -38, 20, -40); ctx.bezierCurveTo(48, -46, 60, 0, 0, 38); ctx.fill();
+  } else if (kind === 'bell') {
+    // campanella: corpo pieno, bordo in basso e batacchio
+    ctx.moveTo(-34, 22); ctx.bezierCurveTo(-26, 10, -26, -2, -26, -12); ctx.bezierCurveTo(-26, -32, -14, -42, 0, -42);
+    ctx.bezierCurveTo(14, -42, 26, -32, 26, -12); ctx.bezierCurveTo(26, -2, 26, 10, 34, 22); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(-40, 20, 80, 10, 5); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 38, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -46, 6, 0, Math.PI * 2); ctx.fill();
   } else if (kind === 'chat') {
     ctx.roundRect(-42, -36, 84, 58, 18); ctx.moveTo(-18, 22); ctx.lineTo(-26, 42); ctx.lineTo(2, 22); ctx.stroke();
     ctx.beginPath(); for (const dx of [-18, 0, 18]) { ctx.moveTo(dx + 5, -7); ctx.arc(dx, -7, 5, 0, 7); } ctx.fill();

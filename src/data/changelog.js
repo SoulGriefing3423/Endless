@@ -4,8 +4,17 @@
 //
 // { id: unico e mai riusato, date: 'AAAA-MM-GG', title, items: [{ icon, title, text }] (max 6) }
 // Icone: alert bars book music card cards chat check chest clock coin dice doc door drop flag
-//        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
+//        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
+  {
+    id: '2026-12-19-scegli-ping',
+    date: '2026-12-19',
+    title: 'Scegli tu i ping',
+    items: [
+      { icon: 'bell', title: 'Nuovo canale 🔔・ping', text: 'Premi News, Eventi, Partnership o Bump per ricevere solo le notifiche che ti interessano. Ripremi per toglierle.' },
+      { icon: 'check', title: 'Tutti o nessuno', text: 'Con un tasto li prendi tutti o li togli tutti, e con "Quali ho?" vedi quelli attivi.' },
+    ],
+  },
   {
     id: '2026-12-19-giornaliero-livelli-grafica',
     date: '2026-12-19',

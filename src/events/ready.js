@@ -26,6 +26,7 @@ import { setupCounting } from '../lib/counting.js';
 import { publishPerksGuide, sweepFreePerks } from '../lib/freeperks.js';
 import { publishAnnouncement } from '../lib/announce.js';
 import { publishCommandsGuide } from '../lib/commandsguide.js';
+import { publishPings } from '../lib/pings.js';
 import { ensureYtDlp } from '../lib/music.js';
 import { loadAfk, startReminders } from '../lib/perks.js';
 import { startGiveaways } from '../lib/giveaway.js';
@@ -154,6 +155,9 @@ export default {
     await publishPex(guild)
       .then((r) => console.log(r.skipped ? `📈 Richiesta pex: ${r.skipped}` : `📈 Richiesta pex pubblicata in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
       .catch((err) => console.error('Richiesta pex:', err.message));
+    await publishPings(guild)
+      .then((r) => console.log(r.skipped ? `🔔 Ping: ${r.skipped}` : `🔔 Scelta dei ping pubblicata in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
+      .catch((err) => console.error('Ping:', err.message));
     await publishCommandsGuide(guild)
       .then((r) => console.log(r.skipped ? `📋 Comandi: ${r.skipped}` : `📋 Guida ai comandi pubblicata in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
       .catch((err) => console.error('Guida comandi:', err.message));

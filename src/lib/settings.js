@@ -276,6 +276,12 @@ export const DEFAULTS = {
   },
 
   // Canale "📋・comandi": la guida ai comandi per i membri (creato sotto la guida).
+  // Canale dove ognuno sceglie i ping (ruoli "ping news", "ping eventi"…).
+  pings: {
+    channel: null,
+    roles: { news: '1094965149993009162' }, // se manca: il ruolo col nome giusto
+  },
+
   commandsGuide: {
     channel: null,
     messageId: null,
