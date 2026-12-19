@@ -7,6 +7,15 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-mascotte',
+    date: '2026-12-19',
+    title: 'Arriva la mascotte',
+    items: [
+      { icon: 'sparkle', title: 'L\'astronauta di Endless', text: 'Le copertine dei pannelli hanno la nostra mascotte, con una posa diversa per ogni sezione.' },
+      { icon: 'star', title: 'Una posa per ogni cosa', text: 'Comandi, ticket, partnership, giochi, club, account, counting, candidature e richiesta pex: ognuno ha il suo astronauta.' },
+    ],
+  },
+  {
     id: '2026-12-19-torna-su',
     date: '2026-12-19',
     title: 'Torna su con un clic',
