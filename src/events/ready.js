@@ -25,6 +25,7 @@ import { startChatTimers } from '../lib/chatguard.js';
 import { setupCounting } from '../lib/counting.js';
 import { publishPerksGuide, sweepFreePerks } from '../lib/freeperks.js';
 import { publishAnnouncement } from '../lib/announce.js';
+import { publishCommandsGuide } from '../lib/commandsguide.js';
 import { ensureYtDlp } from '../lib/music.js';
 import { loadAfk, startReminders } from '../lib/perks.js';
 import { startGiveaways } from '../lib/giveaway.js';
@@ -153,6 +154,9 @@ export default {
     await publishPex(guild)
       .then((r) => console.log(r.skipped ? `📈 Richiesta pex: ${r.skipped}` : `📈 Richiesta pex pubblicata in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
       .catch((err) => console.error('Richiesta pex:', err.message));
+    await publishCommandsGuide(guild)
+      .then((r) => console.log(r.skipped ? `📋 Comandi: ${r.skipped}` : `📋 Guida ai comandi pubblicata in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
+      .catch((err) => console.error('Guida comandi:', err.message));
     await publishPerksGuide(guild)
       .then((r) => console.log(r.skipped ? `🧼 Guida perks: ${r.skipped}` : `🧼 Guida perks pubblicata in #${r.channel}${r.removed ? ` (tolti ${r.removed} messaggi di prima)` : ''}`))
       .catch((err) => console.error('Guida perks:', err.message));

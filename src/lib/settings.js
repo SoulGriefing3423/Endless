@@ -275,6 +275,12 @@ export const DEFAULTS = {
     points: { ticket: 20, goodRating: 5, partner: 25, sanction: 5, sanctionsPerDay: 10, application: 10, presence: 5, per10Messages: 1, messagesPerDay: 10, per15Voice: 1, voicePerDay: 16 },
   },
 
+  // Canale "📋・comandi": la guida ai comandi per i membri (creato sotto la guida).
+  commandsGuide: {
+    channel: null,
+    messageId: null,
+  },
+
   // Annuncio del grande aggiornamento: prima in anteprima in "haru-nero-lol".
   announce: {
     enabled: true,

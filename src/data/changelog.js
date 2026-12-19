@@ -7,6 +7,15 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-canale-comandi',
+    date: '2026-12-19',
+    title: 'Canale comandi',
+    items: [
+      { icon: 'doc', title: 'Tutti i comandi in un posto', text: 'Nel nuovo canale comandi trovi tutti i comandi del bot che puoi usare, spiegati in breve.' },
+      { icon: 'star', title: 'Etichette dei gradi', text: 'I comandi riservati hanno accanto l\'etichetta PLUS+, PREMIUM o TITANIUM.' },
+    ],
+  },
+  {
     id: '2026-12-19-perks-thread',
     date: '2026-12-19',
     title: 'Perks: tornano i thread',

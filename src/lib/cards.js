@@ -961,7 +961,7 @@ export async function verticalCover({ logo, title, kicker, icon: kind = 'sparkle
 //   tiers    → 2 rettangoli alti affiancati, per confrontare due livelli (es. Livello 1 / Livello 2)
 //   steps    → fino a 3 passaggi numerati, senza riquadro
 //   footer   → riga piccola in fondo
-// { heading?, rows?, factsHeading?, facts?: [{ icon, colors, title?, text }], stepsHeading?, steps?, footer?, colors }
+// { heading?, rows?, factsHeading?, facts?: [{ icon, colors, title?, text, tag?: { text, colors, dark? } }], stepsHeading?, steps?, footer?, colors }
 export async function verticalInfo({
   rows = [], footer = null, heading = null, steps = null, stepsHeading = 'COME FUNZIONA',
   facts = null, factsHeading = null, tiers = null, colors = ['#6f7bff', '#4752e0'],
@@ -1074,7 +1074,23 @@ export async function verticalInfo({
       // titolo (facoltativo) e testo, centrati in altezza nella riga
       const blockH = f.tH + (f.lines.length - 1) * fLine;
       let ty = cy - blockH / 2 + fSize * 0.36;
-      if (f.title) { ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, f.title, fTw, fSize + 6, 26, 'MontX'), fTx, ty); ty += f.tH; }
+      if (f.title) {
+        // etichetta facoltativa accanto al titolo (es. "PREMIUM"): una pillola colorata
+        let tagW = 0;
+        const tagFont = `${Math.round(fSize * 0.62)}px MontB`;
+        if (f.tag) { ctx.font = tagFont; tagW = ctx.measureText(f.tag.text).width + 40; }
+        const t = shrinkText(ctx, f.title, fTw - (tagW ? tagW + 20 : 0), fSize + 6, 26, 'MontX');
+        ctx.fillStyle = WHITE; ctx.fillText(t, fTx, ty);
+        if (tagW) {
+          const px = fTx + ctx.measureText(t).width + 20, ph = Math.round(fSize * 1.05), py = ty - fSize * 0.36 - ph / 2 - 4;
+          const [t1, t2] = f.tag.colors ?? colors;
+          const g = ctx.createLinearGradient(px, py, px + tagW, py + ph); g.addColorStop(0, t1); g.addColorStop(1, t2);
+          rr(ctx, px, py, tagW, ph, ph / 2); ctx.fillStyle = g; ctx.fill();
+          ctx.font = tagFont; ctx.fillStyle = f.tag.dark ? '#1a1a22' : WHITE; ctx.textAlign = 'center';
+          ctx.fillText(f.tag.text, px + tagW / 2, py + ph / 2 + fSize * 0.22); ctx.textAlign = 'left';
+        }
+        ty += f.tH;
+      }
       ctx.fillStyle = f.title ? dim(0.7) : dim(0.85); ctx.font = `${fSize}px InterM`;
       f.lines.forEach((l, k) => ctx.fillText(l, fTx, ty + k * fLine));
       y += f.h;
