@@ -626,7 +626,7 @@ async function panelPayload(guild) {
   const req = requirementsChannel(guild);
   const spec = {
     cover: {
-      logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Ticket', icon: 'ticket', mascot: 'ticket', colors: ORANGE,
+      logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Ticket', icon: 'ticket', mascot: 'domanda', colors: ORANGE,
       lines: ['Hai bisogno dello staff?', 'Scegli qui sotto: si apre un canale privato.'],
     },
     info: {
