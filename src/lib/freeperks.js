@@ -7,7 +7,7 @@
 // - Guida ai perks: le grafiche di sempre, ma i pulsanti mostrano i vantaggi
 //   (solo a chi li preme) invece di portare ai thread.
 import {
-  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ActivityType, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags,
+  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ActivityType, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, ThreadAutoArchiveDuration,
 } from 'discord.js';
 import { createHash } from 'node:crypto';
 import { loadFile, saveFile } from './db.js';
@@ -209,23 +209,72 @@ export async function captureGuide(channel, botId) {
   return out;
 }
 
-export async function guidePayload(guild, originals) {
+// I thread di sempre (Boost, Livelli, Gratis): dentro ci vanno i vantaggi nuovi.
+const THREAD_KEYS = ['boost', 'livelli', 'gratis'];
+const LABELS = { boost: 'Boost', livelli: 'Livelli', gratis: 'Gratis' };
+const THREAD_IDS = { boost: '1205286672368009298', livelli: '1205286616160280646', gratis: '1205286432780976239' };
+const THREAD_NAMES = { boost: '🚀・vantaggi boost', livelli: '📈・vantaggi livelli', gratis: '🎁・vantaggi gratis' };
+const CARDS = { boost: boostCard, livelli: levelsCard, gratis: freeCard };
+
+async function findThread(guild, channel, key) {
+  const id = cfg().threads?.[key] ?? THREAD_IDS[key];
+  const t = id ? await guild.channels.fetch(id).catch(() => null) : null;
+  if (t?.isThread?.()) return t;
+  // se il thread non c'è più se ne crea uno nuovo nel canale perks
+  return channel.threads.create({ name: THREAD_NAMES[key], autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek, reason: 'Guida perks: vantaggi' });
+}
+
+// Mette (o aggiorna) i vantaggi in ogni thread. La prima volta toglie i messaggi di prima.
+export async function publishPerkThreads(guild, channel, backUrl) {
+  const saved = cfg().threadPosts ?? {};
+  const out = {};
+  const ids = {};
+  for (const key of THREAD_KEYS) {
+    const thread = await findThread(guild, channel, key);
+    ids[key] = thread.id;
+    const png = await CARDS[key](guild, null);
+    const name = `vantaggi-${key}.png`;
+    const components = [
+      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`)),
+      ...(backUrl ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(backUrl).setLabel('Torna alla guida perks').setEmoji(emojiFor(guild, 'guida')))] : []),
+    ];
+    const version = createHash('sha1').update('v1' + createHash('sha1').update(png).digest('hex') + JSON.stringify(components.map((c) => c.toJSON()))).digest('hex');
+    const prev = saved[key];
+    if (prev?.thread === thread.id && prev.version === version) { out[key] = prev; continue; }
+    if (thread.archived) await thread.setArchived(false).catch(() => {});
+    const payload = { flags: MessageFlags.IsComponentsV2, components, files: [new AttachmentBuilder(png, { name })] };
+    let msg = prev?.thread === thread.id && prev.message ? await thread.messages.fetch(prev.message).catch(() => null) : null;
+    if (msg) msg = await msg.edit({ ...payload, attachments: [] });
+    else {
+      // i vantaggi di prima (grafiche vecchie) lasciano il posto a quelli nuovi
+      const old = await thread.messages.fetch({ limit: 50 }).catch(() => null);
+      for (const m of old?.values() ?? []) if (!m.system) await m.delete().catch(() => {});
+      msg = await thread.send(payload);
+    }
+    await thread.setLocked(true).catch(() => {}); // si legge e basta
+    out[key] = { thread: thread.id, message: msg.id, version };
+  }
+  updateSettings('freePerks', (v) => { v.threadPosts = out; v.threads = ids; });
+  return ids;
+}
+
+export async function guidePayload(guild, originals, threads = {}) {
   const { guideLink } = await import('./colors.js');
   const back = await guideLink(guild);
   const buffers = await Promise.all(originals.files.map((f) => loadFile(f)));
   const names = ['perks.png', 'perks-vantaggi.png'];
   const galleries = names.map((n) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${n}`)));
+  // i pulsanti portano ai thread di sempre, dove ci sono i vantaggi
+  const url = (key) => `https://discord.com/channels/${guild.id}/${threads[key]}`;
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('vantaggi:boost').setLabel('Boost').setStyle(ButtonStyle.Secondary).setEmoji(emojiFor(guild, 'boost')),
-    new ButtonBuilder().setCustomId('vantaggi:livelli').setLabel('Livelli').setStyle(ButtonStyle.Secondary).setEmoji(emojiFor(guild, 'livelli')),
-    new ButtonBuilder().setCustomId('vantaggi:gratis').setLabel('Gratis').setStyle(ButtonStyle.Secondary).setEmoji(emojiFor(guild, 'gratis')),
+    ...THREAD_KEYS.filter((k) => threads[k]).map((k) => new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(url(k)).setLabel(LABELS[k]).setEmoji(emojiFor(guild, k))),
     ...(back ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(back.url).setLabel('Torna alla guida').setEmoji(back.emoji ?? emojiFor(guild, 'guida'))] : []),
   );
   const components = [...galleries, row];
   return {
     flags: MessageFlags.IsComponentsV2, components,
     files: buffers.map((b, k) => new AttachmentBuilder(b, { name: names[k] })),
-    version: createHash('sha1').update('v1' + JSON.stringify(components.map((x) => x.toJSON())) + buffers.map((b) => createHash('sha1').update(b).digest('hex')).join()).digest('hex'),
+    version: createHash('sha1').update('v2' + JSON.stringify(components.map((x) => x.toJSON())) + buffers.map((b) => createHash('sha1').update(b).digest('hex')).join()).digest('hex'),
   };
 }
 
@@ -234,9 +283,11 @@ export async function publishPerksGuide(guild, { force = false } = {}) {
   if (!channel) return { skipped: 'canale ・perks non trovato' };
   const originals = await captureGuide(channel, guild.members.me.id);
   if (originals.error) return { skipped: `grafiche di prima non trovate: ${originals.error}` };
-  const { version, ...payload } = await guidePayload(guild, originals);
   const meta = JSON.parse((await loadFile('meta/perks-guida'))?.toString() ?? 'null');
   const id = cfg().guideMessageId;
+  const back = id && meta?.channel === channel.id ? `https://discord.com/channels/${guild.id}/${channel.id}/${id}` : null;
+  const threads = await publishPerkThreads(guild, channel, back);
+  const { version, ...payload } = await guidePayload(guild, originals, threads);
   const old = id && meta?.channel === channel.id ? await channel.messages.fetch(id).catch(() => null) : null;
   if (!force && old && meta?.version === version) return { skipped: 'già aggiornata', channel: channel.name };
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
@@ -246,6 +297,8 @@ export async function publishPerksGuide(guild, { force = false } = {}) {
     for (const mid of originals.messages) if (await channel.messages.delete(mid).then(() => true, () => false)) removed++;
   }
   updateSettings('freePerks', (v) => { v.guideChannel = channel.id; v.guideMessageId = msg.id; });
+  // la prima volta il "Torna alla guida" dei thread non sapeva ancora dove puntare
+  if (!back) await publishPerkThreads(guild, channel, `https://discord.com/channels/${guild.id}/${channel.id}/${msg.id}`);
   await saveFile('meta/perks-guida', Buffer.from(JSON.stringify({ version, channel: channel.id })));
   return { published: true, channel: channel.name, removed };
 }

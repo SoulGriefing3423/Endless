@@ -294,6 +294,8 @@ export const DEFAULTS = {
     booster: { xp: 20, daily: 20 },
     guideChannel: null,
     guideMessageId: null,
+    threads: {}, // boost/livelli/gratis → thread (se vuoto: quelli di sempre)
+    threadPosts: {},
   },
 
   // Counting: si conta insieme in "💯・counting", un numero a testa.

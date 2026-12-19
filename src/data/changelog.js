@@ -7,6 +7,14 @@
 //        flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-perks-thread',
+    date: '2026-12-19',
+    title: 'Perks: tornano i thread',
+    items: [
+      { icon: 'book', title: 'Vantaggi nei thread', text: 'I pulsanti della guida ai perks portano di nuovo ai thread Boost, Livelli e Gratis, con dentro i vantaggi aggiornati.' },
+    ],
+  },
+  {
     id: '2026-12-19-avviso-media',
     date: '2026-12-19',
     title: 'Quando arrivano le immagini',
@@ -19,7 +27,7 @@ export const CHANGELOG = [
     date: '2026-12-19',
     title: 'Guida ai perks e vantaggi gratis',
     items: [
-      { icon: 'book', title: 'Guida ai perks', text: 'Nel canale perks i pulsanti Boost, Livelli e Gratis ora ti mostrano subito i vantaggi, solo a te.' },
+      { icon: 'book', title: 'Guida ai perks', text: 'Nel canale perks i pulsanti Boost, Livelli e Gratis portano ai thread, con dentro i vantaggi aggiornati.' },
       { icon: 'gift', title: 'Vantaggi boost', text: 'Chi boosta Endless riceve da solo il ruolo booster, +20% XP e +20% stelle dal giornaliero.' },
       { icon: 'link', title: 'Vantaggi gratis', text: 'Presto: metti discord.gg/EndlessIT nel tuo stato e ricevi il ruolo supporter, +10% XP e +10% stelle.' },
     ],

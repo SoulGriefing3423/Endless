@@ -142,7 +142,7 @@ export function details() {
       `I gradi danno anche puntate più alte nei giochi e protezioni in più per la streak.`,
     ] },
     { color: 0xf47fff, title: '🧼 Perks: boost e vantaggi gratis', text: [
-      `Nel canale perks i pulsanti **Boost**, **Livelli** e **Gratis** ti mostrano subito tutti i vantaggi.`,
+      `Nel canale perks i pulsanti **Boost**, **Livelli** e **Gratis** portano ai thread con tutti i vantaggi, aggiornati.`,
       `> 🚀 **Boost**: chi boosta riceve da solo il ruolo booster, +${fp.booster.xp}% XP, +${fp.booster.daily}% stelle e la vocale riservata`,
       `> 💠 **Gratis** (in arrivo): metti **discord.gg/${fp.vanity}** nel tuo stato e ricevi il ruolo supporter, immagini e link in general, +${fp.supporter.xp}% XP e +${fp.supporter.daily}% stelle. Si attiva quando Endless avrà l'invito personalizzato`,
     ] },
