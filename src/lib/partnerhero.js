@@ -19,7 +19,35 @@ function shrink(ctx, text, max, size, min, family) {
 }
 
 let assets = null;
-const load = () => (assets ??= Promise.all([loadImage(file('logo-bianco.png')).catch(() => null), loadImage(file('mascotte/account.png')).catch(() => null)]));
+const img = (p) => loadImage(file(p)).catch(() => null);
+const load = () => (assets ??= Promise.all([img('logo-bianco.png'), img('mascotte/pianeta.png'), img('mascotte/comandi.png')]));
+
+// L'astronauta con l'ombra e il bagliore dietro, dentro il riquadro (x, y, w, h) e appoggiato in basso.
+function mascot(ctx, m, x, y, w, h, glow = true) {
+  if (!m) return;
+  const k = Math.min(w / m.width, h / m.height), mw = m.width * k, mh = m.height * k, mx = x + (w - mw) / 2, my = y + h - mh;
+  if (glow) {
+    const g = ctx.createRadialGradient(mx + mw / 2, my + mh / 2, 10, mx + mw / 2, my + mh / 2, Math.max(mw, mh) * 0.75);
+    g.addColorStop(0, 'rgba(98,108,255,0.35)'); g.addColorStop(1, 'rgba(98,108,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 18; ctx.drawImage(m, mx, my, mw, mh); ctx.restore();
+}
+
+// Le pillole "E in più": icona nel cerchio e testo, due per riga.
+function chips(ctx, list, y) {
+  const gap = 20, cw = (W - 120 - gap) / 2, ch = 96;
+  ctx.textAlign = 'center'; ctx.fillStyle = dim(0.5); ctx.font = '28px InterS'; ctx.fillText('E IN PIÙ', W / 2, y); ctx.textAlign = 'left';
+  list.forEach((c, i) => {
+    const x = 60 + (i % 2) * (cw + gap), cy = y + 30 + Math.floor(i / 2) * (ch + 18);
+    rr(ctx, x, cy, cw, ch, ch / 2); ctx.fillStyle = 'rgba(255,255,255,0.045)'; ctx.fill();
+    rr(ctx, x + 1, cy + 1, cw - 2, ch - 2, ch / 2); ctx.strokeStyle = dim(0.08); ctx.lineWidth = 2; ctx.stroke();
+    const r = 34, ix = x + 14 + r, iy = cy + ch / 2;
+    ctx.save(); ctx.shadowColor = c.colors[1]; ctx.shadowBlur = 24;
+    ctx.beginPath(); ctx.arc(ix, iy, r, 0, 7); ctx.fillStyle = grad(ctx, ix - r, iy - r, ix + r, iy + r, c.colors); ctx.fill(); ctx.restore();
+    topicIcon(ctx, c.icon, ix, iy, r * 1.1);
+    ctx.fillStyle = WHITE; shrink(ctx, c.text, cw - 2 * r - 60, 34, 22, 'MontB'); ctx.fillText(c.text, ix + r + 20, iy + 12);
+  });
+}
 
 function background(ctx) {
   ctx.fillStyle = '#09090f'; ctx.fillRect(0, 0, W, H);
@@ -99,7 +127,7 @@ function card(ctx, logo, y, h, header, right) {
   ctx.beginPath(); ctx.arc(cx, cy, 30, 0, 7); ctx.fillStyle = grad(ctx, cx - 30, cy - 30, cx + 30, cy + 30, ACCENT); ctx.fill();
   if (logo) { const lh = 34, lw = logo.width * lh / logo.height; ctx.drawImage(logo, cx - lw / 2, cy - lh / 2, lw, lh); }
   ctx.textAlign = 'left'; ctx.fillStyle = WHITE; ctx.font = '44px MontX'; ctx.fillText(header, cx + 48, cy + 15);
-  ctx.textAlign = 'right'; ctx.fillStyle = dim(0.5); ctx.font = '28px InterM'; ctx.fillText(right, x + w - 44, cy + 10); ctx.textAlign = 'left';
+  if (right) { ctx.textAlign = 'right'; ctx.fillStyle = dim(0.5); ctx.font = '28px InterM'; ctx.fillText(right, x + w - 44, cy + 10); ctx.textAlign = 'left'; }
   return { x, w, top: y + 140, done: () => ctx.restore() };
 }
 
@@ -156,7 +184,15 @@ function featureRow(ctx, x, y, w, h, f, hot = false) {
 }
 
 export const HERO = {
-  one: { kicker: '#COMMUNITY ITALIANA', pill: 'Dal 2022', text: 'Atterra su', word: 'Endless', sub: 'Il server che mette te al primo posto' },
+  one: {
+    kicker: '#COMMUNITY ITALIANA', pill: 'Dal 2022', text: 'Atterra su', word: 'Endless', sub: 'Il server che mette te al primo posto',
+    chips: [
+      { icon: 'dice', colors: ['#2fd5a0', '#159b74'], text: 'Minigiochi' },
+      { icon: 'star', colors: ['#ffe08a', '#e09a1f'], text: 'Livelli con premi' },
+      { icon: 'mic', colors: ['#7fd0ff', '#3498db'], text: 'Vocali al volo' },
+      { icon: 'gift', colors: ['#ff8fb1', '#e0457b'], text: 'Eventi e Nitro' },
+    ],
+  },
   two: {
     kicker: '#SOLO SU ENDLESS', pill: 'Cose che non trovi altrove', text: 'Tutto', word: 'automatico', sub: 'Un bot fatto su misura, solo per noi',
     features: [
@@ -169,27 +205,24 @@ export const HERO = {
 };
 
 export async function heroArt() {
-  const [logo, astro] = await load();
-  // ── 1: "Atterra su Endless" e la scheda del tuo account
+  const [logo, planet, desk] = await load();
+  // ── 1: la pillola, l'astronauta grande, "Atterra su Endless" e le cose in più
   const c1 = createCanvas(W, H), a = c1.getContext('2d');
   background(a);
-  topPill(a, logo, HERO.one.kicker, HERO.one.pill);
-  headline(a, HERO.one.text, HERO.one.word, 430);
-  subtitle(a, HERO.one.sub, 545);
-  const k1 = card(a, logo, 690, 590, 'Endless', 'Classifica stelle');
-  const rw = k1.w - 72, rx = k1.x + 36;
-  ghostRow(a, rx, k1.top, rw, 120, 1, '#7344e0');
-  starRow(a, rx, k1.top + 140, rw, 170, { n: 2, img: astro, title: 'Qui ci sei tu', text: 'Scrivi, gioca e scala la classifica', badge: '12.840', icon: 'star' });
-  ghostRow(a, rx, k1.top + 330, rw, 110, 3, '#159b74');
-  k1.done();
-  // ── 2: "Tutto automatico" e le cose che ci sono solo da noi
+  topPill(a, logo, HERO.one.kicker, HERO.one.pill, 70);
+  mascot(a, planet, 200, 230, 680, 460);
+  headline(a, HERO.one.text, HERO.one.word, 840);
+  subtitle(a, HERO.one.sub, 945);
+  chips(a, HERO.one.chips, 1050);
+  // ── 2: "Tutto automatico", la scheda con le cose che ci sono solo da noi e l'astronauta appoggiato sopra
   const c2 = createCanvas(W, H), b = c2.getContext('2d');
   background(b);
-  topPill(b, logo, HERO.two.kicker, HERO.two.pill);
-  headline(b, HERO.two.text, HERO.two.word, 430);
-  subtitle(b, HERO.two.sub, 545);
-  const k2 = card(b, logo, 680, 620, 'Solo su Endless', '4 cose mai viste');
+  topPill(b, logo, HERO.two.kicker, HERO.two.pill, 70);
+  headline(b, HERO.two.text, HERO.two.word, 345);
+  subtitle(b, HERO.two.sub, 450);
+  const k2 = card(b, logo, 690, 620, 'Solo su Endless', null);
   HERO.two.features.forEach((f, i) => featureRow(b, k2.x + 36, k2.top + i * 112, k2.w - 72, 100, f, f.hot));
   k2.done();
+  mascot(b, desk, 720, 500, 300, 230, false);
   return [c1.toBuffer('image/png'), c2.toBuffer('image/png')];
 }

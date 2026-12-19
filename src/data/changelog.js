@@ -7,6 +7,14 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-descrizione-mix',
+    date: '2026-12-19',
+    title: 'Descrizione partnership: torna l\'astronauta',
+    items: [
+      { icon: 'sparkle', title: 'Il meglio delle due', text: 'Titolo da poster con l\'astronauta grande, le cose in più e la scheda "Solo su Endless".' },
+    ],
+  },
+  {
     id: '2026-12-19-descrizione-poster',
     date: '2026-12-19',
     title: 'Descrizione partnership rifatta',
