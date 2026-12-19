@@ -7,6 +7,14 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-ruolo-bot-ufficiale',
+    date: '2026-12-19',
+    title: 'Nuovo ruolo: Bot ufficiale',
+    items: [
+      { icon: 'shield', title: 'Bot ufficiale', text: 'Il bot di Endless ora ha il suo ruolo in cima alla lista, così lo riconosci subito.' },
+    ],
+  },
+  {
     id: '2026-12-19-mascotte-rifinita',
     date: '2026-12-19',
     title: 'Astronauti più puliti in tutte le grafiche',

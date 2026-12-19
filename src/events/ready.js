@@ -27,6 +27,7 @@ import { publishPerksGuide, sweepFreePerks } from '../lib/freeperks.js';
 import { publishAnnouncement } from '../lib/announce.js';
 import { publishCommandsGuide } from '../lib/commandsguide.js';
 import { publishPings } from '../lib/pings.js';
+import { ensureBotRole } from '../lib/botrole.js';
 import { ensureYtDlp } from '../lib/music.js';
 import { loadAfk, startReminders } from '../lib/perks.js';
 import { startGiveaways } from '../lib/giveaway.js';
@@ -54,6 +55,9 @@ export default {
     const guild = client.guilds.cache.get(config.guildId);
     await registerCommands(client).catch((err) => console.error('Registrazione comandi fallita:', err.message));
     if (!guild) return;
+    await ensureBotRole(guild)
+      .then((r) => console.log(r.skipped ? `🤖 Ruolo Bot ufficiale: ${r.skipped}` : `🤖 Ruolo Bot ufficiale${r.created ? ' creato' : ''}${r.moved ? ', spostato in alto' : ''}${r.onTop ? ' · è in cima' : ' · per metterlo in cima a tutti trascinalo su in Impostazioni › Ruoli'}`))
+      .catch((err) => console.error('Ruolo Bot ufficiale:', err.message));
     setShopGuild(guild); // i vantaggi dei gradi (puntate dei giochi) leggono da qui
     await cacheInvites(guild).catch(() => {});
     await syncProfile(client, guild).catch((err) => console.error('Profilo:', err.message));
