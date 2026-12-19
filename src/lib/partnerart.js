@@ -45,7 +45,7 @@ function wave(g) {
 export const VERSION = 'v4'; // cambia se cambia il disegno: il messaggio nel canale si aggiorna
 export const BAR_TEXT = 'Sali a bordo con noi!';
 
-export async function partnerArt({ since = 2022 } = {}) {
+export async function partnerArt({ since = 2022, features = FEATURES, title = 'Cosa trovi su Endless', bar = BAR_TEXT } = {}) {
   const [a, b, astro] = await Promise.all([loadImage(base(1)), loadImage(base(2)), loadImage(ASTRO)]);
 
   // ── immagine 1: la parte alta della card
@@ -69,9 +69,9 @@ export async function partnerArt({ since = 2022 } = {}) {
   g.fillStyle = CARD; rr(g, X, 442, W, 400, R); g.fill();
 
   const inX = X + 20, inW = CW - 20;
-  g.fillStyle = WHITE; fit(g, 'Cosa trovi su Endless', inW, 22, 'MontX'); g.fillText('Cosa trovi su Endless', inX, 478);
+  g.fillStyle = WHITE; fit(g, title, inW, 22, 'MontX'); g.fillText(title, inX, 478);
   const th = 40, gap = 7;
-  FEATURES.forEach((f, i) => {
+  features.forEach((f, i) => {
     const y = 491 + i * (th + gap);
     g.fillStyle = WHITE; rr(g, inX, y, inW, th, th / 2); g.fill();
     const cx = inX + 5 + 15, cy = y + th / 2;
@@ -96,7 +96,7 @@ export async function partnerArt({ since = 2022 } = {}) {
   const c2 = createCanvas(b.width, b.height), h = c2.getContext('2d');
   h.drawImage(b, 0, 0);
     h.fillStyle = CARD; rr(h, X, -400, W, 445, R); h.fill();
-  const line = BAR_TEXT;
+  const line = bar;
   h.textAlign = 'center'; h.fillStyle = WHITE; fit(h, line, W - 40, 25, 'MontX'); h.fillText(line, X + W / 2, 30);
 
   return [c1.toBuffer('image/png'), c2.toBuffer('image/png')];
