@@ -7,6 +7,14 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-descrizione-ticket',
+    date: '2026-12-19',
+    title: 'Descrizione nuova anche nei ticket',
+    items: [
+      { icon: 'ticket', title: 'Ticket partnership', text: 'Nei ticket partnership già aperti la descrizione vecchia è stata sostituita da quella nuova.' },
+    ],
+  },
+  {
     id: '2026-12-19-descrizione-testo',
     date: '2026-12-19',
     title: 'La descrizione nuova è nel canale descrizione',

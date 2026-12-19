@@ -612,3 +612,21 @@ export async function publishDescriptionText(guild) {
   await saveFile('meta/partner-descrizione-testo', Buffer.from(JSON.stringify({ messageId: msg.id, channel: channel.id, version })));
   return { published: true, edited: Boolean(old), channel: channel.name };
 }
+
+// Nei ticket partnership ancora aperti: la descrizione mandata all'apertura si
+// aggiorna sul posto con quella attuale (nessun messaggio nuovo, niente cancellato).
+export async function refreshTicketDescriptions(guild) {
+  const text = (await ourDescription(guild)).slice(0, 2000);
+  const rows = await all("SELECT channel_id FROM tickets WHERE status = 'open' AND type = 'partnership' AND channel_id IS NOT NULL");
+  let updated = 0;
+  for (const { channel_id: id } of rows) {
+    const channel = guild.channels.cache.get(id) ?? (await guild.channels.fetch(id).catch(() => null));
+    if (!channel?.messages) continue;
+    const msgs = await channel.messages.fetch({ after: channel.id, limit: 30 }).catch(() => null);
+    const old = msgs?.find((m) => m.author.id === guild.client.user.id
+      && m.components?.some((row) => row.components?.some((c) => c.customId === 'partner:copy:0')));
+    if (!old || old.content === text) continue;
+    await old.edit({ content: text, allowedMentions: { parse: [] } }).then(() => updated++).catch(() => {});
+  }
+  return updated;
+}
