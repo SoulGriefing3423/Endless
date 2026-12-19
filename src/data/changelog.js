@@ -7,6 +7,14 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-descrizione-poster',
+    date: '2026-12-19',
+    title: 'Descrizione partnership rifatta',
+    items: [
+      { icon: 'sparkle', title: 'Impaginazione da poster', text: 'Titolo grande con la parola in evidenza, sottotitolo e una scheda che galleggia: "Atterra su Endless" e "Tutto automatico".' },
+    ],
+  },
+  {
     id: '2026-12-19-descrizione-moderna',
     date: '2026-12-19',
     title: 'Nuova descrizione per le partnership',

@@ -42,7 +42,7 @@ function wave(g) {
   }
 }
 
-export const VERSION = 'v5'; // cambia se cambia il disegno: il messaggio nel canale si aggiorna
+export const VERSION = 'v6'; // cambia se cambia il disegno: il messaggio nel canale si aggiorna
 export const BAR_TEXT = 'Sali a bordo con noi!';
 
 export async function partnerArt({ since = 2022, features = FEATURES, title = 'Cosa trovi su Endless', bar = BAR_TEXT } = {}) {
@@ -102,36 +102,7 @@ export async function partnerArt({ since = 2022, features = FEATURES, title = 'C
   return [c1.toBuffer('image/png'), c2.toBuffer('image/png')];
 }
 
-// ─── Stile nuovo (dicembre 2026): come le schede del bot, scure e verticali ──
-// Due immagini: la copertina con l'astronauta e "Solo su Endless" con le cose
-// che negli altri server non ci sono.
-const BLUE2 = ['#6f7bff', '#4752e0'];
-export const MODERN = {
-  cover: { kicker: '#Atterra con stile', icon: 'sparkle', mascot: 'pianeta', colors: BLUE2, lines: ['Community italiana · dal 2022', 'Un server così non l\'hai mai visto!'] },
-  info: {
-    colors: BLUE2, heading: 'SOLO SU ENDLESS',
-    rows: [
-      { icon: 'bars', colors: BLUE2, title: 'Dashboard tua', text: 'Livello, stelle e streak sul nostro sito' },
-      { icon: 'sparkle', colors: ['#a77bff', '#7344e0'], title: 'Bot su misura', text: 'Ticket, partnership e livelli in automatico' },
-      { icon: 'flame', colors: ['#ffb03a', '#ff3d6e'], title: 'Streak e premi', text: 'Stelle ogni giorno e gradi da sbloccare' },
-      { icon: 'lock', colors: ['#2fd5a0', '#159b74'], title: 'Club privati', text: 'Chat e vocale solo per te e i tuoi amici' },
-    ],
-    factsHeading: 'E IN PIÙ',
-    facts: [
-      { icon: 'dice', colors: ['#2fd5a0', '#159b74'], text: 'Minigiochi per vincere le stelle' },
-      { icon: 'star', colors: ['#ffe08a', '#e09a1f'], text: 'Livelli con premi veri' },
-      { icon: 'mic', colors: ['#7fd0ff', '#3498db'], text: 'Vocali tue, create al volo' },
-      { icon: 'gift', colors: ['#ff8fb1', '#e0457b'], text: 'Eventi, anche con Nitro in palio' },
-    ],
-    footer: 'Ti aspettiamo a bordo!',
-  },
-};
-
-export async function modernPartnerArt(guild = null) {
-  const { verticalCover, verticalInfo } = await import('./cards.js');
-  const logo = guild?.iconURL?.({ extension: 'png', size: 256 }) ?? null;
-  return Promise.all([verticalCover({ ...MODERN.cover, logo }), verticalInfo(MODERN.info)]);
-}
+// ─── Impaginazione "da poster" (dicembre 2026): vedi partnerhero.js ──────
 
 // ─── Dove escono ──────────────────────────────────────────────────────────
 // Nel canale della descrizione: un messaggio nuovo, una volta sola (non si
@@ -139,8 +110,9 @@ export async function modernPartnerArt(guild = null) {
 // con il numero di membri sempre aggiornato (si rifanno al massimo ogni ora).
 
 let cache = null;
-export async function partnerArtImages(guild = null) {
-  cache ??= modernPartnerArt(guild);
+export async function partnerArtImages() {
+  const { heroArt } = await import('./partnerhero.js');
+  cache ??= heroArt();
   return cache;
 }
 

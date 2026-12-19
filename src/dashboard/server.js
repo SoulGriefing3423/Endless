@@ -223,7 +223,7 @@ export function startDashboard(client) {
       // Le immagini della descrizione partnership: link fissi da mettere nel testo.
       if (url.pathname === '/partner/1.png' || url.pathname === '/partner/2.png') {
         const { partnerArtImages } = await import('../lib/partnerart.js');
-        const images = await partnerArtImages(client.guilds?.cache.get(config.guildId));
+        const images = await partnerArtImages();
         return send(res, 200, images[url.pathname === '/partner/1.png' ? 0 : 1], { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' });
       }
       // Cosa il bot ha preso da Sputnik Ticket (dati pubblici del suo profilo) e com'è andata.
