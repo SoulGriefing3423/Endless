@@ -1,7 +1,7 @@
 import { Events } from 'discord.js';
 import { registerCommands } from '../lib/registerCommands.js';
 import { setupJail, startJailTimer } from '../lib/jail.js';
-import { publishChangelog } from '../lib/changelog.js';
+import { fixTruncatedChangelog, publishChangelog } from '../lib/changelog.js';
 import { cacheInvites, captureTemplate, welcomeChannel } from '../lib/welcome.js';
 import { getSettings } from '../lib/settings.js';
 import { loadFile } from '../lib/db.js';
@@ -192,6 +192,9 @@ export default {
       .catch((err) => console.error('Annuncio:', err.message));
 
     // Changelog: le novità di questo aggiornamento (solo quelle non ancora pubblicate).
+    await fixTruncatedChangelog(guild)
+      .then((r) => !r.skipped && console.log(`📝 Changelog: ${r.fixed} novità rifatte con il testo intero`))
+      .catch((err) => console.error('Changelog (testo intero):', err.message));
     await publishChangelog(guild)
       .then((r) => console.log(r.skipped ? `📝 Changelog: ${r.skipped}` : `📝 Changelog: ${r.published} novità pubblicate in #${r.channel}`))
       .catch((err) => console.error('Changelog:', err.message));

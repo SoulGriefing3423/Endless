@@ -1002,17 +1002,28 @@ export async function verticalCover({ logo, title, kicker, icon: kind = 'sparkle
 // { heading?, rows?, factsHeading?, facts?: [{ icon, colors, title?, text, tag?: { text, colors, dark? } }], stepsHeading?, steps?, footer?, colors }
 export async function verticalInfo({
   rows = [], footer = null, heading = null, steps = null, stepsHeading = 'COME FUNZIONA',
-  facts = null, factsHeading = null, tiers = null, colors = ['#6f7bff', '#4752e0'],
+  facts = null, factsHeading = null, tiers = null, colors = ['#6f7bff', '#4752e0'], factLines = 2,
 }) {
   const W = VW, H = VH, X = 60, R = W - 60;
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
   background(ctx, W, H, { grid: true, beam: false, tint: rgbOf(colors[0]) });
   glowAt(ctx, W, H, 700, rgbOf(colors[1]), 0.3);
   const list = rows.slice(0, 6), info = (facts ?? []).slice(0, 6), steps3 = (steps ?? []).slice(0, 3);
-  const gap = 26, top = heading ? 160 : 60, footH = footer ? 150 : 60, stepsH = steps3.length ? 250 : 0;
+  const gap = 26, footH = footer ? 150 : 60, stepsH = steps3.length ? 250 : 0;
+  let top = heading ? 160 : 60;
   if (heading) {
     ctx.textAlign = 'center'; ctx.fillStyle = colors[0];
-    ctx.fillText(shrinkText(ctx, heading, W - 160, 60, 36, 'MontX'), W / 2, 115); ctx.textAlign = 'left';
+    ctx.font = '44px MontX';
+    if (ctx.measureText(heading).width <= W - 160) ctx.fillText(shrinkText(ctx, heading, W - 160, 60, 44, 'MontX'), W / 2, 115);
+    else {
+      // titolo lungo: su due righe invece di tagliarlo
+      ctx.font = '48px MontX';
+      const two = wrapLines(ctx, heading, W - 160);
+      const lines = two.length > 2 ? [two[0], fit(ctx, two.slice(1).join(' '), W - 160)] : two;
+      lines.forEach((l, k) => ctx.fillText(l, W / 2, 100 + k * 62));
+      top = 210;
+    }
+    ctx.textAlign = 'left';
   }
   const subHeading = (text, y) => {
     ctx.textAlign = 'center'; ctx.fillStyle = dim(0.5); ctx.font = '30px MontX'; ctx.fillText(text, W / 2, y); ctx.textAlign = 'left';
@@ -1024,8 +1035,8 @@ export async function verticalInfo({
   const fSize = alone ? 38 : 34, fLine = alone ? 50 : 44, fIcon = alone ? 84 : 64, fX = X + 30, fTx = fX + fIcon + 28, fTw = R - 30 - fTx;
   ctx.font = `${fSize}px InterM`;
   const fRows = info.map((f) => {
-    const all = wrapLines(ctx, f.text ?? '', fTw); const lines = all.slice(0, 2);
-    if (all.length > 2) lines[1] = fit(ctx, `${lines[1]}…`, fTw);
+    const all = wrapLines(ctx, f.text ?? '', fTw); const lines = all.slice(0, factLines);
+    if (all.length > factLines) lines[factLines - 1] = fit(ctx, `${lines[factLines - 1]}…`, fTw);
     const tH = f.title ? fSize + 22 : 0;
     return { ...f, lines, tH, h: Math.max(fIcon + 36, tH + lines.length * fLine + (f.title ? 64 : 40)) };
   });

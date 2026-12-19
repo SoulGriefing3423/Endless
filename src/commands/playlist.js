@@ -62,7 +62,7 @@ export default {
       return ok(interaction, `In coda **${r.added} canzoni** da **${name}**.${r.skipped ? `\n-# ${r.skipped} non ci stavano: la coda è piena.` : ''}`);
     } catch (err) {
       if (!(err instanceof Oops)) console.error('/playlist:', err.message);
-      return fail(interaction, err instanceof Oops ? err.message : 'Qualcosa è andato storto, riprova.');
+      return fail(interaction, err instanceof Oops ? err.message + (err.detail && isTester(interaction.member) ? `\n-# Dettaglio tecnico (lo vedi solo tu): \`${err.detail.replace(/`/g, "'")}\`` : '') : 'Qualcosa è andato storto, riprova.');
     }
   },
 };

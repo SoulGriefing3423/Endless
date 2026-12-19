@@ -1,6 +1,7 @@
 // /play: cerca su YouTube (nome o link, anche playlist) e suona nella tua vocale.
 import { MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { Oops, play } from '../lib/music.js';
+import { isTester } from '../lib/testmode.js';
 import { fail, ok } from '../lib/commandUtils.js';
 import { musicClock } from '../lib/cards.js';
 
@@ -16,7 +17,7 @@ export default {
       return ok(interaction, `${r.now ? 'Ora suona' : `In coda (n° ${r.position})`}: **${r.first.title}** · ${musicClock(r.first.duration)}${extra}`);
     } catch (err) {
       if (!(err instanceof Oops)) console.error('/play:', err.message);
-      return fail(interaction, err instanceof Oops ? err.message : 'Qualcosa è andato storto, riprova.');
+      return fail(interaction, err instanceof Oops ? err.message + (err.detail && isTester(interaction.member) ? `\n-# Dettaglio tecnico (lo vedi solo tu): \`${err.detail.replace(/`/g, "'")}\`` : '') : 'Qualcosa è andato storto, riprova.');
     }
   },
 };

@@ -19,7 +19,7 @@ export default {
       return ok(interaction, `${r.now ? 'Ora suona' : 'È la prossima'}: **${r.first.title}** · ${musicClock(r.first.duration)}`);
     } catch (err) {
       if (!(err instanceof Oops)) console.error('/playnext:', err.message);
-      return fail(interaction, err instanceof Oops ? err.message : 'Qualcosa è andato storto, riprova.');
+      return fail(interaction, err instanceof Oops ? err.message + (err.detail && isTester(interaction.member) ? `\n-# Dettaglio tecnico (lo vedi solo tu): \`${err.detail.replace(/`/g, "'")}\`` : '') : 'Qualcosa è andato storto, riprova.');
     }
   },
 };

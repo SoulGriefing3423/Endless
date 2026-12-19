@@ -29,8 +29,15 @@ const BIN = path.join(BIN_DIR, 'yt-dlp');
 const COOKIES = path.join(ROOT, 'data', 'yt-cookies.txt');
 const MUSIC = ['#ff5f6d', '#c2185b'];
 
-// Errore con un testo da mostrare all'utente così com'è.
-export class Oops extends Error {}
+// Errore con un testo da mostrare all'utente così com'è (detail: il motivo tecnico, solo per l'owner).
+export class Oops extends Error {
+  constructor(message, detail = null) { super(message); this.detail = detail; }
+}
+// La riga utile di un errore di yt-dlp (quella con ERROR, se c'è).
+export const errLine = (text = '') => {
+  const lines = String(text).split('\n').map((l) => l.trim()).filter(Boolean);
+  return (lines.find((l) => /ERROR/.test(l)) ?? lines.at(-1) ?? '').slice(0, 300);
+};
 
 const MAX_QUEUE = 100;
 const MAX_PLAYLIST = 50;
@@ -112,13 +119,13 @@ export async function resolve(query, member) {
   if (isUrl && !playlist) args.push('--no-playlist');
   args.push(isUrl ? q : `ytsearch5:${q}`);
   let info; let warn = '';
-  try { const r = await ytdlp(args); warn = r.err; info = JSON.parse(r.out); } catch (err) { throw new Oops(explain(err.message)); }
+  try { const r = await ytdlp(args); warn = r.err; info = JSON.parse(r.out); } catch (err) { console.error('Musica (ricerca):', errLine(err.message)); throw new Oops(explain(err.message), errLine(err.message)); }
   let list = info.entries ? info.entries.filter(Boolean) : [info];
   if (!isUrl) list = list.slice(0, 5); // la ricerca: il primo risultato adatto
   const ok = (v) => v?.id && v.live_status !== 'is_live' && v.live_status !== 'is_upcoming' && !(Number(v.duration) > MAX_SECONDS);
   const good = list.filter(ok);
   // la ricerca può "riuscire" vuota quando YouTube risponde con un errore
-  if (!good.length && /ERROR/.test(warn)) { console.error('Musica (ricerca):', warn.split('\n').find((l) => l.includes('ERROR'))?.slice(0, 300)); throw new Oops(explain(warn)); }
+  if (!good.length && /ERROR/.test(warn)) { console.error('Musica (ricerca):', errLine(warn)); throw new Oops(explain(warn), errLine(warn)); }
   const tracks = (isUrl ? good : good.slice(0, 1)).map((v) => toTrack(v, member));
   return { tracks, skipped: isUrl ? list.length - good.length : 0, playlist: playlist ? info.title ?? 'Playlist' : null };
 }

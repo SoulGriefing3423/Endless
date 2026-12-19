@@ -7,6 +7,15 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-19-changelog-intero',
+    date: '2026-12-19',
+    title: 'Novità leggibili per intero',
+    items: [
+      { icon: 'doc', title: 'Niente più testo tagliato', text: 'Nel changelog ogni novità si legge tutta, anche quando è lunga; i titoli lunghi vanno su due righe.' },
+      { icon: 'check', title: 'Anche quelle vecchie', text: 'Le novità già pubblicate con il testo tagliato sono state sistemate al loro posto.' },
+    ],
+  },
+  {
     id: '2026-12-19-invia-partner',
     date: '2026-12-19',
     title: 'Partnership in un attimo per i Partner Manager',
