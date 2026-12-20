@@ -300,6 +300,8 @@ export async function weeklyStatus(guild) {
       xp: (JSON.parse((await loadFile(f.name))?.toString() ?? '[]')).map((t) => t.xp),
     }))),
     ruoliDatiPrima: guild ? await roleGrants(guild) : null,
+    // i ruoli che fanno contare qualcuno come staff (esclusi dalla classifica), con quante persone li hanno
+    ruoliStaff: guild ? guild.roles.cache.filter((r) => STAFF_RE.test(r.name) || r.permissions.has(P.Administrator)).map((r) => `${r.name}: ${r.members.size}${r.permissions.has(P.Administrator) ? ' (admin)' : ''}`) : null,
     esclusi: day ? (JSON.parse((await loadFile(`classifica-esclusi/${day}.json`))?.toString() ?? 'null') ?? 'non salvati (settimana chiusa prima di questo controllo)')?.map?.((x) => ({ xp: x.xp, perche: x.perche })) ?? 'non salvati' : null,
     registro: guild ? await auditSummary(guild, meta, saved) : null,
     // canali che potrebbero essere quello della classifica (solo i nomi)
