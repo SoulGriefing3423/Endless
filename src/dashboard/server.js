@@ -263,6 +263,13 @@ export function startDashboard(client) {
       if (url.pathname === '/version') {
         return send(res, 200, `${(process.env.RENDER_GIT_COMMIT ?? 'locale').slice(0, 7)} · ${client.isReady?.() ? 'online' : 'avvio in corso'}`, { 'Cache-Control': 'no-store' });
       }
+      // Foglio con le emoji del server (per scegliere quali togliere).
+      if (url.pathname === '/stato/emoji.png') {
+        const { emojiSheet } = await import('../lib/emojimove.js');
+        const guild = client.guilds?.cache?.get(config.guildId);
+        if (!guild) return send(res, 503, 'avvio in corso');
+        return send(res, 200, await emojiSheet(guild), { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+      }
       // Stato della classifica settimanale (solo numeri, niente nomi).
       if (url.pathname === '/stato/classifica') {
         const { weeklyStatus } = await import('../lib/weekly.js');

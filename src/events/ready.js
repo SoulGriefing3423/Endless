@@ -17,6 +17,7 @@ import { loadOpenTickets, publishTicketPanel, startTicketTimer } from '../lib/ti
 import { descriptionChannel, publishDescription, publishDescriptionText, publishRequirements, refreshTicketDescriptions, startPartnerTimer } from '../lib/partners.js';
 import { startWeeklyTimer } from '../lib/weekly.js';
 import { startBumpTimer } from '../lib/bump.js';
+import { copyEmojisToApp, deleteChosenEmojis, loadEmojiMap } from '../lib/emojimove.js';
 import { startStreakTimer } from '../lib/streak.js';
 import { startTempVoice } from '../lib/tempvoice.js';
 import { publishAccountPanel } from '../lib/account.js';
@@ -44,6 +45,8 @@ export default {
   once: true,
   async execute(client) {
     console.log(`✅ Online come ${client.user.tag}`);
+    // le emoji copiate sul bot sostituiscono quelle del server nei testi del bot
+    await loadEmojiMap().then((n) => n && console.log(`😀 Emoji del bot in uso: ${n}`)).catch((err) => console.error('Emoji (mappa):', err.message));
     startJailTimer(client);
     startVoiceXp(client, config.guildId);
     startTicketTimer(client, config.guildId);
@@ -65,6 +68,14 @@ export default {
     scheduleMemberCount(guild); // vocale "Membri N" sempre col numero giusto
     setShopGuild(guild); // i vantaggi dei gradi (puntate dei giochi) leggono da qui
     await cacheInvites(guild).catch(() => {});
+    if (getSettings('emojiMove').copy) {
+      await copyEmojisToApp(client, guild)
+        .then((r) => console.log(`😀 Emoji copiate sul bot: ${r.copied} nuove, ${r.onBot}/${r.total} in tutto${r.failed ? `, ${r.failed} non riuscite` : ''}`))
+        .catch((err) => console.error('Emoji (copia):', err.message));
+      await deleteChosenEmojis(guild)
+        .then((r) => r.deleted && console.log(`😀 Emoji tolte dal server: ${r.deleted}${r.missing?.length ? ` (senza copia, lasciate: ${r.missing.join(', ')})` : ''}`))
+        .catch((err) => console.error('Emoji (pulizia):', err.message));
+    }
     await syncProfile(client, guild).catch((err) => console.error('Profilo:', err.message));
     await setBannerLogo(guild.iconURL({ extension: 'png', size: 256 })).catch(() => {});
     await syncEmojis(client)

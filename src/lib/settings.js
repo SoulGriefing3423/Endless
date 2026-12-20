@@ -282,6 +282,9 @@ export const DEFAULTS = {
 
   botRole: { id: null }, // ruolo "Bot ufficiale" (creato dal bot all'avvio)
 
+  // Emoji del server copiate sul bot; `delete`: i nomi da togliere dal server (scelti dall'owner).
+  emojiMove: { copy: true, delete: [] },
+
   // "wlc" in general: tre reazioni al messaggio (emoji del server, cercate per nome).
   wlc: {
     enabled: true,

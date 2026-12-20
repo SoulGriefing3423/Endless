@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { loadFile, saveFile } from './db.js';
 import { dashboardUrl } from '../dashboard/server.js';
+import { remap } from './emojimove.js';
 
 export const PROFILE_NAME = 'Sputnik | Endless';
 const SOURCE_BOT = '1252531374406238320'; // Sputnik Ticket#6974, la mascotte
@@ -17,7 +18,7 @@ const BANNER_FILE = fileURLToPath(new URL('../../assets/sputnik/banner.gif', imp
 
 // Come quella di Sputnik Ticket: righe corte, emoji del server, parole in grassetto.
 // owner = il tag dell'owner del server (es. "@nome"), letto da Discord a ogni avvio.
-const description = (owner) => [
+const description = (owner) => remap([
   '<:ES_Endless:1065062748569993317> **Sputnik | Endless**',
   '<:ES_Verified:1205275977828012103> **Official Endless Bot**',
   ...(owner ? [`<a:ES_Developer:1206029813446484039> **${owner}**`] : []),
@@ -26,7 +27,7 @@ const description = (owner) => [
   '⭐ **Livelli e stelle** · 🎰 **Giochi** · 🔊 **Vocali**',
   '',
   `🌐 ${dashboardUrl()}`,
-].join('\n');
+].join('\n'));
 
 const readJson = async (key) => JSON.parse((await loadFile(key))?.toString() ?? 'null');
 const download = async (url) => {
