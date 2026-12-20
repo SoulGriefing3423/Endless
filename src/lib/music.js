@@ -22,6 +22,9 @@ import path from 'node:path';
 import { musicCard, musicClock, verticalInfo } from './cards.js';
 import { hasTier } from './shop.js';
 import { isTester } from './testmode.js';
+import ffmpegPath from 'ffmpeg-static';
+
+const FFMPEG = process.env.FFMPEG_PATH || ffmpegPath || 'ffmpeg';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const BIN_DIR = path.join(ROOT, 'data', 'bin');
@@ -148,10 +151,19 @@ const toTrack = (v, member) => ({
 });
 
 // Restituisce { tracks, skipped } oppure lancia un errore con un testo leggibile.
+// Se YouTube blocca il server, la canzone si cerca su SoundCloud.
 export async function resolve(query, member) {
   const q = query.trim();
   const isUrl = /^https?:\/\//i.test(q);
-  if (isUrl && !YT.test(q)) throw new Oops('Per ora suono solo da YouTube: incolla un link di YouTube o scrivi il nome della canzone.');
+  if (isUrl && SC.test(q)) return resolveSoundCloud(q, member, { direct: true });
+  if (isUrl && !YT.test(q)) throw new Oops('Incolla un link di YouTube o SoundCloud, oppure scrivi il nome della canzone.');
+  if (!youtubeBlocked()) {
+    try { return await resolveYoutube(q, member, isUrl); } catch (err) { if (!err.blocked) throw err; markBlocked(); }
+  }
+  return resolveSoundCloud(q, member, { isUrl });
+}
+
+async function resolveYoutube(q, member, isUrl) {
   const playlist = isUrl && /[?&]list=/.test(q) && !/[?&]v=|youtu\.be\//.test(q);
   const args = ['-J', '--flat-playlist', '--playlist-end', String(MAX_PLAYLIST)];
   if (isUrl && !playlist) args.push('--no-playlist');
@@ -159,20 +171,85 @@ export async function resolve(query, member) {
   args.push(isUrl ? q : `ytsearch5:${q}`);
   let info; let warn = '';
   const tech = (text) => `${errLine(text)} · ${cookieStatus()} · client: ${clientsInUse()}`;
+  const fail = (text) => {
+    console.error('Musica (ricerca):', tech(text));
+    return Object.assign(new Oops(explain(text), tech(text)), { blocked: BLOCK_RE.test(errLine(text) || text) });
+  };
   try {
-    let r;
-    // se YouTube non risponde si riprova subito una volta, con altri client
-    try { r = await ytdlp(args); } catch (err) { if (!/timed out/.test(err.message)) throw err; r = await ytdlp(args); }
+    const r = await ytdlp(args, 30_000);
     warn = r.err; info = JSON.parse(r.out);
-  } catch (err) { console.error('Musica (ricerca):', tech(err.message)); throw new Oops(explain(err.message), tech(err.message)); }
+  } catch (err) { throw fail(err.message); }
   let list = info.entries ? info.entries.filter(Boolean) : [info];
   if (!isUrl) list = list.slice(0, 5); // la ricerca: il primo risultato adatto
   const ok = (v) => v?.id && v.live_status !== 'is_live' && v.live_status !== 'is_upcoming' && !(Number(v.duration) > MAX_SECONDS);
   const good = list.filter(ok);
   // la ricerca può "riuscire" vuota quando YouTube risponde con un errore
-  if (!good.length && /ERROR/.test(warn)) { console.error('Musica (ricerca):', tech(warn)); throw new Oops(explain(warn), tech(warn)); }
+  if (!good.length && /ERROR/.test(warn)) throw fail(warn);
   const tracks = (isUrl ? good : good.slice(0, 1)).map((v) => toTrack(v, member));
   return { tracks, skipped: isUrl ? list.length - good.length : 0, playlist: playlist ? info.title ?? 'Playlist' : null };
+}
+
+// ─── Ripiego su SoundCloud ────────────────────────────────────────────────
+// Da Render YouTube a volte blocca il server (anche con i cookie). Quando succede
+// il bot lo ricorda per 30 minuti e nel frattempo cerca le canzoni su SoundCloud.
+
+const SC = /^https?:\/\/(www\.|m\.|on\.)?soundcloud\.com\//i;
+const BLOCK_RE = /failed to extract any player response|confirm you.?re not a bot|sign in to confirm|timed out|HTTP Error 403|HTTP Error 429/i;
+let ytBlockedUntil = 0;
+export const youtubeBlocked = () => Date.now() < ytBlockedUntil;
+const markBlocked = () => { ytBlockedUntil = Date.now() + 30 * 60_000; };
+export const isSoundCloud = (t) => t?.source === 'sc' || SC.test(t?.url ?? '');
+
+// Il titolo di un video di YouTube senza passare dal lettore (che è quello bloccato).
+async function youtubeTitle(url) {
+  const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (!res?.ok) return null;
+  const j = await res.json().catch(() => null);
+  return j?.title ? { title: j.title, author: j.author_name ?? '' } : null;
+}
+
+// Toglie dal titolo le parti che su SoundCloud non ci sono ("(Official Video)", "[Lyrics]"…).
+const cleanTitle = (t) => String(t ?? '')
+  .replace(/[([][^)\]]*(official|video|lyric|testo|audio|visuali[sz]er|clip|hd|4k|mv)[^)\]]*[)\]]/gi, '')
+  .replace(/\s*[|｜].*$/, '').replace(/\s{2,}/g, ' ').trim();
+
+const scTrack = (v, member) => ({
+  id: `sc-${v.id}`, title: v.title ?? 'Senza titolo', author: `${v.uploader ?? 'SoundCloud'} · SoundCloud`, duration: Number(v.duration) || 0,
+  url: v.webpage_url ?? v.original_url ?? v.url, thumb: v.thumbnail ?? null, by: member?.displayName, byId: member?.id, source: 'sc',
+});
+
+// Il primo risultato adatto su SoundCloud (niente anteprime da 30 secondi né tracce troppo lunghe).
+async function soundcloudSearch(text, member) {
+  const r = await ytdlp(['-J', `scsearch3:${text}`], 40_000);
+  const info = JSON.parse(r.out);
+  const list = (info.entries ?? [info]).filter(Boolean);
+  const v = list.find((x) => Number(x.duration) > 35 && Number(x.duration) <= MAX_SECONDS) ?? null;
+  return v ? scTrack(v, member) : null;
+}
+
+async function resolveSoundCloud(q, member, { isUrl = false, direct = false } = {}) {
+  const tech = (text) => `SoundCloud: ${errLine(text)}`;
+  try {
+    if (direct) {
+      const r = await ytdlp(['-J', '--no-playlist', q], 40_000);
+      const v = JSON.parse(r.out);
+      return { tracks: [scTrack(v, member)], skipped: 0, playlist: null, via: 'soundcloud' };
+    }
+    let text = q;
+    if (isUrl) {
+      if (/[?&]list=/.test(q) && !/[?&]v=|youtu\.be\//.test(q)) throw new Oops('YouTube in questo momento blocca il bot e le playlist di YouTube non vanno: scrivi il nome della canzone.');
+      const yt = await youtubeTitle(q);
+      if (!yt) throw new Oops('YouTube in questo momento blocca il bot e non riesco a leggere quel link: scrivi il nome della canzone.');
+      text = yt.title;
+    }
+    const t = await soundcloudSearch(cleanTitle(text) || text, member);
+    if (!t) throw new Oops('YouTube in questo momento blocca il bot e su SoundCloud non ho trovato questa canzone.');
+    return { tracks: [t], skipped: 0, playlist: null, via: 'soundcloud' };
+  } catch (err) {
+    if (err instanceof Oops) throw err;
+    console.error('Musica (SoundCloud):', tech(err.message));
+    throw new Oops('Non riesco a trovare la canzone né su YouTube né su SoundCloud. Riprova tra poco.', tech(err.message));
+  }
 }
 
 // ─── Le sessioni (una per server) ─────────────────────────────────────────
@@ -227,8 +304,16 @@ async function connect(vc, fallbackText) {
   return s;
 }
 
-// Avvia yt-dlp per una canzone: l'audio esce già in Opus (WebM).
-function startStream(s, track) {
+// Avvia yt-dlp per una canzone: da YouTube l'audio esce già in Opus (WebM);
+// da SoundCloud passa da ffmpeg, che lo trasforma in Opus (Ogg) per Discord.
+async function startStream(s, track) {
+  if (!isSoundCloud(track) && youtubeBlocked()) {
+    // YouTube blocca il server: la stessa canzone da SoundCloud
+    const alt = await soundcloudSearch(cleanTitle(track.title) || track.title, null);
+    if (!alt) throw new Error('YouTube blocca il server e su SoundCloud non ho trovato questa canzone');
+    Object.assign(track, { url: alt.url, title: alt.title, author: alt.author, thumb: alt.thumb ?? track.thumb, duration: alt.duration || track.duration, source: 'sc' });
+  }
+  if (isSoundCloud(track)) return startSoundCloud(track);
   return ensureYtDlp().then((bin) => {
     const proc = spawn(bin, [...baseArgs(), '-f', 'bestaudio[ext=webm][acodec=opus]/bestaudio[acodec=opus]', '--no-part', '--quiet',
       '--http-chunk-size', '2M', '--retries', '5', '-o', '-', track.url], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -240,8 +325,33 @@ function startStream(s, track) {
     proc.stderr.on('data', (d) => { proc.err = (proc.err + d).slice(-4000); });
     proc.done = new Promise((r) => proc.on('close', (code) => r(code)));
     proc.on('error', (err) => { proc.err += err.message; buffer.end(); });
+    proc.inputType = StreamType.WebmOpus;
     return { proc, stream: buffer };
   });
+}
+
+async function startSoundCloud(track) {
+  const bin = await ensureYtDlp();
+  const yt = spawn(bin, ['--ignore-config', '--socket-timeout', '10', '-f', 'bestaudio[protocol=http]/bestaudio', '--no-part', '--quiet', '-o', '-', track.url],
+    { stdio: ['ignore', 'pipe', 'pipe'] });
+  const ff = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-c:a', 'libopus', '-b:a', '128k', '-ar', '48000', '-ac', '2', '-f', 'ogg', 'pipe:1'],
+    { stdio: ['pipe', 'pipe', 'pipe'] });
+  yt.stdout.pipe(ff.stdin);
+  for (const st of [yt.stdout, ff.stdin, ff.stdout]) st.on('error', () => {});
+  const buffer = new PassThrough({ highWaterMark: 16 * 1024 * 1024 });
+  buffer.on('error', () => {});
+  ff.stdout.pipe(buffer);
+  ff.err = '';
+  const add = (d) => { ff.err = (ff.err + d).slice(-4000); };
+  yt.stderr.on('data', add); ff.stderr.on('data', add);
+  const ytDone = new Promise((r) => yt.on('close', (code) => r(code)));
+  const ffDone = new Promise((r) => ff.on('close', (code) => r(code)));
+  ff.done = Promise.all([ytDone, ffDone]).then(([a, b]) => a || b);
+  for (const p of [yt, ff]) p.on('error', (err) => { add(err.message); buffer.end(); });
+  const kill = ff.kill.bind(ff);
+  ff.kill = (sig) => { if (yt.exitCode === null) yt.kill(sig); return kill(sig); };
+  ff.inputType = StreamType.OggOpus;
+  return { proc: ff, stream: buffer };
 }
 
 function killProc(s) {
@@ -271,7 +381,7 @@ async function playNext(s) {
     const { proc, stream } = await startStream(s, track);
     if (s.ended || s.current !== track) { proc.kill('SIGKILL'); return; }
     s.proc = proc;
-    s.player.play(createAudioResource(stream, { inputType: StreamType.WebmOpus, metadata: track }));
+    s.player.play(createAudioResource(stream, { inputType: proc.inputType ?? StreamType.WebmOpus, metadata: track }));
     s.startedAt = Date.now();
   } catch (err) {
     // yt-dlp non è partito: niente evento di fine, passiamo noi alla prossima
@@ -291,6 +401,14 @@ async function onEnd(s) {
   const played = s.startedAt ? Date.now() - s.startedAt : 0;
   if (track && !s.skipped && played < 5000) {
     const code = proc ? await Promise.race([proc.done, new Promise((r) => setTimeout(() => r(null), 3000))]) : 1;
+    const text = proc?.err || s.lastError || '';
+    if (code !== 0 && !isSoundCloud(track) && !track.triedSc && BLOCK_RE.test(errLine(text) || text)) {
+      // YouTube blocca il server: si riprova subito la stessa canzone da SoundCloud
+      markBlocked(); track.triedSc = true;
+      s.queue.unshift(track); s.dropCurrent = true; s.lastError = null;
+      await playNext(s);
+      return;
+    }
     if (code !== 0) {
       s.failures += 1;
       const why = explain(proc?.err || s.lastError || '');

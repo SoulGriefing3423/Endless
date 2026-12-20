@@ -7,6 +7,16 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-20-musica-soundcloud',
+    date: '2026-12-20',
+    title: 'La musica va anche quando YouTube fa i capricci',
+    items: [
+      { icon: 'music', title: 'Ripiego su SoundCloud', text: 'Se YouTube blocca il bot, la canzone si cerca da sola su SoundCloud e parte lo stesso.' },
+      { icon: 'link', title: 'Anche link di SoundCloud', text: 'Con /play ora puoi incollare anche un link di SoundCloud.' },
+      { icon: 'clock', title: 'Mai più in attesa', text: '/play risponde sempre: niente più "ci sta lavorando" infinito.' },
+    ],
+  },
+  {
     id: '2026-12-19-vocale-membri',
     date: '2026-12-19',
     title: 'Contatore dei membri automatico',
