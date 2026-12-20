@@ -7,6 +7,14 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-20-partner-ping-solo-se-presente',
+    date: '2026-12-20',
+    title: 'Partnership: il ping solo se c\'è',
+    items: [
+      { icon: 'bell', title: 'Niente ping aggiunti', text: 'Se nella descrizione non c\'è @everyone o @here, la partnership esce senza ping, anche dal livello 2.' },
+    ],
+  },
+  {
     id: '2026-12-20-partner-catene',
     date: '2026-12-20',
     title: 'Partnership: ora anche le catene',

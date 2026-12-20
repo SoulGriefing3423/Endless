@@ -65,7 +65,7 @@ export async function deskPayload(guild) {
       { icon: 'link', title: 'Invito', text: 'Deve funzionare e non scadere mai.' },
       { icon: 'shield', title: 'Server', text: 'Non già partner e niente NSFW.' },
       { icon: 'doc', title: 'Descrizione', text: 'Anche catene: ogni invito deve andare.' },
-      { icon: 'bell', title: 'Ping', text: `Da ${fmt(s.level2Members)} membri, il ping partnership.` },
+      { icon: 'bell', title: 'Ping', text: `Da ${fmt(s.level2Members)} membri, se nel testo c'è @everyone.` },
       { icon: 'users', title: 'Referente', text: 'Taggalo: gli arrivano gli avvisi.' },
     ],
     steps: ['Incolla la descrizione', 'Il bot controlla', 'Esce in partnership'],
@@ -129,13 +129,13 @@ export async function handleDeskMessage(message) {
   if (res.failed) return failed(res.result).then(() => null);
   await message.react('✅').catch(() => {});
   const { info, level } = res.result;
-  const ping = level === 2 && !row.test ? pingRole(guild) : null;
+  const ping = res.ping;
   const target = row.test ? message.channel : partnerChannel(guild);
   const notes = res.result.checks.filter((c) => !c.hard || c.text.startsWith('Catena di')).map((c) => `-# ${e.info} ${c.text}`);
   await message.reply(card(0x23a55a, [
     `## ${e.verificato} ${row.test ? '[PROVA] ' : ''}${info.name} · pubblicata`,
     `${e.attivita} **${fmt(info.members)}** membri · ${level === 2 ? e.corona : e.stella} **Livello ${level}**`,
-    `${e.campanella} Ping: ${ping ? `${ping}` : level === 2 ? 'ping partnership (ruolo non trovato)' : `nessuno (sotto ${fmt(getSettings('partners').level2Members)} membri)`}`,
+    `${e.campanella} Ping: ${ping ? `${ping}` : level === 2 ? (pingRole(guild) ? 'nessuno (nella descrizione non c\'era)' : 'nessuno (ruolo ping partnership non trovato)') : `nessuno (sotto ${fmt(getSettings('partners').level2Members)} membri)`}`,
     `${e.partner} Uscita in ${target} da ${member}${repId ? ` · referente <@${repId}>` : ''}`,
     ...notes,
   ], [

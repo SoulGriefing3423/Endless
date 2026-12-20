@@ -194,7 +194,9 @@ export async function checkRequest(guild, { invite, description, test = false })
     }
   }
   const level = levelFor(info.members);
-  if (/@(everyone|here)/.test(description ?? '')) {
+  if (!/@(everyone|here)/.test(description ?? '')) {
+    if (level === 2) add(true, 'Nella descrizione non c\'è @everyone o @here: esce senza ping', false);
+  } else {
     add(true, level === 2 ? 'Gli @everyone e @here diventano il ping partnership (livello 2)' : 'Gli @everyone e @here vengono tolti: livello 1, senza ping', false);
   }
   return { info, checks, level, pass: checks.every((c) => c.ok || !c.hard) };
@@ -208,7 +210,7 @@ export async function verificationPayload(guild, row, result) {
   const container = new ContainerBuilder().setAccentColor(pass ? 0x23a55a : 0xf23f43);
   const head = info
     ? [`## ${row.test ? '[PROVA] ' : ''}${info.name}`, `${e.attivita} **${fmt(info.members)}** membri · **${fmt(info.online)}** online`,
-      `${level === 2 ? e.corona : e.stella} **Livello ${level}** · ${level === 2 ? (ping ? `con ping ${ping}` : 'con ping') : 'senza ping'}`].join('\n')
+      `${level === 2 ? e.corona : e.stella} **Livello ${level}** · ${level === 2 && /@(everyone|here)/.test(row.description ?? '') ? (ping ? `con ping ${ping}` : 'con ping') : 'senza ping'}`].join('\n')
     : `## ${e.croce} Invito non valido`;
   if (info?.icon) container.addSectionComponents(new SectionBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(head)).setThumbnailAccessory(new ThumbnailBuilder().setURL(info.icon)));
   else container.addTextDisplayComponents(new TextDisplayBuilder().setContent(head));
@@ -264,19 +266,20 @@ function chunks(text, max = 2000) {
 
 // Il post come esce nel canale: gli @everyone e @here della loro descrizione
 // diventano il ping giusto per il livello (livello 2: ping partnership,
-// livello 1: niente). Se il ping non c'era nel testo, al livello 2 va in fondo.
+// livello 1: niente). Se nel testo non c'era nessun ping, non se ne aggiunge
+// nessuno, neanche al livello 2.
 export function buildPost(guild, row, level, manager, { ping = level === 2 ? pingRole(guild) : null } = {}) {
   const swap = ping ? `${ping}` : '';
   let first = true; // un ping solo: il primo diventa il ruolo, gli altri spariscono
   let text = String(row.description ?? '').replace(/@(everyone|here)/g, () => (first && swap ? ((first = false), swap) : ''));
   text = text.replace(/(\S)[ \t]{2,}(?=\S)/g, '$1 ').replace(/[ \t]+$/gm, '');
-  const inline = ping && text.includes(swap);
-  const footer = `\n\n-# ${e.partner} Partnership di livello ${level} · Partner Manager ${manager}${ping && !inline ? `\n${ping}` : ''}`;
+  const used = ping && text.includes(swap) ? ping : null; // il ping c'è solo se era già nella loro descrizione
+  const footer = `\n\n-# ${e.partner} Partnership di livello ${level} · Partner Manager ${manager}`;
   const parts = chunks(text);
   if (!parts.length) parts.push('');
   if ((parts[parts.length - 1] + footer).length <= 2000) parts[parts.length - 1] += footer;
   else parts.push(footer.trim());
-  return { parts: parts.filter((p) => p.trim()), ping };
+  return { parts: parts.filter((p) => p.trim()), ping: used };
 }
 
 // Anteprima: gli stessi messaggi, solo per chi la chiede (nessuno viene pingato).
@@ -309,10 +312,11 @@ export async function approve(guild, row, manager, here = null) {
   const channel = row.test ? here : partnerChannel(guild);
   if (!channel) throw Object.assign(new Error('canale'), { userMessage: 'Non trovo il canale delle partnership.' });
 
-  const { parts } = buildPost(guild, row, level, manager, { ping });
+  const { parts, ping: used } = buildPost(guild, row, level, manager, { ping });
   const ids = [];
-  for (const [i, p] of parts.entries()) {
-    const m = await channel.send({ content: p, allowedMentions: { roles: ping && i === parts.length - 1 ? [ping.id] : [] } });
+  for (const p of parts) {
+    // il ruolo si pinga nel pezzo dove c'è davvero
+    const m = await channel.send({ content: p, allowedMentions: { roles: used && p.includes(`${used}`) ? [used.id] : [] } });
     ids.push(m.id);
   }
   const now = Date.now();
@@ -320,7 +324,7 @@ export async function approve(guild, row, manager, here = null) {
     now, manager.id, level, result.info.members, JSON.stringify(ids), channel.id, now, row.id);
   const updated = await getPartner(row.id);
   if (!row.test) await logPartner(guild, updated, 'accettata', { by: manager.id });
-  return { row: updated, result, url: `${channelUrl(guild, channel)}/${ids[0]}` };
+  return { row: updated, result, url: `${channelUrl(guild, channel)}/${ids[0]}`, ping: used };
 }
 
 // Dopo l'approvazione: la nostra descrizione da pubblicare da loro.
