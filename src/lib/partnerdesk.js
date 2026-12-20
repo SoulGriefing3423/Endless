@@ -5,18 +5,24 @@
 // (sotto la soglia niente ping, sopra il ping partnership al posto di
 // @everyone/@here) e la pubblica subito in ・partnership.
 // Se qualcosa non va risponde con la scheda: si corregge con "Cambia descrizione".
+// Il gestore (chi rappresenta il server partner): si tagga, si scrive "gestore: nome"
+// o il suo ID; se non c'è il bot chiede se è l'ultima persona entrata. Se non è ancora
+// nel server la partnership aspetta e si pubblica quando entra. Se il gestore esce,
+// la partnership si toglie (partners.js → onRepLeave).
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, ContainerBuilder, MediaGalleryBuilder,
   MediaGalleryItemBuilder, MessageFlags, OverwriteType, PermissionFlagsBits as P, SeparatorBuilder, SeparatorSpacingSize,
-  TextDisplayBuilder,
+  ModalBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder,
 } from 'discord.js';
 import { createHash } from 'node:crypto';
-import { loadFile, saveFile } from './db.js';
+import { loadFile, run, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
 import { findPanel } from './backtotop.js';
-import { approve, inviteCodes, isManager, partnerChannel, partnerLog, pingRole, verificationPayload, verifyRequest } from './partners.js';
+import {
+  approve, getPartner, inviteCodes, isManager, partnerChannel, partnerLog, pingRole, verificationPayload, verifyRequest,
+} from './partners.js';
 import { isTester } from './testmode.js';
 import { e } from './theme.js';
 
@@ -66,9 +72,9 @@ export async function deskPayload(guild) {
       { icon: 'shield', title: 'Server', text: 'Non già partner e niente NSFW.' },
       { icon: 'doc', title: 'Descrizione', text: 'Anche catene: ogni invito deve andare.' },
       { icon: 'bell', title: 'Ping', text: `Da ${fmt(s.level2Members)} membri, se nel testo c'è @everyone.` },
-      { icon: 'users', title: 'Referente', text: 'Taggalo: gli arrivano gli avvisi.' },
+      { icon: 'users', title: 'Gestore', text: 'Lo chiede il bot. Se esce, si toglie.' },
     ],
-    steps: ['Incolla la descrizione', 'Il bot controlla', 'Esce in partnership'],
+    steps: ['Incolla la descrizione', 'Scegli il gestore', 'Esce in partnership'],
   };
   const [a, b] = await Promise.all([verticalCover({ ...cover, logo: guild.iconURL({ extension: 'png', size: 256 }) }), verticalInfo(info)]);
   const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
@@ -94,13 +100,140 @@ export async function publishDesk(guild, { force = false } = {}) {
   return { published: true, channel: channel.name, created: Boolean(created) };
 }
 
-const card = (color, lines, buttons = []) => {
+const card = (color, lines, buttons = [], rows = []) => {
   const c = new ContainerBuilder().setAccentColor(color).addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
-  if (buttons.length) c.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small)).addActionRowComponents(new ActionRowBuilder().addComponents(buttons));
+  const all = [...(buttons.length ? [new ActionRowBuilder().addComponents(buttons)] : []), ...rows];
+  if (all.length) c.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small)).addActionRowComponents(all);
   return { flags: MessageFlags.IsComponentsV2, components: [c], allowedMentions: { parse: [] } };
 };
 
-// Ogni messaggio nel canale: controllo e pubblicazione.
+
+// ─── Gestore ──────────────────────────────────────────────────────────────
+
+const WAITS = 'partner/attese.json';
+const WAIT_DAYS = 7;
+const loadWaits = async () => JSON.parse((await loadFile(WAITS))?.toString() ?? '[]');
+const saveWaits = (list) => saveFile(WAITS, Buffer.from(JSON.stringify(list)));
+// una cosa per volta: due entrate insieme non pubblicano due volte
+let queue = Promise.resolve();
+const locked = (fn) => (queue = queue.then(fn, fn));
+
+const norm = (s) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const firstWord = (s) => norm(String(s ?? '').normalize('NFKD').split(/[^\p{L}\p{N}]+/u).find(Boolean));
+const idOf = (q) => String(q).trim().match(/^(?:<@!?)?(\d{15,21})>?$/)?.[1] ?? null;
+
+// ID, nome utente, nome visualizzato o nick: anche solo il nome ("marco" trova "Marco 🌙" o "Marco | Server").
+export function matchesMember(member, query) {
+  const id = idOf(query);
+  if (id) return member.id === id;
+  const n = norm(String(query).replace(/^@/, ''));
+  if (n.length < 2) return false;
+  const names = [member.user.username, member.user.globalName, member.nickname, member.displayName].filter(Boolean);
+  if (names.some((x) => norm(x) === n)) return true;
+  return n.length >= 3 && names.some((x) => firstWord(x) === n);
+}
+
+async function findMembers(guild, query) {
+  const id = idOf(query);
+  if (id) {
+    const m = await guild.members.fetch(id).catch(() => null);
+    return m && !m.user.bot ? [m] : [];
+  }
+  await guild.members.fetch().catch(() => {});
+  const exact = guild.members.cache.filter((m) => !m.user.bot && matchesMember(m, query));
+  return [...exact.values()];
+}
+
+// L'ultima persona entrata (non bot, non chi manda la partnership).
+function lastJoined(guild, exceptId) {
+  return [...guild.members.cache.values()]
+    .filter((m) => !m.user.bot && m.id !== exceptId && m.joinedTimestamp)
+    .sort((a, b) => b.joinedTimestamp - a.joinedTimestamp)[0] ?? null;
+}
+
+// Dal messaggio: chi è il gestore (tag, riga "gestore: ...", o un ID da solo su una riga) e la descrizione pulita.
+export function parseDesk(text) {
+  let query = text.match(/<@!?(\d{15,21})>/)?.[1] ?? null;
+  let rest = text.replace(/<@!?\d{15,21}>/g, '');
+  const line = rest.match(/^[ \t>*_-]*(?:gestore|referente)[*_]*\s*[:=-]\s*(.+)$/im);
+  if (line) { query ??= line[1].replace(/[*_`]/g, '').trim(); rest = rest.replace(line[0], ''); }
+  const bare = rest.match(/^\s*(\d{17,21})\s*$/m);
+  if (bare) { query ??= bare[1]; rest = rest.replace(bare[0], ''); }
+  return { query: query || null, description: rest.replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '') };
+}
+
+const short = (s, n = 60) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+// La domanda: è l'ultima persona entrata? (o una delle persone con quel nome)
+function askPayload(row, candidates, { intro } = {}) {
+  const lines = [`## ${e.domanda} Chi è il gestore di ${row.name}?`];
+  if (intro) lines.push(intro);
+  else if (candidates[0]) lines.push(`L'ultima persona entrata è ${candidates[0]} (**${candidates[0].user.username}**, <t:${Math.floor(candidates[0].joinedTimestamp / 1000)}:R>). È questa?`);
+  else lines.push('Sceglila qui sotto, oppure scrivi il suo nome o ID se non è ancora entrata.');
+  lines.push(`-# ${e.info} Se il gestore esce dal server, la partnership si toglie da sola.`);
+  const buttons = [
+    ...candidates.slice(0, 3).map((m) => new ButtonBuilder().setCustomId(`desk:yes:${row.id}:${m.id}`).setStyle(ButtonStyle.Success)
+      .setLabel(short(`Sì, è ${m.displayName}`, 80)).setEmoji(e.spunta)),
+    new ButtonBuilder().setCustomId(`desk:name:${row.id}`).setStyle(ButtonStyle.Secondary).setLabel('Non è ancora nel server').setEmoji(e.matita),
+    new ButtonBuilder().setCustomId(`desk:none:${row.id}`).setStyle(ButtonStyle.Secondary).setLabel('Senza gestore'),
+  ];
+  const select = new ActionRowBuilder().addComponents(new UserSelectMenuBuilder().setCustomId(`desk:pick:${row.id}`)
+    .setPlaceholder('Oppure scegli chi è').setMinValues(1).setMaxValues(1));
+  return card(0x5865f2, lines, buttons, [select]);
+}
+
+function waitPayload(row, label) {
+  return card(0xe2821b, [
+    `## ${e.calendario} ${row.name} · in attesa del gestore`,
+    `Appena entra **${label}** la partnership esce da sola in partnership.`,
+    `-# ${e.info} Riconosco ID, nome utente, nickname o anche solo il nome. L'attesa dura ${WAIT_DAYS} giorni.`,
+  ], [
+    new ButtonBuilder().setCustomId(`desk:name:${row.id}`).setStyle(ButtonStyle.Secondary).setLabel('Cambia nome o ID').setEmoji(e.matita),
+    new ButtonBuilder().setCustomId(`desk:stop:${row.id}`).setStyle(ButtonStyle.Danger).setLabel('Annulla'),
+  ], [new ActionRowBuilder().addComponents(new UserSelectMenuBuilder().setCustomId(`desk:pick:${row.id}`)
+    .setPlaceholder('È già nel server? Scegli qui').setMinValues(1).setMaxValues(1))]);
+}
+
+function doneCard(guild, row, res, manager, target) {
+  const { info, level } = res.result;
+  const ping = res.ping;
+  const notes = res.result.checks.filter((c) => !c.hard || c.text.startsWith('Catena di')).map((c) => `-# ${e.info} ${c.text}`);
+  const rep = res.row.rep_id;
+  return card(0x23a55a, [
+    `## ${e.verificato} ${row.test ? '[PROVA] ' : ''}${info.name} · pubblicata`,
+    `${e.attivita} **${fmt(info.members)}** membri · ${level === 2 ? e.corona : e.stella} **Livello ${level}**`,
+    `${e.campanella} Ping: ${ping ? `${ping}` : level === 2 ? (pingRole(guild) ? 'nessuno (nella descrizione non c\'era)' : 'nessuno (ruolo ping partnership non trovato)') : `nessuno (sotto ${fmt(getSettings('partners').level2Members)} membri)`}`,
+    `${e.partner} Uscita in ${target} da <@${manager.id}>${rep ? ` · gestore <@${rep}>` : ' · senza gestore'}`,
+    ...notes,
+  ], [
+    new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(res.url).setLabel('Vai al post').setEmoji('🔗'),
+    new ButtonBuilder().setCustomId('partner:copy:0').setLabel('Copia la nostra descrizione').setStyle(ButtonStyle.Secondary).setEmoji(e.appunti),
+  ]);
+}
+
+const react = async (channel, id, emoji) => {
+  const m = id && await channel?.messages.fetch(id).catch(() => null);
+  await m?.reactions.cache.filter((r) => ['✅', '❌', '⏳'].includes(r.emoji.name) && r.me).forEach((r) => r.users.remove().catch(() => {}));
+  await m?.react(emoji).catch(() => {});
+};
+
+// Pubblica con il gestore scelto (o senza). `card` è il messaggio da trasformare nel risultato, se c'è.
+async function publishWith(guild, row, manager, repId, { channel, sourceId, edit = null }) {
+  await run('UPDATE partners SET rep_id = ? WHERE id = ?', repId, row.id);
+  row = await getPartner(row.id);
+  const target = row.test ? channel : partnerChannel(guild);
+  const res = await approve(guild, row, manager, channel);
+  const payload = res.failed ? await verificationPayload(guild, row, res.result) : doneCard(guild, row, res, manager, target);
+  await react(channel, sourceId, res.failed ? '❌' : '✅');
+  if (edit) await edit({ ...payload, attachments: [] });
+  else {
+    const src = sourceId && await channel.messages.fetch(sourceId).catch(() => null);
+    await (src ? src.reply(payload) : channel.send(payload));
+  }
+  return res;
+}
+
+// Ogni messaggio nel canale: controllo, poi gestore, poi pubblicazione.
 export async function handleDeskMessage(message) {
   if (!message.guild || message.author.bot || message.system || message.webhookId) return;
   const id = getSettings('partners').deskChannel;
@@ -108,39 +241,142 @@ export async function handleDeskMessage(message) {
   const guild = message.guild;
   const member = message.member ?? (await guild.members.fetch(message.author.id).catch(() => null));
   if (!isManager(member)) return void message.reply(card(0xf23f43, [`${e.croce} Qui possono mandare partnership solo i Partner Manager.`])).catch(() => {});
-  const text = message.content.trim();
-  // il primo utente taggato è il referente (riceve gli avvisi se l'invito si rompe), il tag non finisce nel post
-  const repId = text.match(/<@!?(\d{15,21})>/)?.[1] ?? null;
-  const description = text.replace(/<@!?\d{15,21}>/g, '').replace(/^\s+|\s+$/g, '');
+  const { query, description } = parseDesk(message.content.trim());
   if (!inviteCodes(description).length) {
     return void message.reply(card(0xe2821b, [
       `${e.attenzione} Non trovo nessun invito \`discord.gg/...\` nel messaggio.`,
-      '-# Incolla la descrizione completa del server, con il suo invito. Puoi taggare il referente nello stesso messaggio.',
+      '-# Incolla la descrizione completa del server, con il suo invito. Il gestore puoi taggarlo o scrivere `gestore: nome` su una riga.',
     ])).catch(() => {});
   }
   await message.channel.sendTyping().catch(() => {});
-  const { row, result, payload } = await verifyRequest(guild, { invite: description, description, repId, test: isTester(member) });
-  const failed = async (res) => {
+  const { row, result } = await verifyRequest(guild, { invite: description, description, repId: null, test: isTester(member) });
+  if (!result.pass) {
     await message.react('❌').catch(() => {});
-    return message.reply(await verificationPayload(guild, row, res));
+    return void await message.reply(await verificationPayload(guild, row, result));
+  }
+  const ctx = { channel: message.channel, sourceId: message.id };
+  if (query) {
+    const found = await findMembers(guild, query);
+    if (found.length === 1) return publishWith(guild, row, member, found[0].id, ctx);
+    if (found.length > 1) {
+      return void await message.reply(askPayload(row, found, { intro: `Nel server ci sono ${found.length} persone che corrispondono a **${short(query, 40)}**: quale è?` }));
+    }
+    return void await startWait(guild, row, member, query, message);
+  }
+  await guild.members.fetch().catch(() => {});
+  const last = lastJoined(guild, member.id);
+  await message.reply(askPayload(row, last ? [last] : []));
+}
+
+async function labelFor(client, query) {
+  const id = idOf(query);
+  if (!id) return short(String(query).replace(/^@/, ''), 40);
+  const u = await client.users.fetch(id).catch(() => null);
+  return u ? `${u.username} (${id})` : id;
+}
+
+// Il gestore non è ancora nel server: si aspetta che entri.
+async function startWait(guild, row, manager, query, source, edit = null) {
+  const label = await labelFor(guild.client, query);
+  const payload = waitPayload(row, label);
+  const msg = edit ? await edit({ ...payload, attachments: [] }) : await source.reply(payload);
+  await locked(async () => {
+    const list = (await loadWaits()).filter((w) => w.row !== row.id);
+    list.push({ row: row.id, query, label, channel: msg.channelId, message: msg.id, source: source?.id ?? null, manager: manager.id, at: Date.now() });
+    await saveWaits(list);
+  });
+  await source?.react?.('⏳').catch(() => {});
+}
+
+const dropWait = (rowId) => locked(async () => {
+  const list = await loadWaits();
+  const w = list.find((x) => x.row === rowId);
+  if (w) await saveWaits(list.filter((x) => x.row !== rowId));
+  return w ?? null;
+});
+
+// Qualcuno entra: se è un gestore atteso, la sua partnership esce.
+export function onDeskJoin(member) {
+  if (member.user.bot) return Promise.resolve();
+  return locked(async () => {
+    const list = await loadWaits();
+    if (!list.length) return;
+    const limit = Date.now() - WAIT_DAYS * 86_400_000;
+    const expired = list.filter((w) => w.at < limit);
+    const hits = list.filter((w) => w.at >= limit && matchesMember(member, w.query));
+    if (!expired.length && !hits.length) return;
+    await saveWaits(list.filter((w) => !expired.includes(w) && !hits.includes(w)));
+    const guild = member.guild;
+    for (const w of expired) {
+      const ch = guild.channels.cache.get(w.channel);
+      const msg = await ch?.messages.fetch(w.message).catch(() => null);
+      await msg?.edit(card(0x80848e, [`${e.croce} Attesa finita: in ${WAIT_DAYS} giorni non è entrato nessuno come **${w.label}**. Se serve, rimanda la partnership.`])).catch(() => {});
+    }
+    for (const w of hits) {
+      const row = await getPartner(w.row);
+      const channel = guild.channels.cache.get(w.channel);
+      if (!row || row.status !== 'pending' || !channel) continue;
+      const manager = await guild.members.fetch(w.manager).catch(() => null) ?? await guild.client.users.fetch(w.manager);
+      const msg = await channel.messages.fetch(w.message).catch(() => null);
+      try {
+        const res = await publishWith(guild, row, manager, member.id, { channel, sourceId: w.source, edit: msg ? (p) => msg.edit(p) : null });
+        await channel.send({
+          content: res.failed
+            ? `<@${w.manager}> ${member} ora è nel server, ma **${row.name}** non passa più i controlli: guarda la scheda sopra.`
+            : `<@${w.manager}> ${member} ora è nel server: la partnership di **${row.name}** è uscita.`,
+          allowedMentions: { users: [w.manager] },
+        });
+      } catch (err) { console.error('Partner in attesa:', err.message); }
+    }
+  });
+}
+
+const modal = (rowId) => new ModalBuilder().setCustomId(`desk:form:${rowId}`).setTitle('Gestore della partnership').addComponents(
+  new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('chi').setLabel('ID, nick o nome del gestore')
+    .setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(80).setPlaceholder('es. 123456789012345678 oppure marco')));
+
+const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+
+// Pulsanti, menu e modulo della domanda sul gestore: desk:<azione>:<partnership>[:<utente>]
+export async function handleDeskComponent(i, [action, rowId, userId]) {
+  if (!isManager(i.member)) return i.reply(ephemeral(`${e.croce} Solo i Partner Manager.`));
+  const id = Number(rowId);
+  const row = await getPartner(id);
+  if (!row || row.status !== 'pending') {
+    return i.reply(ephemeral(row?.status === 'active' ? `${e.verificato} Questa partnership è già uscita.` : `${e.croce} Questa partnership non è più in attesa.`));
+  }
+  if (action === 'name') return i.showModal(modal(id));
+  const ctx = { channel: i.channel, sourceId: i.message?.reference?.messageId ?? null, edit: (p) => i.editReply(p) };
+  const pickMember = async (uid) => {
+    const m = await i.guild.members.fetch(uid).catch(() => null);
+    if (!m) { await i.followUp(ephemeral(`${e.croce} Questa persona non è nel server: usa "Non è ancora nel server".`)); return null; }
+    if (m.user.bot) { await i.followUp(ephemeral(`${e.croce} È un bot: scegli una persona.`)); return null; }
+    return m;
   };
-  if (!result.pass) return failed(result).then(() => null);
-  const res = await approve(guild, row, member, message.channel);
-  if (res.failed) return failed(res.result).then(() => null);
-  await message.react('✅').catch(() => {});
-  const { info, level } = res.result;
-  const ping = res.ping;
-  const target = row.test ? message.channel : partnerChannel(guild);
-  const notes = res.result.checks.filter((c) => !c.hard || c.text.startsWith('Catena di')).map((c) => `-# ${e.info} ${c.text}`);
-  await message.reply(card(0x23a55a, [
-    `## ${e.verificato} ${row.test ? '[PROVA] ' : ''}${info.name} · pubblicata`,
-    `${e.attivita} **${fmt(info.members)}** membri · ${level === 2 ? e.corona : e.stella} **Livello ${level}**`,
-    `${e.campanella} Ping: ${ping ? `${ping}` : level === 2 ? (pingRole(guild) ? 'nessuno (nella descrizione non c\'era)' : 'nessuno (ruolo ping partnership non trovato)') : `nessuno (sotto ${fmt(getSettings('partners').level2Members)} membri)`}`,
-    `${e.partner} Uscita in ${target} da ${member}${repId ? ` · referente <@${repId}>` : ''}`,
-    ...notes,
-  ], [
-    new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(res.url).setLabel('Vai al post').setEmoji('🔗'),
-    new ButtonBuilder().setCustomId('partner:copy:0').setLabel('Copia la nostra descrizione').setStyle(ButtonStyle.Secondary).setEmoji(e.appunti),
-  ]));
-  return res;
+  if (action === 'stop') {
+    await dropWait(id);
+    await run("UPDATE partners SET status = 'rejected', manager_id = ?, removed_at = ?, removed_reason = ? WHERE id = ? AND status = 'pending'",
+      i.user.id, Date.now(), 'Annullata mentre si aspettava il gestore', id);
+    return i.update(card(0x80848e, [`${e.croce} ${row.name}: annullata da ${i.user}. Non è uscita.`]));
+  }
+  if (action === 'form') {
+    const query = i.fields.getTextInputValue('chi').trim();
+    await i.deferUpdate();
+    const found = await findMembers(i.guild, query);
+    if (found.length === 1) { await dropWait(id); return publishWith(i.guild, row, i.member, found[0].id, ctx); }
+    if (found.length > 1) {
+      return i.editReply(askPayload(row, found, { intro: `Nel server ci sono ${found.length} persone che corrispondono a **${short(query, 40)}**: quale è?` }));
+    }
+    const source = ctx.sourceId ? await i.channel.messages.fetch(ctx.sourceId).catch(() => null) : null;
+    return startWait(i.guild, row, i.member, query, source, (p) => i.editReply(p));
+  }
+  await i.deferUpdate();
+  if (action === 'yes' || action === 'pick') {
+    const m = await pickMember(action === 'pick' ? i.values[0] : userId);
+    if (!m) return null;
+    await dropWait(id);
+    return publishWith(i.guild, row, i.member, m.id, ctx);
+  }
+  if (action === 'none') { await dropWait(id); return publishWith(i.guild, row, i.member, null, ctx); }
+  return null;
 }

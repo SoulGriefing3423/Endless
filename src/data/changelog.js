@@ -7,6 +7,16 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-20-partner-gestore',
+    date: '2026-12-20',
+    title: 'Partnership: il gestore',
+    items: [
+      { icon: 'users', title: 'Il bot chiede chi è', text: 'In invia-partner il bot chiede se il gestore è l\'ultima persona entrata, oppure si sceglie dal menu.' },
+      { icon: 'clock', title: 'Non è ancora entrato?', text: 'Scrivi ID, nick o anche solo il nome: la partnership esce da sola appena entra.' },
+      { icon: 'door', title: 'Se esce, si toglie', text: 'Se il gestore esce dal server, la sua partnership viene tolta in automatico.' },
+    ],
+  },
+  {
     id: '2026-12-20-partner-ping-solo-se-presente',
     date: '2026-12-20',
     title: 'Partnership: il ping solo se c\'è',

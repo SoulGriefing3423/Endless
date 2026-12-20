@@ -480,10 +480,10 @@ export async function updateInvite(guild, row, invite) {
   return { row: await getPartner(row.id) };
 }
 
-// Il referente esce da Endless: lo staff lo sa subito.
+// Il gestore esce da Endless: la sua partnership si toglie (post cancellati, registro, DM).
 export async function onRepLeave(member) {
   for (const row of await all("SELECT * FROM partners WHERE rep_id = ? AND status = 'active' AND test = 0", member.id)) {
-    await logPartner(member.guild, row, 'avviso', { extra: `Il referente ${member.user.username} è uscito da Endless.` });
+    await removePartner(member.guild, row, { reason: `Il gestore ${member.user.username} è uscito da ${member.guild.name}.` });
   }
 }
 
