@@ -4,9 +4,9 @@
 // (copertina, premi, podio) rifatte nello stile nuovo.
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, MediaGalleryBuilder,
-  MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits as P, PermissionsBitField,
+  AuditLogEvent, MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits as P, PermissionsBitField,
 } from 'discord.js';
-import { all, loadFile, run, saveFile } from './db.js';
+import { all, claimFile, loadFile, run, saveFile } from './db.js';
 import { getSettings } from './settings.js';
 import { findText } from './channels.js';
 import { addStars, fmt, romeDay } from './economy.js';
@@ -253,11 +253,15 @@ export async function tickWeekly(guild, now = Date.now()) {
     if (fixedChannel && (meta.tries ?? 0) > 0) meta.tries = 0;
     if (meta.posted || meta.empty || (meta.tries ?? 0) >= 5 || !meta.lastAt || now - meta.lastAt > DAY) return null;
     if ((meta.tries ?? 0) > 0 && now - (meta.at ?? meta.lastAt) < (meta.tries ?? 0) * 5 * 60_000) return null;
+    // una copia sola del bot riprova (durante un aggiornamento per pochi secondi sono due)
+    if (!(await claimFile(`lock/classifica/${due.key}/post-${meta.tries ?? 0}`, Buffer.from(String(now))))) return null;
     running = true;
     try { return await retryPost(guild, { ...meta, at: now }, now); } finally { running = false; }
   }
   // bot spento per giorni: niente classifica in ritardo, si continua a contare
   if (due.daysAgo > 2) { await writeMeta({ ...meta, lastKey: due.key }); return { skipped: 'troppo tardi' }; }
+  // la settimana la chiude una copia sola del bot: l'altra trova il lucchetto e lascia stare
+  if (!(await claimFile(`lock/classifica/${due.key}`, Buffer.from(String(now))))) return { skipped: 'già in corso in un\'altra copia del bot' };
   running = true;
   try { return await runWeekly(guild, { now }); } finally { running = false; }
 }
@@ -275,9 +279,31 @@ export async function weeklyStatus(guild) {
     classificaSalvata: saved ? saved.length : 0, conXpOra: Number(withXp),
     canale: Boolean(guild && weeklyChannel(guild)), ruoli: guild ? PLACES.map((p) => Boolean(placeRole(guild, p))) : null,
     giaPubblicata: guild && meta?.lastAt ? await alreadyPosted(guild, meta.lastAt - 60_000) : null,
+    xpSalvati: saved ? saved.map((t) => t.xp) : null,
+    registro: guild ? await auditSummary(guild, meta, saved) : null,
     // canali che potrebbero essere quello della classifica (solo i nomi)
     simili: guild ? guild.channels.cache.filter((c) => /cla|top|lead|rank|podi|settim|class/i.test(plain(c.name))).map((c) => `${c.name} (${c.type})`) : null,
   };
+}
+
+// Dal registro attività del server: a chi il bot ha dato i ruoli della classifica
+// dopo l'ultima domenica (solo numeri: quante volte, e se sono gli stessi salvati).
+async function auditSummary(guild, meta, saved) {
+  if (!meta?.lastAt) return null;
+  const logs = await Promise.resolve().then(() => guild.fetchAuditLogs({ type: AuditLogEvent.MemberRoleUpdate, limit: 100 })).catch((err) => ({ error: err.message }));
+  if (logs.error) return { errore: logs.error };
+  const since = meta.lastAt - 10 * 60_000;
+  const mine = [...logs.entries.values()].filter((x) => x.executorId === guild.client.user.id && x.createdTimestamp >= since && x.createdTimestamp < meta.lastAt + 60 * 60_000);
+  const savedIds = (saved ?? []).map((t) => t.id);
+  const out = {};
+  for (const x of mine) {
+    const m = /^(\d)° nella classifica settimanale/.exec(x.reason ?? '');
+    const k = m ? `dato ${m[1]}°` : /Fine della settimana/.test(x.reason ?? '') ? 'tolto' : null;
+    if (!k) continue;
+    out[k] ??= [];
+    out[k].push({ quando: new Date(x.createdTimestamp).toISOString().slice(11, 19), posizioneNeiSalvati: savedIds.indexOf(x.targetId) + 1 || 'non c\'è' });
+  }
+  return out;
 }
 
 export function startWeeklyTimer(client, guildId) {

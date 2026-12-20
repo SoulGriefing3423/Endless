@@ -226,6 +226,13 @@ export async function saveFile(name, buffer) {
     name, url ? buffer : new Uint8Array(buffer), Date.now(),
   );
 }
+// Come saveFile, ma solo se il file non c'è ancora: true se l'ha creato questa chiamata.
+// Serve da "lucchetto" quando per pochi secondi girano due copie del bot (durante un aggiornamento).
+export async function claimFile(name, buffer) {
+  const row = await run('INSERT INTO files (name, data, created_at) VALUES (?, ?, ?) ON CONFLICT (name) DO NOTHING RETURNING name',
+    name, url ? buffer : new Uint8Array(buffer), Date.now());
+  return Boolean(row);
+}
 export async function loadFile(name) {
   const row = await get('SELECT data FROM files WHERE name = ?', name);
   return row ? Buffer.from(row.data) : null;
