@@ -26,25 +26,33 @@ export async function atterraPayload(guild) {
     kicker: '#Atterra con stile', icon: 'sparkle', mascot: 'pianeta', look: COVER_LOOK, colors: NIGHT,
     lines: ['Porta con te fino a 3 ruoli', 'dal tuo vecchio server'],
   };
+  // prima cosa ottieni, poi le regole: due schede separate
   const info = {
-    colors: NIGHT, heading: 'COSA PUOI PORTARE',
+    colors: NIGHT, heading: 'COSA PUOI PORTARE', factsHeading: 'FINO A 3 RUOLI DAL TUO VECCHIO SERVER',
     facts: [
-      { icon: 'bars', title: 'Livelli', text: 'Il tuo livello, con i suoi vantaggi.' },
+      { icon: 'bars', title: 'Livelli', text: 'Il tuo livello, con tutti i suoi vantaggi.' },
       { icon: 'gift', title: 'Premi', text: 'I premi che avevi già vinto.' },
-      { icon: 'star', title: 'Ruoli custom', text: 'Fino a 3, identici ma senza permessi.' },
-      { icon: 'alert', title: 'Non si portano', text: 'VIP, donator, staff e colori.' },
-      { icon: 'clock', title: `Entro ${ATTERRA_DAYS} giorni`, text: 'Dal primo ingresso: rientrare non vale.' },
+      { icon: 'star', title: 'Ruoli custom', text: 'Identici a quelli che avevi.' },
     ],
     steps: ['Apri il ticket', 'Screen e invito', 'Ti diamo i ruoli'],
   };
-  const [a, b] = await Promise.all([verticalCover({ ...cover, logo: guild.iconURL({ extension: 'png', size: 256 }) }), verticalInfo(info)]);
+  const rules = {
+    colors: NIGHT, heading: 'LE REGOLE',
+    facts: [
+      { icon: 'alert', title: 'Non si portano', text: 'VIP, donator, staff e colori.' },
+      { icon: 'lock', title: 'Senza permessi', text: 'Solo i livelli tengono i loro vantaggi.' },
+      { icon: 'clock', title: `Entro ${ATTERRA_DAYS} giorni`, text: 'Dal tuo primo ingresso in Endless.' },
+      { icon: 'door', title: 'Una volta sola', text: 'Uscire e rientrare non vale.' },
+    ],
+  };
+  const [a, b, c] = await Promise.all([verticalCover({ ...cover, logo: guild.iconURL({ extension: 'png', size: 256 }) }), verticalInfo(info), verticalInfo(rules)]);
   const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('ticket:open:atterra').setLabel('Porta i tuoi ruoli').setStyle(ButtonStyle.Success).setEmoji('🛸'));
   return {
-    flags: MessageFlags.IsComponentsV2, components: [gallery('atterra.png'), gallery('atterra-info.png'), row],
-    files: [new AttachmentBuilder(a, { name: 'atterra.png' }), new AttachmentBuilder(b, { name: 'atterra-info.png' })],
-    version: createHash('sha1').update(LAYOUT + JSON.stringify([cover, info])).digest('hex'),
+    flags: MessageFlags.IsComponentsV2, components: [gallery('atterra.png'), gallery('atterra-info.png'), gallery('atterra-regole.png'), row],
+    files: [new AttachmentBuilder(a, { name: 'atterra.png' }), new AttachmentBuilder(b, { name: 'atterra-info.png' }), new AttachmentBuilder(c, { name: 'atterra-regole.png' })],
+    version: createHash('sha1').update(LAYOUT + JSON.stringify([cover, info, rules])).digest('hex'),
   };
 }
 
