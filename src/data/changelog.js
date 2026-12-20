@@ -7,6 +7,15 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-20-ruoli-ingresso',
+    date: '2026-12-20',
+    title: 'Ruoli all\'ingresso',
+    items: [
+      { icon: 'users', title: 'Subito i ruoli base', text: 'Chi entra riceve da solo Member e i ruoli Colors, Ruolo Custom, Special, Server e Profile.' },
+      { icon: 'door', title: 'Esci e rientri?', text: 'Ritrovi i ruoli che avevi prima di uscire.' },
+    ],
+  },
+  {
     id: '2026-12-20-wlc-reazioni',
     date: '2026-12-20',
     title: 'Benvenuti con stile',

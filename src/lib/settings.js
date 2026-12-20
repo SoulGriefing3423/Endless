@@ -282,6 +282,13 @@ export const DEFAULTS = {
 
   botRole: { id: null }, // ruolo "Bot ufficiale" (creato dal bot all'avvio)
 
+  // Ruoli a chi entra (per nome, senza spazi invisibili) e ruoli ridati a chi rientra.
+  joinRoles: {
+    enabled: true,
+    names: ['Colors', 'Ruolo Custom', 'Special', 'Server', 'Profile', 'Member'],
+    restore: true, // chi esce e rientra ritrova i suoi ruoli (non quelli con permessi da staff)
+  },
+
   // Emoji del server copiate sul bot; `delete`: i nomi da togliere dal server (scelti dall'owner).
   emojiMove: { copy: true, delete: [] },
 

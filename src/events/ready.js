@@ -17,6 +17,7 @@ import { loadOpenTickets, publishTicketPanel, startTicketTimer } from '../lib/ti
 import { descriptionChannel, publishDescription, publishDescriptionText, publishRequirements, refreshTicketDescriptions, startPartnerTimer } from '../lib/partners.js';
 import { startWeeklyTimer } from '../lib/weekly.js';
 import { startBumpTimer } from '../lib/bump.js';
+import { backfillBaseRoles } from '../lib/joinroles.js';
 import { copyEmojisToApp, deleteChosenEmojis, loadEmojiMap } from '../lib/emojimove.js';
 import { startStreakTimer } from '../lib/streak.js';
 import { startTempVoice } from '../lib/tempvoice.js';
@@ -65,6 +66,9 @@ export default {
     await ensureBotRole(guild)
       .then((r) => console.log(r.skipped ? `🤖 Ruolo Bot ufficiale: ${r.skipped}` : `🤖 Ruolo Bot ufficiale${r.created ? ' creato' : ''}${r.moved ? ', spostato in alto' : ''}${r.onTop ? ' · è in cima' : ' · per metterlo in cima a tutti trascinalo su in Impostazioni › Ruoli'}`))
       .catch((err) => console.error('Ruolo Bot ufficiale:', err.message));
+    await backfillBaseRoles(guild)
+      .then((r) => !r.skipped && console.log(`🎐 Ruoli base (${r.roles.join(', ')}) dati a ${r.fixed} membri che non li avevano`))
+      .catch((err) => console.error('Ruoli base:', err.message));
     scheduleMemberCount(guild); // vocale "Membri N" sempre col numero giusto
     setShopGuild(guild); // i vantaggi dei gradi (puntate dei giochi) leggono da qui
     await cacheInvites(guild).catch(() => {});

@@ -263,6 +263,15 @@ export function startDashboard(client) {
       if (url.pathname === '/version') {
         return send(res, 200, `${(process.env.RENDER_GIT_COMMIT ?? 'locale').slice(0, 7)} · ${client.isReady?.() ? 'online' : 'avvio in corso'}`, { 'Cache-Control': 'no-store' });
       }
+      // Quali ruoli base trova il bot (per controllare i nomi).
+      if (url.pathname === '/stato/ruoli') {
+        const { baseRoles } = await import('../lib/joinroles.js');
+        const { getSettings } = await import('../lib/settings.js');
+        const guild = client.guilds?.cache?.get(config.guildId);
+        if (!guild) return send(res, 503, 'avvio in corso');
+        const found = baseRoles(guild);
+        return send(res, 200, JSON.stringify({ cercati: getSettings('joinRoles').names, trovati: found.map((r) => ({ nome: r.name.trim(), membri: r.members.size, puoDarlo: r.editable })) }, null, 2), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      }
       // Foglio con le emoji del server (per scegliere quali togliere).
       if (url.pathname === '/stato/emoji.png') {
         const { emojiSheet } = await import('../lib/emojimove.js');
