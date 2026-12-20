@@ -7,6 +7,15 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-20-emoji-pulizia',
+    date: '2026-12-20',
+    title: 'Emoji più in ordine',
+    items: [
+      { icon: 'sparkle', title: 'Più posto per le emoji', text: 'Le emoji di servizio del bot non occupano più posti nel server: ora le tiene il bot.' },
+      { icon: 'check', title: 'Pannelli a posto', text: 'Pulsanti e pannelli del bot continuano a mostrare le stesse icone di prima.' },
+    ],
+  },
+  {
     id: '2026-12-20-ruoli-ingresso',
     date: '2026-12-20',
     title: 'Ruoli all\'ingresso',

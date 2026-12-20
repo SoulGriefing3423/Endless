@@ -290,7 +290,12 @@ export const DEFAULTS = {
   },
 
   // Emoji del server copiate sul bot; `delete`: i nomi da togliere dal server (scelti dall'owner).
-  emojiMove: { copy: true, delete: [] },
+  // (dopo la pulizia la lista salvata torna vuota, così non si ripete)
+  emojiMove: {
+    copy: true,
+    delete: ['ES__Ricerca', 'ES_Developer', 'ES_discordgiveaway', 'ES_Freccia', 'ES_Guida', 'ES_Regole', 'ES_Martello', 'ES_mute', 'ES_Timer',
+      'ES_Unban', 'ES_verify', 'OH_WhiteLoading', 'ES_New1', 'ES_New2', 'ES_reply', 'ES_male', 'ES_female'],
+  },
 
   // "wlc" in general: tre reazioni al messaggio (emoji del server, cercate per nome).
   wlc: {

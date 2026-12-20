@@ -4,6 +4,7 @@
 //    anche se dal server vengono tolte.
 // 2) Pulizia: solo le emoji elencate in `emojiMove.delete` (scelte dall'owner)
 //    vengono tolte dal server, e solo se la copia sul bot c'è davvero.
+import { MessageFlags } from 'discord.js';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
@@ -74,10 +75,48 @@ export async function copyEmojisToApp(client, guild) {
   return { copied, failed, total: guild.emojis.cache.size, onBot: Object.keys(map).length };
 }
 
+// Le emoji dentro i pulsanti, menu e testi (JSON dei componenti): id e nome della copia del bot.
+function remapJson(node, ids, files = new Map()) {
+  if (Array.isArray(node)) return node.map((x) => remapJson(x, ids, files));
+  if (!node || typeof node !== 'object') return typeof node === 'string' ? (files.get(node.split('?')[0]) ?? remap(node)) : node;
+  const out = {};
+  for (const [k, v] of Object.entries(node)) out[k] = remapJson(v, ids, files);
+  if (out.id && ids.has(out.id) && 'name' in out && map[out.id]) { const m = map[out.id]; out.name = m.name; out.id = m.id; out.animated = m.animated; }
+  return out;
+}
+
+// I messaggi del bot che usano queste emoji (ultimi 100 per canale) passano alle copie del bot.
+async function fixBotMessages(guild, ids) {
+  const me = guild.client.user.id;
+  const has = (text) => [...ids].some((id) => text.includes(id));
+  let fixed = 0;
+  const channels = [...guild.channels.cache.values()].filter((c) => c.isTextBased?.() && c.messages && c.viewable);
+  const threads = await guild.channels.fetchActiveThreads().then((r) => [...r.threads.values()]).catch(() => []);
+  for (const channel of [...channels, ...threads]) {
+    const page = await channel.messages.fetch({ limit: 100 }).catch(() => null);
+    for (const msg of page?.values() ?? []) {
+      if (msg.author.id !== me) continue;
+      const components = msg.components.map((c) => c.toJSON());
+      const embeds = msg.embeds.map((x) => x.toJSON());
+      if (!has(JSON.stringify([msg.content, components, embeds]))) continue;
+      // le immagini del messaggio restano le sue (attachment://nome), non link che scadono
+      const files = new Map([...msg.attachments.values()].map((a) => [a.url.split('?')[0], `attachment://${a.name}`]));
+      const v2 = msg.flags.has(MessageFlags.IsComponentsV2);
+      const edit = { components: remapJson(components, ids, files), allowedMentions: { parse: [] } };
+      if (v2) edit.flags = MessageFlags.IsComponentsV2;
+      else { edit.embeds = remapJson(embeds, ids, files); if (msg.content) edit.content = remap(msg.content); }
+      if (await msg.edit(edit).then(() => true, (err) => { console.error('Emoji (messaggio):', err.message); return false; })) fixed++;
+    }
+  }
+  return fixed;
+}
+
 // Toglie dal server solo quelle scelte, e solo se la copia sul bot c'è.
 export async function deleteChosenEmojis(guild) {
   const names = cfg().delete ?? [];
   if (!names.length) return { deleted: 0 };
+  const chosen = [...guild.emojis.cache.values()].filter((x) => names.includes(x.name) && map[x.id]);
+  const messages = await fixBotMessages(guild, new Set(chosen.map((x) => x.id))).catch((err) => { console.error('Emoji (messaggi):', err.message); return 0; });
   let deleted = 0;
   const missing = [];
   for (const emoji of [...guild.emojis.cache.values()]) {
@@ -85,8 +124,8 @@ export async function deleteChosenEmojis(guild) {
     if (!map[emoji.id] || !(await loadFile(`backup/emoji/${emoji.id}-${emoji.name}.${emoji.animated ? 'gif' : 'png'}`))) { missing.push(emoji.name); continue; }
     if (await emoji.delete('Emoji di utilità: ora stanno sul bot').then(() => true, () => false)) deleted++;
   }
-  updateSettings('emojiMove', (v) => { v.delete = []; v.lastDeleted = { at: Date.now(), deleted, missing }; });
-  return { deleted, missing };
+  updateSettings('emojiMove', (v) => { v.delete = []; v.lastDeleted = { at: Date.now(), deleted, missing, messages }; });
+  return { deleted, missing, messages };
 }
 
 // Foglio con tutte le emoji del server (numero, nome, ✓ se copiata sul bot): per scegliere.
