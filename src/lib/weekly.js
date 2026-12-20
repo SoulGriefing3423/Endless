@@ -6,7 +6,7 @@ import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, MediaGalleryBuilder,
   AuditLogEvent, MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits as P, PermissionsBitField,
 } from 'discord.js';
-import { all, claimFile, loadFile, run, saveFile } from './db.js';
+import { all, claimFile, listFiles, loadFile, run, saveFile } from './db.js';
 import { getSettings } from './settings.js';
 import { findText } from './channels.js';
 import { addStars, fmt, romeDay } from './economy.js';
@@ -280,6 +280,12 @@ export async function weeklyStatus(guild) {
     canale: Boolean(guild && weeklyChannel(guild)), ruoli: guild ? PLACES.map((p) => Boolean(placeRole(guild, p))) : null,
     giaPubblicata: guild && meta?.lastAt ? await alreadyPosted(guild, meta.lastAt - 60_000) : null,
     xpSalvati: saved ? saved.map((t) => t.xp) : null,
+    // tutte le classifiche chiuse finora (quando e quanti XP, niente nomi)
+    storico: await Promise.all((await listFiles('classifica/')).map(async (f) => ({
+      file: f.name, salvato: new Date(Number(f.created_at)).toISOString(),
+      xp: (JSON.parse((await loadFile(f.name))?.toString() ?? '[]')).map((t) => t.xp),
+    }))),
+    ruoliDatiPrima: guild ? await roleGrants(guild) : null,
     registro: guild ? await auditSummary(guild, meta, saved) : null,
     // canali che potrebbero essere quello della classifica (solo i nomi)
     simili: guild ? guild.channels.cache.filter((c) => /cla|top|lead|rank|podi|settim|class/i.test(plain(c.name))).map((c) => `${c.name} (${c.type})`) : null,
@@ -304,6 +310,14 @@ async function auditSummary(guild, meta, saved) {
     out[k].push({ quando: new Date(x.createdTimestamp).toISOString().slice(11, 19), posizioneNeiSalvati: savedIds.indexOf(x.targetId) + 1 || 'non c\'è' });
   }
   return out;
+}
+
+// Ogni volta che il bot ha dato un ruolo della classifica (dal registro attività, solo orari).
+async function roleGrants(guild) {
+  const logs = await Promise.resolve().then(() => guild.fetchAuditLogs({ type: AuditLogEvent.MemberRoleUpdate, limit: 100, user: guild.client.user.id })).catch(() => null);
+  if (!logs) return null;
+  return [...logs.entries.values()].filter((x) => /nella classifica settimanale|Fine della settimana/.test(x.reason ?? ''))
+    .map((x) => `${new Date(x.createdTimestamp).toISOString().slice(0, 19)} ${x.reason}`);
 }
 
 export function startWeeklyTimer(client, guildId) {
