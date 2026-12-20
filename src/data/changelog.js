@@ -7,6 +7,15 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-20-atterra-grafiche',
+    date: '2026-12-20',
+    title: 'Atterra: tutto in immagini',
+    items: [
+      { icon: 'star', title: 'Cosa puoi portare', text: 'Livelli, premi vinti e ruoli custom, fino a 3 ruoli: ora è spiegato in una grafica.' },
+      { icon: 'alert', title: 'Le regole', text: 'VIP, donator, staff e colori non si portano, e i ruoli arrivano senza permessi.' },
+    ],
+  },
+  {
     id: '2026-12-20-atterra-nuovo',
     date: '2026-12-20',
     title: 'Atterra con stile rinnovato',

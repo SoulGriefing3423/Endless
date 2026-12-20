@@ -1,43 +1,64 @@
 // "🛸・atterra": porta con te fino a 3 ruoli dal tuo vecchio server.
-// Copertina nuova + la descrizione di prima (all'owner piace: resta come embed)
-// con il pulsante che apre il ticket "Porta i ruoli".
+// Tre immagini verticali (copertina, cosa puoi portare, regole) + pulsante che
+// apre il ticket "Porta i ruoli". La vecchia descrizione resta salvata nel database.
 // Con `atterra.live = true` il bot salva una copia dei vecchi messaggi del canale
 // (testo, embed e immagini in files "backup/atterra/...") e solo dopo li toglie.
 import {
-  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits,
+  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits,
 } from 'discord.js';
 import { createHash } from 'node:crypto';
 import { loadFile, saveFile } from './db.js';
 import { getSettings } from './settings.js';
 import { findText } from './channels.js';
-import { verticalCover, COVER_LOOK } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
 import { findPanel } from './backtotop.js';
 
 const NIGHT = ['#6f7bff', '#4752e0'];
-const LAYOUT = 'v2';
+const LAYOUT = 'v3';
 export const ATTERRA_DAYS = 7;
 
 const cfg = () => getSettings('atterra');
 export const atterraChannel = (guild) => (cfg().channel && guild.channels.cache.get(cfg().channel)) || findText(guild, (n) => /・atterra$/i.test(n));
 const previewChannel = (guild) => findText(guild, (n) => /haru-nero/i.test(n));
 
-export async function atterraCover(guild) {
+export async function atterraPayload(guild) {
   const cover = {
     kicker: '#Atterra con stile', icon: 'sparkle', mascot: 'pianeta', look: COVER_LOOK, colors: NIGHT,
     lines: ['Porta con te fino a 3 ruoli', 'dal tuo vecchio server'],
   };
-  const png = await verticalCover({ ...cover, logo: guild.iconURL({ extension: 'png', size: 256 }) });
+  // prima cosa ottieni, poi le regole: due schede separate
+  const info = {
+    colors: NIGHT, heading: 'COSA PUOI PORTARE', factsHeading: 'FINO A 3 RUOLI DAL TUO VECCHIO SERVER',
+    facts: [
+      { icon: 'bars', title: 'Livelli', text: 'Il tuo livello, con tutti i suoi vantaggi.' },
+      { icon: 'gift', title: 'Premi', text: 'I premi che avevi già vinto.' },
+      { icon: 'star', title: 'Ruoli custom', text: 'Identici a quelli che avevi.' },
+    ],
+    steps: ['Apri il ticket', 'Screen e invito', 'Ti diamo i ruoli'],
+  };
+  const rules = {
+    colors: NIGHT, heading: 'LE REGOLE',
+    facts: [
+      { icon: 'alert', title: 'Non si portano', text: 'VIP, donator, staff e colori.' },
+      { icon: 'lock', title: 'Senza permessi', text: 'Solo i livelli tengono i loro vantaggi.' },
+      { icon: 'clock', title: `Entro ${ATTERRA_DAYS} giorni`, text: 'Dal tuo primo ingresso in Endless.' },
+      { icon: 'door', title: 'Una volta sola', text: 'Uscire e rientrare non vale.' },
+    ],
+  };
+  const [a, b, c] = await Promise.all([verticalCover({ ...cover, logo: guild.iconURL({ extension: 'png', size: 256 }) }), verticalInfo(info), verticalInfo(rules)]);
+  const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('ticket:open:atterra').setLabel('Porta i tuoi ruoli').setStyle(ButtonStyle.Success).setEmoji('🛸'));
   return {
-    gallery: new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://atterra.png')),
-    file: new AttachmentBuilder(png, { name: 'atterra.png' }),
-    version: JSON.stringify(cover),
+    flags: MessageFlags.IsComponentsV2, components: [gallery('atterra.png'), gallery('atterra-info.png'), gallery('atterra-regole.png'), row],
+    files: [new AttachmentBuilder(a, { name: 'atterra.png' }), new AttachmentBuilder(b, { name: 'atterra-info.png' }), new AttachmentBuilder(c, { name: 'atterra-regole.png' })],
+    version: createHash('sha1').update(LAYOUT + JSON.stringify([cover, info, rules])).digest('hex'),
   };
 }
 
-// ─── La descrizione di adesso (piace all'owner): resta, come embed ────────
-// Dai vecchi messaggi del canale si prende il testo (embed o testo normale),
-// senza le vecchie immagini: le grafiche sono quelle nuove. Salvata una volta
-// in "atterra/descrizione.json", così resta anche dopo aver tolto i messaggi.
+// ─── La vecchia descrizione: salvata a parte ───────────────────────────────
+// Dai vecchi messaggi del canale si prende il testo (embed o testo normale) e
+// si salva in "atterra/descrizione.json", oltre alla copia completa in backup.
 const DESC_FILE = 'atterra/descrizione.json';
 const hasText = (x) => Boolean(x.title || x.description || x.fields?.length);
 
@@ -63,14 +84,6 @@ function textEmbeds(messages) {
 async function oldMessages(channel, skip = []) {
   const page = await channel.messages.fetch({ limit: 50 }).catch(() => null);
   return page ? [...page.values()].filter((m) => !skip.includes(m.id) && !m.system) : null;
-}
-
-export async function atterraDescription(guild) {
-  const saved = await loadFile(DESC_FILE);
-  if (saved) return JSON.parse(saved.toString());
-  const channel = atterraChannel(guild);
-  const old = channel ? await oldMessages(channel) : null;
-  return old ? textEmbeds(old) : [];
 }
 
 // Copia di tutti i vecchi messaggi (testo, embed, immagini), poi via.
@@ -99,41 +112,24 @@ async function backupAndClear(channel, skip) {
   return { removed, saved };
 }
 
-// Due messaggi: la copertina nuova, poi la descrizione (embed) con il pulsante del ticket.
+// Un messaggio solo: copertina, cosa puoi portare, regole e il pulsante del ticket.
 export async function publishAtterra(guild, { force = false } = {}) {
   const live = cfg().live;
   const channel = live ? atterraChannel(guild) : previewChannel(guild);
   if (!channel) return { skipped: live ? 'canale ・atterra non trovato' : 'canale haru-nero-lol non trovato' };
-  const cover = await atterraCover(guild);
-  const embeds = await atterraDescription(guild);
-  const button = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('ticket:open:atterra').setLabel('Porta i tuoi ruoli').setStyle(ButtonStyle.Success).setEmoji('🛸'));
-  const version = createHash('sha1').update(LAYOUT + cover.version + JSON.stringify(embeds)).digest('hex');
+  const { version, ...payload } = await atterraPayload(guild);
   const meta = JSON.parse((await loadFile('meta/atterra'))?.toString() ?? 'null');
   const same = meta?.channel === channel.id;
   const { message: old } = await findPanel(channel, same ? meta.message : null, 'atterra.png');
-  const oldDesc = same && meta.desc ? await channel.messages.fetch(meta.desc).catch(() => null) : null;
-  if (!force && old && oldDesc && meta?.version === version) return { skipped: 'già aggiornato', channel: channel.name };
+  // la descrizione in embed (copia del bot, l'originale è salvato) non serve più
+  if (same && meta.desc) await channel.messages.fetch(meta.desc).then((m) => m.delete()).catch(() => {});
+  if (!force && old && !meta?.desc && meta?.version === version) return { skipped: 'già aggiornato', channel: channel.name };
   let cleared = null;
   if (live && !old) {
     cleared = await backupAndClear(channel, []);
     if (cleared.error) return { skipped: cleared.error, channel: channel.name };
   }
-  const descPayload = embeds.length
-    ? { embeds: embeds.map((x) => EmbedBuilder.from(x)), components: [button], allowedMentions: { parse: [] } }
-    : { content: '🛸 Porta con te fino a 3 ruoli dal tuo vecchio server.', components: [button], allowedMentions: { parse: [] } };
-  const coverPayload = { flags: MessageFlags.IsComponentsV2, components: [cover.gallery], files: [cover.file] };
-  // la copertina sta sopra: se manca la descrizione, si rifanno tutte e due in ordine
-  let msg = old, desc = oldDesc;
-  if (old && oldDesc) {
-    msg = await old.edit({ ...coverPayload, attachments: [] });
-    desc = await oldDesc.edit({ content: null, ...descPayload });
-  } else {
-    if (old) await old.delete().catch(() => {});
-    if (oldDesc) await oldDesc.delete().catch(() => {});
-    msg = await channel.send(coverPayload);
-    desc = await channel.send(descPayload);
-  }
-  await saveFile('meta/atterra', Buffer.from(JSON.stringify({ version, channel: channel.id, message: msg.id, desc: desc.id })));
-  return { published: true, channel: channel.name, preview: !live, cleared, embeds: embeds.length };
+  const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
+  await saveFile('meta/atterra', Buffer.from(JSON.stringify({ version, channel: channel.id, message: msg.id })));
+  return { published: true, channel: channel.name, preview: !live, cleared };
 }
