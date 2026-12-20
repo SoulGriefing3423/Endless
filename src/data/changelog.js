@@ -7,6 +7,14 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-21-comandi-vecchi',
+    date: '2026-12-21',
+    title: 'Via i comandi che non andavano',
+    items: [
+      { icon: 'check', title: 'Solo comandi che funzionano', text: 'Spariscono dall\'elenco i vecchi comandi del bot che non rispondevano, come /stats.' },
+    ],
+  },
+  {
     id: '2026-12-20-atterra-grafiche',
     date: '2026-12-20',
     title: 'Atterra: tutto in immagini',

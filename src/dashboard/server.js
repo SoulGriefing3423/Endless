@@ -295,6 +295,12 @@ export function startDashboard(client) {
         const backup = (await listFiles('backup/atterra/')).length;
         return send(res, 200, JSON.stringify({ pannello: meta, embedDescrizione: desc?.length ?? null, titoli: desc?.map((x) => x.title ?? null) ?? null, fileSalvati: backup }, null, 2), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       }
+      // Comandi vecchi tolti all'avvio (solo i nomi dei comandi).
+      if (url.pathname === '/stato/comandi') {
+        const { ghostLog } = await import('../lib/registerCommands.js');
+        const guild = client.guilds?.cache?.get(config.guildId);
+        return send(res, 200, JSON.stringify({ ...ghostLog, nelServer: guild ? [...guild.commands.cache.values()].map((c) => c.name).sort() : null }, null, 2), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      }
       // Stato della classifica settimanale (solo numeri, niente nomi).
       if (url.pathname === '/stato/classifica') {
         const { weeklyStatus } = await import('../lib/weekly.js');
