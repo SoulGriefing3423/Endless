@@ -282,6 +282,17 @@ export const DEFAULTS = {
 
   botRole: { id: null }, // ruolo "Bot ufficiale" (creato dal bot all'avvio)
 
+  // "wlc" in general: tre reazioni al messaggio (emoji del server, cercate per nome).
+  wlc: {
+    enabled: true,
+    channel: null, // se vuoto: "📖・general"
+    emojis: [
+      { name: 'ES_WhiteSparkle', fallback: '✨' },
+      { name: 'ES_WhiteButterfly', fallback: '🦋' },
+      { name: 'ES_PurpleButterfly', fallback: '💜' },
+    ],
+  },
+
   // Promemoria del bump con DISBOARD (al posto di Fibo).
   bump: {
     enabled: true,

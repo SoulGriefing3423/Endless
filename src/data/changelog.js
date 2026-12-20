@@ -7,6 +7,14 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-20-wlc-reazioni',
+    date: '2026-12-20',
+    title: 'Benvenuti con stile',
+    items: [
+      { icon: 'sparkle', title: 'Scrivi wlc', text: 'In general, quando scrivi wlc a chi è appena entrato, il bot aggiunge tre reazioni al tuo messaggio.' },
+    ],
+  },
+  {
     id: '2026-12-20-bump',
     date: '2026-12-20',
     title: 'Promemoria del bump',
