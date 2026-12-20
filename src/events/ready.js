@@ -16,6 +16,7 @@ import { publishStaffRules } from '../lib/staffrules.js';
 import { loadOpenTickets, publishTicketPanel, startTicketTimer } from '../lib/tickets.js';
 import { descriptionChannel, publishDescription, publishDescriptionText, publishRequirements, refreshTicketDescriptions, startPartnerTimer } from '../lib/partners.js';
 import { startWeeklyTimer } from '../lib/weekly.js';
+import { startBumpTimer } from '../lib/bump.js';
 import { startStreakTimer } from '../lib/streak.js';
 import { startTempVoice } from '../lib/tempvoice.js';
 import { publishAccountPanel } from '../lib/account.js';
@@ -48,6 +49,7 @@ export default {
     startTicketTimer(client, config.guildId);
     startPartnerTimer(client, config.guildId);
     startWeeklyTimer(client, config.guildId);
+    startBumpTimer(client, config.guildId); // promemoria del bump ogni 2 ore
     startStreakTimer(client, config.guildId);
     const vcGuild = client.guilds.cache.get(config.guildId);
     if (vcGuild) await startTempVoice(vcGuild).then((r) => console.log(`🔊 Vocali temporanee: ${r.hubs} canali "crea", ${r.active} attive${r.created ? `, ${r.created} create adesso` : ''}`)).catch((err) => console.error('Vocali temporanee:', err.message));

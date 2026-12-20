@@ -7,6 +7,16 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-20-bump',
+    date: '2026-12-20',
+    title: 'Promemoria del bump',
+    items: [
+      { icon: 'clock', title: 'Ogni 2 ore', text: 'Quando si può rifare /bump, il bot avvisa chi ha il ping bump nel canale bump.' },
+      { icon: 'coin', title: 'Grazie in stelle', text: 'Chi fa il bump con DISBOARD riceve 50 stelle.' },
+      { icon: 'star', title: 'I tuoi bump', text: 'Il bot tiene il conto di quanti bump hai fatto.' },
+    ],
+  },
+  {
     id: '2026-12-20-classifica-ruoli-extra',
     date: '2026-12-20',
     title: 'Classifica settimanale: contano tutti',

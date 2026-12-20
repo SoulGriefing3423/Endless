@@ -282,6 +282,16 @@ export const DEFAULTS = {
 
   botRole: { id: null }, // ruolo "Bot ufficiale" (creato dal bot all'avvio)
 
+  // Promemoria del bump con DISBOARD (al posto di Fibo).
+  bump: {
+    enabled: true,
+    channel: null, // se vuoto: "🪄・bump"
+    role: '1020013469799546940', // 🎀・ping bump
+    disboardId: '302050872383242240', // il bot DISBOARD
+    cooldownMinutes: 120,
+    reward: 50, // stelle a chi fa il bump
+  },
+
   pings: {
     channel: null,
     roles: { news: '1094965149993009162' }, // se manca: il ruolo col nome giusto
