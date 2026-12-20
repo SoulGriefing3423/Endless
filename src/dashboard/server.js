@@ -287,6 +287,14 @@ export function startDashboard(client) {
         const { delete: daTogliere, lastDeleted } = getSettings('emojiMove');
         return send(res, 200, JSON.stringify({ ...emojiProgress, nelServer: guild?.emojis.cache.size ?? null, daTogliere, ultimaPulizia: lastDeleted ?? null }, null, 2), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       }
+      // Il pannello di ・atterra: dov'è, quanti embed di descrizione, quanti vecchi messaggi salvati.
+      if (url.pathname === '/stato/atterra') {
+        const { loadFile, listFiles } = await import('../lib/db.js');
+        const meta = JSON.parse((await loadFile('meta/atterra'))?.toString() ?? 'null');
+        const desc = JSON.parse((await loadFile('atterra/descrizione.json'))?.toString() ?? 'null');
+        const backup = (await listFiles('backup/atterra/')).length;
+        return send(res, 200, JSON.stringify({ pannello: meta, embedDescrizione: desc?.length ?? null, titoli: desc?.map((x) => x.title ?? null) ?? null, fileSalvati: backup }, null, 2), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      }
       // Stato della classifica settimanale (solo numeri, niente nomi).
       if (url.pathname === '/stato/classifica') {
         const { weeklyStatus } = await import('../lib/weekly.js');

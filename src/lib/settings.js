@@ -330,7 +330,7 @@ export const DEFAULTS = {
 
   // "🛸・atterra" (porta i ruoli dal vecchio server): anteprima in haru-nero-lol finché live è false.
   atterra: {
-    live: false, // true: esce in ・atterra, dopo aver salvato e tolto i vecchi messaggi
+    live: true, // true: esce in ・atterra, dopo aver salvato e tolto i vecchi messaggi
     channel: '1140037489290133614', // 🛸・atterra
   },
 

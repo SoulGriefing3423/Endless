@@ -7,6 +7,16 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-20-atterra-nuovo',
+    date: '2026-12-20',
+    title: 'Atterra con stile rinnovato',
+    items: [
+      { icon: 'star', title: 'Grafica nuova', text: 'Il canale atterra ha una copertina nuova, la spiegazione resta quella di sempre.' },
+      { icon: 'ticket', title: 'Un pulsante e basta', text: 'Per portare i tuoi ruoli dal vecchio server premi Porta i tuoi ruoli: si apre un ticket solo per questo.' },
+      { icon: 'clock', title: 'Entro 7 giorni', text: 'Si può fare nei primi 7 giorni dal tuo primo ingresso in Endless.' },
+    ],
+  },
+  {
     id: '2026-12-20-ticket-giusto',
     date: '2026-12-20',
     title: 'Ticket: il bot ti indirizza',
