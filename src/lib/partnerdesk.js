@@ -341,11 +341,13 @@ const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral, allowe
 export async function handleDeskComponent(i, [action, rowId, userId]) {
   if (!isManager(i.member)) return i.reply(ephemeral(`${e.croce} Solo i Partner Manager.`));
   const id = Number(rowId);
+  // il modulo va aperto subito (Discord aspetta 3 secondi): lo stato si controlla quando torna
+  if (action === 'name') return i.showModal(modal(id));
+  await i.deferUpdate();
   const row = await getPartner(id);
   if (!row || row.status !== 'pending') {
-    return i.reply(ephemeral(row?.status === 'active' ? `${e.verificato} Questa partnership è già uscita.` : `${e.croce} Questa partnership non è più in attesa.`));
+    return i.followUp(ephemeral(row?.status === 'active' ? `${e.verificato} Questa partnership è già uscita.` : `${e.croce} Questa partnership non è più in attesa.`));
   }
-  if (action === 'name') return i.showModal(modal(id));
   const ctx = { channel: i.channel, sourceId: i.message?.reference?.messageId ?? null, edit: (p) => i.editReply(p) };
   const pickMember = async (uid) => {
     const m = await i.guild.members.fetch(uid).catch(() => null);
@@ -357,11 +359,10 @@ export async function handleDeskComponent(i, [action, rowId, userId]) {
     await dropWait(id);
     await run("UPDATE partners SET status = 'rejected', manager_id = ?, removed_at = ?, removed_reason = ? WHERE id = ? AND status = 'pending'",
       i.user.id, Date.now(), 'Annullata mentre si aspettava il gestore', id);
-    return i.update(card(0x80848e, [`${e.croce} ${row.name}: annullata da ${i.user}. Non è uscita.`]));
+    return i.editReply(card(0x80848e, [`${e.croce} ${row.name}: annullata da ${i.user}. Non è uscita.`]));
   }
   if (action === 'form') {
     const query = i.fields.getTextInputValue('chi').trim();
-    await i.deferUpdate();
     const found = await findMembers(i.guild, query);
     if (found.length === 1) { await dropWait(id); return publishWith(i.guild, row, i.member, found[0].id, ctx); }
     if (found.length > 1) {
@@ -370,7 +371,6 @@ export async function handleDeskComponent(i, [action, rowId, userId]) {
     const source = ctx.sourceId ? await i.channel.messages.fetch(ctx.sourceId).catch(() => null) : null;
     return startWait(i.guild, row, i.member, query, source, (p) => i.editReply(p));
   }
-  await i.deferUpdate();
   if (action === 'yes' || action === 'pick') {
     const m = await pickMember(action === 'pick' ? i.values[0] : userId);
     if (!m) return null;
