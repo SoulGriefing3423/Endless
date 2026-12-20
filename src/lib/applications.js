@@ -43,7 +43,7 @@ export const ROLES = {
   partner: {
     name: 'Partner Manager', emoji: '📡', find: /partner\s*manager/i, icon: 'link', colors: ['#2fd5a0', '#159b74'], accent: 0x159b74,
     text: 'Porti nuove partnership a Endless',
-    question: { label: 'Quante partnership faresti a settimana?', placeholder: 'E come trovi server nuovi con cui farle' },
+    question: { label: 'Quante partnership faresti a settimana?', placeholder: 'Anche solo un numero, es. 12', min: 1 },
   },
   eventi: {
     name: 'Gestore Eventi', emoji: '🌐', find: /event\s*manager|gestore\s*eventi/i, icon: 'gift', colors: ['#ffb547', '#e2821b'], accent: 0xe2821b,
@@ -65,7 +65,7 @@ export function questionsFor(key) {
     { id: 'chi', label: 'Come ti chiami e quanti anni hai?', style: TextInputStyle.Short, max: 80, placeholder: 'Es. Luca, 17 anni' },
     { id: 'esperienza', label: 'Hai già fatto lo staffer? Dove e come?', style: TextInputStyle.Paragraph, max: 700, placeholder: 'Server, ruolo e per quanto tempo. Se è la prima volta va bene lo stesso' },
     { id: 'perche', label: `Perché vuoi fare ${r.name}?`.slice(0, 45), style: TextInputStyle.Paragraph, max: 700, placeholder: 'Cosa porteresti a Endless' },
-    { id: 'ruolo', label: r.question.label.slice(0, 45), style: TextInputStyle.Paragraph, max: 700, placeholder: r.question.placeholder },
+    { id: 'ruolo', label: r.question.label.slice(0, 45), style: TextInputStyle.Paragraph, max: 700, placeholder: r.question.placeholder, min: r.question.min },
     { id: 'tempo', label: 'Quanto tempo puoi dedicare a Endless?', style: TextInputStyle.Short, max: 120, placeholder: 'Es. 2 ore al giorno, soprattutto la sera' },
   ];
 }

@@ -28,6 +28,15 @@ function formModal(type, customId = `ticket:form:${type}`, title = `Ticket · ${
 // Per cambiare tipo: il modulo del tipo nuovo (es. la descrizione per la partnership).
 const switchModal = (row, type) => formModal(type, `ticket:switchform:${row.id}:${type}`, `Passa a ${typeOf(type).name}`);
 
+// "Porta i ruoli": entro 7 giorni dal PRIMO ingresso (uscire e rientrare non riapre la finestra).
+async function atterraBlock(member) {
+  if (!member || isTester(member)) return null;
+  const first = await get('SELECT MIN(joined_at) AS at FROM invites WHERE user_id = ?', member.id).catch(() => null);
+  const since = Math.min(member.joinedTimestamp ?? Date.now(), Number(first?.at) || Infinity);
+  if (Date.now() - since <= ATTERRA_DAYS * 86_400_000) return null;
+  return `I ruoli si possono portare solo entro ${ATTERRA_DAYS} giorni dal primo ingresso in Endless (entrato/a <t:${Math.floor(since / 1000)}:R>).`;
+}
+
 async function ownerOrStaff(i, row) {
   if (!row || row.status !== 'open') { await fail(i, 'Questo ticket è già chiuso.'); return false; }
   if (row.user_id === i.user.id || isStaff(i.member, row.type)) return true;
@@ -42,12 +51,8 @@ export default {
     if (action === 'open') {
       if (!TYPES[a]) return fail(i, 'Tipo di ticket sconosciuto.');
       if (a === 'atterra') {
-        // entro 7 giorni dal PRIMO ingresso: uscire e rientrare non riapre la finestra
-        const first = await get('SELECT MIN(joined_at) AS at FROM invites WHERE user_id = ?', i.user.id).catch(() => null);
-        const since = Math.min(i.member.joinedTimestamp ?? Date.now(), Number(first?.at) || Infinity);
-        if (Date.now() - since > ATTERRA_DAYS * 86_400_000 && !isTester(i.member)) {
-          return fail(i, `Puoi portare i ruoli solo entro ${ATTERRA_DAYS} giorni dal tuo primo ingresso in Endless (sei entrato/a <t:${Math.floor(since / 1000)}:R>).`);
-        }
+        const why = await atterraBlock(i.member);
+        if (why) return fail(i, why);
       }
       return i.showModal(formModal(a));
     }
@@ -81,6 +86,7 @@ export default {
     if (action === 'switch') {
       if (!(await ownerOrStaff(i, row))) return;
       if (!TYPES[b] || b === row.type) return fail(i, 'Tipo di ticket non valido.');
+      if (b === 'atterra') { const why = await atterraBlock(await i.guild.members.fetch(row.user_id).catch(() => null)); if (why) return fail(i, why); }
       return i.showModal(switchModal(row, b));
     }
     if (action === 'switchpick') {
@@ -94,6 +100,7 @@ export default {
       if (!(await ownerOrStaff(i, row))) return;
       const type = i.values?.[0];
       if (!TYPES[type] || type === row.type) return fail(i, 'Tipo di ticket non valido.');
+      if (type === 'atterra') { const why = await atterraBlock(await i.guild.members.fetch(row.user_id).catch(() => null)); if (why) return fail(i, why); }
       return i.showModal(switchModal(row, type));
     }
     if (action === 'switchno') {

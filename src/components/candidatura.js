@@ -12,7 +12,8 @@ function formModal(key) {
   return new ModalBuilder().setCustomId(`cand:form:${key}`).setTitle(`Candidatura · ${r.name}`.slice(0, 45)).addComponents(questionsFor(key).map((q) => {
     const input = new TextInputBuilder().setCustomId(q.id).setLabel(q.label).setStyle(q.style).setRequired(true).setMaxLength(q.max);
     if (q.placeholder) input.setPlaceholder(q.placeholder.slice(0, 100));
-    if (q.style === TextInputStyle.Paragraph) input.setMinLength(10);
+    // risposte lunghe: almeno 10 caratteri, salvo dove basta un numero
+    if (q.style === TextInputStyle.Paragraph) input.setMinLength(q.min ?? 10);
     return new ActionRowBuilder().addComponents(input);
   }));
 }

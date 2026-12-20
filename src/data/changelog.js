@@ -7,6 +7,16 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-20-ticket-giusto',
+    date: '2026-12-20',
+    title: 'Ticket: il bot ti indirizza',
+    items: [
+      { icon: 'ticket', title: 'Vuoi candidarti?', text: 'Se apri un ticket per candidarti, il bot ti porta subito al pannello delle candidature.' },
+      { icon: 'star', title: 'Ruoli dal vecchio server', text: 'Se in un ticket chiedi di portare i tuoi ruoli, il bot ti propone di passare al ticket giusto.' },
+      { icon: 'doc', title: 'Candidatura Partner Manager', text: 'Alla domanda su quante partnership faresti basta anche solo un numero.' },
+    ],
+  },
+  {
     id: '2026-12-20-emoji-pulizia',
     date: '2026-12-20',
     title: 'Emoji più in ordine',

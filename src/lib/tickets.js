@@ -342,7 +342,12 @@ const INTENTS = {
   segnalazione: [[2, /\b(segnal|report)/i], [2, /\bmi (ha|hanno) (insultat|offes|minacciat|molestat|scritto in privato|spammat)/i], [1, /\b(insult|offes|minacc|molest|razzis|bestemmi|truff|scam|doxx|hacker|raid)/i], [1, /\b(in (dm|privato)|ha scritto)/i]],
   premi: [[2, /\b(riscatt|ho vinto|abbiamo vinto|vinto (il|un|al)|ritirare il premio)/i], [1, /\bgiveaway\b/i], [1, /\b(premio|ricompens|perk|nitro)\b/i]],
   supporto: [[1, /\bnon (riesco|funziona|va|vedo|posso|trovo)\b/i], [1, /\bcome (faccio|si fa|posso|funziona)\b/i], [1, /\b(bug|errore|problema|aiuto|domanda)\b/i]],
+  // ruoli dal vecchio server: il ticket nascosto di ・atterra
+  atterra: [[2, /\bruol\w*\b.{0,30}\b(vecchio|altro|mio|precedente) server\b/i], [2, /\bportare\b.{0,20}\bruol/i], [1, /\bvecchio server\b/i]],
+  // non è un ticket: le candidature hanno il loro pannello
+  candidatura: [[2, /\bcandid/i], [2, /\b(entrare|diventare|far parte|fare parte)\b.{0,15}\bstaff/i], [1, /\b(staff|staffer|moderator\w*|helper)\b/i]],
 };
+
 
 export function scoreTypes(text) {
   const out = {};
@@ -359,7 +364,22 @@ export function suggestType(current, text) {
   return score >= 2 && score > scores[current] ? best : null;
 }
 
-export function hintPayload(row, suggested) {
+export function hintPayload(row, suggested, guild = null) {
+  if (suggested === 'candidatura') {
+    const from = typeOf(row.type);
+    const panel = guild ? findText(guild, (n) => /・\s*candidatura$/i.test(n)) : null;
+    const buttons = [];
+    if (panel) buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(channelUrl(guild, panel)).setLabel('Vai alle candidature').setEmoji('📝'));
+    buttons.push(
+      new ButtonBuilder().setCustomId(`ticket:close:${row.id}`).setLabel('Chiudi questo ticket').setStyle(ButtonStyle.Secondary).setEmoji(e.lucchetto),
+      new ButtonBuilder().setCustomId(`ticket:switchno:${row.id}`).setLabel('No, va bene così').setStyle(ButtonStyle.Secondary),
+    );
+    return {
+      content: `🤔 <@${row.user_id}> **vuoi candidarti nello staff?**\nLe candidature non passano dai ticket ${from.unicode} **${from.name}**: si fanno dal pannello ${panel ?? 'delle candidature'}, scegli il ruolo e rispondi alle domande. Lo staff ti risponde in privato.\nSe hai fatto lì la candidatura, puoi chiudere questo ticket.`,
+      components: [new ActionRowBuilder().addComponents(buttons)],
+      allowedMentions: { users: [row.user_id] },
+    };
+  }
   const from = typeOf(row.type), to = typeOf(suggested);
   return {
     content: `🤔 <@${row.user_id}> **sei sicuro di aver scelto la categoria giusta?**\nHai aperto un ticket ${from.unicode} **${from.name}**, ma sembra una richiesta di ${to.unicode} **${to.name}**. Vuoi cambiare tipologia di ticket?`,
@@ -380,7 +400,7 @@ export async function maybeHint(channel, row, text) {
   const res = await all('UPDATE tickets SET hinted = 1 WHERE id = ? AND hinted = 0 RETURNING id', row.id);
   if (!res.length) return null;
   row.hinted = 1;
-  await channel.send(hintPayload(row, suggested));
+  await channel.send(hintPayload(row, suggested, channel.guild));
   return suggested;
 }
 
