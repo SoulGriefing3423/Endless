@@ -85,6 +85,10 @@ function remapJson(node, ids, files = new Map()) {
   return out;
 }
 
+// A che punto è la pulizia (per /stato/emoji: solo numeri e nomi delle emoji).
+export const emojiProgress = { fase: 'ferma', canali: 0, canaliTotali: 0, messaggi: 0, tolte: [], errori: [] };
+const note = (what, err) => { if (emojiProgress.errori.length < 30) emojiProgress.errori.push(`${what}: ${err.message ?? err}`); };
+
 // I messaggi del bot che usano queste emoji (ultimi 100 per canale) passano alle copie del bot.
 async function fixBotMessages(guild, ids) {
   const me = guild.client.user.id;
@@ -92,7 +96,10 @@ async function fixBotMessages(guild, ids) {
   let fixed = 0;
   const channels = [...guild.channels.cache.values()].filter((c) => c.isTextBased?.() && c.messages && c.viewable);
   const threads = await guild.channels.fetchActiveThreads().then((r) => [...r.threads.values()]).catch(() => []);
-  for (const channel of [...channels, ...threads]) {
+  const all = [...channels, ...threads];
+  emojiProgress.fase = 'messaggi del bot'; emojiProgress.canaliTotali = all.length;
+  for (const channel of all) {
+    emojiProgress.canali++;
     const page = await channel.messages.fetch({ limit: 100 }).catch(() => null);
     for (const msg of page?.values() ?? []) {
       if (msg.author.id !== me) continue;
@@ -105,7 +112,7 @@ async function fixBotMessages(guild, ids) {
       const edit = { components: remapJson(components, ids, files), allowedMentions: { parse: [] } };
       if (v2) edit.flags = MessageFlags.IsComponentsV2;
       else { edit.embeds = remapJson(embeds, ids, files); if (msg.content) edit.content = remap(msg.content); }
-      if (await msg.edit(edit).then(() => true, (err) => { console.error('Emoji (messaggio):', err.message); return false; })) fixed++;
+      if (await msg.edit(edit).then(() => true, (err) => { console.error('Emoji (messaggio):', err.message); note('messaggio', err); return false; })) { fixed++; emojiProgress.messaggi = fixed; }
     }
   }
   return fixed;
@@ -115,15 +122,18 @@ async function fixBotMessages(guild, ids) {
 export async function deleteChosenEmojis(guild) {
   const names = cfg().delete ?? [];
   if (!names.length) return { deleted: 0 };
+  emojiProgress.fase = 'inizio';
   const chosen = [...guild.emojis.cache.values()].filter((x) => names.includes(x.name) && map[x.id]);
   const messages = await fixBotMessages(guild, new Set(chosen.map((x) => x.id))).catch((err) => { console.error('Emoji (messaggi):', err.message); return 0; });
   let deleted = 0;
   const missing = [];
+  emojiProgress.fase = 'tolgo le emoji';
   for (const emoji of [...guild.emojis.cache.values()]) {
     if (!names.includes(emoji.name)) continue;
     if (!map[emoji.id] || !(await loadFile(`backup/emoji/${emoji.id}-${emoji.name}.${emoji.animated ? 'gif' : 'png'}`))) { missing.push(emoji.name); continue; }
-    if (await emoji.delete('Emoji di utilità: ora stanno sul bot').then(() => true, () => false)) deleted++;
+    if (await emoji.delete('Emoji di utilità: ora stanno sul bot').then(() => true, (err) => { note(emoji.name, err); return false; })) { deleted++; emojiProgress.tolte.push(emoji.name); }
   }
+  emojiProgress.fase = 'finita'; emojiProgress.senzaCopia = missing;
   updateSettings('emojiMove', (v) => { v.delete = []; v.lastDeleted = { at: Date.now(), deleted, missing, messages }; });
   return { deleted, missing, messages };
 }

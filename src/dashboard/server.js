@@ -279,6 +279,14 @@ export function startDashboard(client) {
         if (!guild) return send(res, 503, 'avvio in corso');
         return send(res, 200, await emojiSheet(guild), { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
       }
+      // A che punto è la pulizia delle emoji (solo numeri e nomi delle emoji).
+      if (url.pathname === '/stato/emoji') {
+        const { emojiProgress } = await import('../lib/emojimove.js');
+        const { getSettings } = await import('../lib/settings.js');
+        const guild = client.guilds?.cache?.get(config.guildId);
+        const { delete: daTogliere, lastDeleted } = getSettings('emojiMove');
+        return send(res, 200, JSON.stringify({ ...emojiProgress, nelServer: guild?.emojis.cache.size ?? null, daTogliere, ultimaPulizia: lastDeleted ?? null }, null, 2), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      }
       // Stato della classifica settimanale (solo numeri, niente nomi).
       if (url.pathname === '/stato/classifica') {
         const { weeklyStatus } = await import('../lib/weekly.js');
