@@ -263,6 +263,12 @@ export function startDashboard(client) {
       if (url.pathname === '/version') {
         return send(res, 200, `${(process.env.RENDER_GIT_COMMIT ?? 'locale').slice(0, 7)} · ${client.isReady?.() ? 'online' : 'avvio in corso'}`, { 'Cache-Control': 'no-store' });
       }
+      // Stato della classifica settimanale (solo numeri, niente nomi).
+      if (url.pathname === '/stato/classifica') {
+        const { weeklyStatus } = await import('../lib/weekly.js');
+        const guild = client.guilds?.cache?.get(config.guildId) ?? null;
+        return send(res, 200, JSON.stringify(await weeklyStatus(guild), null, 2), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      }
       if (url.pathname === '/health') {
         const online = client.isReady?.();
         return send(res, 200, online ? 'ok' : 'avvio in corso', { 'Cache-Control': 'no-store' });

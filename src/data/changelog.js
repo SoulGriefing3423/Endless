@@ -7,6 +7,14 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-20-classifica-sicura',
+    date: '2026-12-20',
+    title: 'Classifica settimanale più sicura',
+    items: [
+      { icon: 'flag', title: 'Esce sempre', text: 'Se il post della domenica non esce, il bot riprova da solo senza ridare stelle o ruoli.' },
+    ],
+  },
+  {
     id: '2026-12-20-changelog-titoli-interi',
     date: '2026-12-20',
     title: 'Changelog: titoli interi',

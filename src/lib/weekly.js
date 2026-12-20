@@ -155,17 +155,27 @@ async function buildPost(guild, top, { from, to, roles }) {
 }
 
 // preview: solo il messaggio, senza ruoli, stelle né azzeramento.
+// Ogni passo si segna in meta/classifica: se il post non esce, si riprova solo
+// il post (niente stelle o ruoli due volte) e l'owner riceve un messaggio.
 export async function runWeekly(guild, { preview = false, now = Date.now() } = {}) {
   const meta = await readMeta();
   const from = meta?.lastAt ?? now - 7 * DAY;
   const top = await standings(guild, 10);
-  const roles = preview ? PLACES.map((p) => placeRole(guild, p)) : await ensureRoles(guild);
+  const roles = preview ? PLACES.map((p) => placeRole(guild, p)) : await ensureRoles(guild).catch((err) => {
+    console.error('Classifica (ruoli):', err.message);
+    return PLACES.map((p) => placeRole(guild, p));
+  });
   if (!top.length) {
-    if (!preview) await writeMeta({ lastKey: lastDue(now).key, lastAt: now });
+    if (!preview) await writeMeta({ lastKey: lastDue(now).key, lastAt: now, posted: false, empty: true, at: now });
     return { empty: true };
   }
-  const payload = await buildPost(guild, top, { from, to: now, roles });
-  if (preview) return { payload, top };
+  if (preview) return { payload: await buildPost(guild, top, { from, to: now, roles }), top };
+
+  // prima si segna la settimana come fatta: così un riavvio a metà non ridà stelle e ruoli
+  const key = lastDue(now).key;
+  await saveFile(`classifica/${romeDay(now)}.json`, Buffer.from(JSON.stringify(top.map((t) => ({ id: t.member.id, name: t.member.user.username, xp: t.xp })))));
+  await writeMeta({ lastKey: key, lastAt: now, from, posted: false, day: romeDay(now), at: now, tries: 0 });
+  await run('UPDATE levels SET week_xp = 0 WHERE week_xp > 0');
 
   // ruoli: via a chi li aveva, ai tre nuovi
   await guild.members.fetch().catch(() => {});
@@ -177,17 +187,52 @@ export async function runWeekly(guild, { preview = false, now = Date.now() } = {
   }
   for (const [i, t] of top.slice(0, 3).entries()) await addStars(t.member.id, cfg()[PLACES[i].prize]);
 
-  const channel = weeklyChannel(guild);
-  const { ping, ...post } = payload;
-  const msg = channel ? await channel.send(post).catch((err) => console.error('Classifica (post):', err.message)) : null;
-  if (msg) await channel.send(ping).catch((err) => console.error('Classifica (menzioni):', err.message));
+  const res = await postWeekly(guild, top, { from, to: now, roles });
   for (const [i, t] of top.slice(0, 3).entries()) {
-    await t.member.send({ content: `${PLACES[i].medal} Sei **${i + 1}°** nella classifica settimanale di **${guild.name}** con ${fmt(t.xp)} XP: ${roles[i] ? `hai il ruolo **${roles[i].name}** per una settimana e ` : ''}+${fmt(cfg()[PLACES[i].prize])} stelle.${msg ? `\n${msg.url}` : ''}` }).catch(() => {});
+    await t.member.send({ content: `${PLACES[i].medal} Sei **${i + 1}°** nella classifica settimanale di **${guild.name}** con ${fmt(t.xp)} XP: ${roles[i] ? `hai il ruolo **${roles[i].name}** per una settimana e ` : ''}+${fmt(cfg()[PLACES[i].prize])} stelle.${res.url ? `\n${res.url}` : ''}` }).catch(() => {});
   }
-  await saveFile(`classifica/${romeDay(now)}.json`, Buffer.from(JSON.stringify(top.map((t) => ({ id: t.member.id, name: t.member.user.username, xp: t.xp })))));
-  await run('UPDATE levels SET week_xp = 0 WHERE week_xp > 0');
-  await writeMeta({ lastKey: lastDue(now).key, lastAt: now });
-  return { posted: Boolean(msg), channel: channel?.name ?? null, top: top.slice(0, 3).map((t) => t.member.user.username) };
+  return { posted: res.posted, channel: res.channel, error: res.error ?? null, top: top.slice(0, 3).map((t) => t.member.user.username) };
+}
+
+// Solo il post (immagini e menzioni), con lo stato salvato.
+async function postWeekly(guild, top, { from, to, roles }) {
+  const channel = weeklyChannel(guild);
+  let error = null, msg = null;
+  try {
+    if (!channel) throw new Error('canale classifica non trovato');
+    const { ping, ...post } = await buildPost(guild, top, { from, to, roles });
+    msg = await channel.send(post);
+    await channel.send(ping).catch((err) => console.error('Classifica (menzioni):', err.message));
+  } catch (err) { error = err.message; console.error('Classifica (post):', err.message); }
+  const meta = await readMeta();
+  await writeMeta({ ...meta, posted: Boolean(msg), message: msg?.id ?? null, error, tries: (meta?.tries ?? 0) + 1 });
+  if (error) await tellOwner(guild, `${e.attenzione} La classifica settimanale non è uscita: ${error}. Riprovo da solo tra poco.`);
+  return { posted: Boolean(msg), url: msg?.url ?? null, channel: channel?.name ?? null, error };
+}
+
+async function tellOwner(guild, text) {
+  const owner = await guild.client.users.fetch(guild.ownerId).catch(() => null);
+  await owner?.send({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
+}
+
+// Già uscita? (un post con il podio nel canale dopo l'ora giusta)
+async function alreadyPosted(guild, since) {
+  const channel = weeklyChannel(guild);
+  const page = await channel?.messages.fetch({ limit: 30 }).catch(() => null);
+  return [...(page?.values() ?? [])].some((m) => m.author.id === guild.client.user.id && m.createdTimestamp >= since && m.attachments.some((a) => a.name === 'podio.png'));
+}
+
+// La settimana è stata chiusa (stelle e ruoli dati) ma il post non è uscito: si rifà solo il post.
+async function retryPost(guild, meta, now) {
+  const saved = JSON.parse((await loadFile(`classifica/${meta.day ?? romeDay(meta.lastAt)}.json`))?.toString() ?? 'null');
+  if (!saved?.length) { await writeMeta({ ...meta, posted: false, error: 'classifica della settimana non salvata', tries: 99 }); return { skipped: 'niente da ripubblicare' }; }
+  if (await alreadyPosted(guild, meta.lastAt - 60_000)) { await writeMeta({ ...meta, posted: true }); return { skipped: 'era già uscita' }; }
+  await guild.members.fetch().catch(() => {});
+  const top = saved.map((t) => ({ member: guild.members.cache.get(t.id), xp: t.xp })).filter((t) => t.member);
+  if (!top.length) { await writeMeta({ ...meta, tries: 99, error: 'i vincitori non sono più nel server' }); return { skipped: 'vincitori usciti' }; }
+  const roles = PLACES.map((p) => placeRole(guild, p));
+  const res = await postWeekly(guild, top, { from: meta.from ?? meta.lastAt - 7 * DAY, to: meta.lastAt, roles });
+  return { retried: true, ...res };
 }
 
 // Ogni minuto: è domenica dopo le 12 e non è ancora uscita? Allora esce.
@@ -198,11 +243,33 @@ export async function tickWeekly(guild, now = Date.now()) {
   const due = lastDue(now);
   // prima volta: si comincia a contare da adesso, senza pubblicare
   if (!meta) { await writeMeta({ lastKey: due.key, lastAt: now }); return { started: true }; }
-  if (meta.lastKey === due.key) return null;
+  if (meta.lastKey === due.key) {
+    // chiusa ma senza post (o stato vecchio senza "posted"): si riprova il post, al massimo 5 volte e solo lo stesso giorno
+    if (meta.posted || meta.empty || (meta.tries ?? 0) >= 5 || !meta.lastAt || now - meta.lastAt > DAY) return null;
+    if ((meta.tries ?? 0) > 0 && now - (meta.at ?? meta.lastAt) < (meta.tries ?? 0) * 5 * 60_000) return null;
+    running = true;
+    try { return await retryPost(guild, { ...meta, at: now }, now); } finally { running = false; }
+  }
   // bot spento per giorni: niente classifica in ritardo, si continua a contare
   if (due.daysAgo > 2) { await writeMeta({ ...meta, lastKey: due.key }); return { skipped: 'troppo tardi' }; }
   running = true;
   try { return await runWeekly(guild, { now }); } finally { running = false; }
+}
+
+// Stato senza dati personali, per capire cosa è successo (/stato/classifica).
+export async function weeklyStatus(guild) {
+  const meta = await readMeta();
+  const due = lastDue();
+  const withXp = (await all('SELECT COUNT(*) AS n FROM levels WHERE week_xp > 0'))[0]?.n ?? null;
+  const day = meta?.day ?? (meta?.lastAt ? romeDay(meta.lastAt) : null);
+  const saved = day ? JSON.parse((await loadFile(`classifica/${day}.json`))?.toString() ?? 'null') : null;
+  return {
+    enabled: cfg().enabled, ultimaDomenica: due.key, giaFatta: meta?.lastKey === due.key,
+    meta: meta && { lastKey: meta.lastKey, lastAt: meta.lastAt && new Date(meta.lastAt).toISOString(), posted: meta.posted ?? 'non segnato', empty: meta.empty ?? false, error: meta.error ?? null, tries: meta.tries ?? 0 },
+    classificaSalvata: saved ? saved.length : 0, conXpOra: Number(withXp),
+    canale: Boolean(guild && weeklyChannel(guild)), ruoli: guild ? PLACES.map((p) => Boolean(placeRole(guild, p))) : null,
+    giaPubblicata: guild && meta?.lastAt ? await alreadyPosted(guild, meta.lastAt - 60_000) : null,
+  };
 }
 
 export function startWeeklyTimer(client, guildId) {
