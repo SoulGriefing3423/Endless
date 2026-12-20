@@ -69,6 +69,16 @@ export const TYPES = {
       { id: 'dettagli', label: 'Dettagli (es. dove o quando l\'hai vinto)', style: TextInputStyle.Paragraph, max: 1000, required: false },
     ],
   },
+  // dal pulsante in ・atterra, non dal pannello dei ticket
+  atterra: {
+    name: 'Porta i ruoli', icon: 'regalo', unicode: '🛸', topic: 'premi', prefix: 'atterra', color: 0x5865f2, tile: ['#6f7bff', '#4752e0'], art: 'star',
+    category: /tickets?\s*perk/i, about: 'porta fino a 3 ruoli dal tuo vecchio server', sub: 'Ruoli dal vecchio server', hidden: true,
+    intro: 'manda qui lo **screen dei ruoli** che hai nell\'altro server (massimo 3). Lo staff controlla e te li crea identici, senza permessi (i livelli tengono i loro vantaggi).',
+    questions: [
+      { id: 'invito', label: 'Invito del tuo vecchio server', style: TextInputStyle.Short, max: 100, placeholder: 'discord.gg/...' },
+      { id: 'ruoli', label: 'Quali ruoli vuoi portare? (massimo 3)', style: TextInputStyle.Paragraph, max: 500, placeholder: 'Es. Livello 30, Vincitore torneo, Artista' },
+    ],
+  },
 };
 export const typeOf = (key) => TYPES[key] ?? TYPES.supporto;
 
@@ -192,7 +202,8 @@ export async function openingPayload(guild, row, { extra = null } = {}) {
       `## ${e[t.icon]} Ticket #${row.number} · ${t.name}`,
       t.partner
         ? `Ciao <@${row.user_id}>, grazie per la richiesta. Qui sotto trovi la nostra descrizione da pubblicare da voi: intanto il bot controlla il vostro invito e poi arriva un Partner Manager.`
-        : `Ciao <@${row.user_id}>, grazie per averci scritto. Lo staff ti risponde qui: intanto puoi aggiungere dettagli o immagini.`,
+        : t.intro ? `Ciao <@${row.user_id}>, ${t.intro}`
+          : `Ciao <@${row.user_id}>, grazie per averci scritto. Lo staff ti risponde qui: intanto puoi aggiungere dettagli o immagini.`,
     ].join('\n')))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
 
@@ -608,7 +619,7 @@ export async function staffStats(days = 30) {
 // ─── Pannello ─────────────────────────────────────────────────────────────
 
 export function panelButtons() {
-  return new ActionRowBuilder().addComponents(Object.entries(TYPES).map(([key, t]) =>
+  return new ActionRowBuilder().addComponents(Object.entries(TYPES).filter(([, t]) => !t.hidden).map(([key, t]) =>
     new ButtonBuilder().setCustomId(`ticket:open:${key}`).setLabel(t.name).setStyle(ButtonStyle.Secondary).setEmoji(e[t.icon])));
 }
 
@@ -632,7 +643,7 @@ async function panelPayload(guild) {
     info: {
       colors: ORANGE, heading: 'SCEGLI IL TICKET',
       footer: 'Un ticket per tipo alla volta · alla fine ricevi la trascrizione',
-      rows: Object.entries(TYPES).map(([k, t]) => ({ icon: t.art, colors: t.tile, title: t.name, text: TICKET_TEXT[k] ?? t.about })),
+      rows: Object.entries(TYPES).filter(([, t]) => !t.hidden).map(([k, t]) => ({ icon: t.art, colors: t.tile, title: t.name, text: TICKET_TEXT[k] ?? t.about })),
       steps: ['Premi il pulsante', 'Rispondi a 2 domande', 'Parli con lo staff'],
     },
   };

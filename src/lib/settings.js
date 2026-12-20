@@ -292,6 +292,12 @@ export const DEFAULTS = {
     messageId: null,
   },
 
+  // "🛸・atterra" (porta i ruoli dal vecchio server): anteprima in haru-nero-lol finché live è false.
+  atterra: {
+    live: false, // true: esce in ・atterra, dopo aver salvato e tolto i vecchi messaggi
+    channel: '1140037489290133614', // 🛸・atterra
+  },
+
   // Annuncio del grande aggiornamento: anteprima in "haru-nero-lol", poi in 📣・news.
   announce: {
     enabled: true,

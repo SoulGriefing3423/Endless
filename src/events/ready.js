@@ -110,6 +110,9 @@ export default {
     await publishDesk(guild)
       .then((r) => console.log(r.skipped ? `📨 Invia partner: ${r.skipped}` : `📨 Invia partner pubblicato in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
       .catch((err) => console.error('Invia partner:', err.message));
+    await import('../lib/atterra.js').then(({ publishAtterra }) => publishAtterra(guild))
+      .then((r) => console.log(r.skipped ? `🛸 Atterra: ${r.skipped}` : `🛸 Atterra pubblicato in #${r.channel}${r.preview ? ' (anteprima)' : ''}${r.cleared ? ` · ${r.cleared.saved} vecchi salvati, ${r.cleared.removed} tolti` : ''}`))
+      .catch((err) => console.error('Atterra:', err.message));
     await refreshTicketDescriptions(guild)
       .then((n) => n && console.log(`📃 Descrizione aggiornata in ${n} ticket partnership aperti`))
       .catch((err) => console.error('Descrizione nei ticket:', err.message));

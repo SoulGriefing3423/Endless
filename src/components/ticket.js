@@ -5,6 +5,8 @@ import {
   TYPES, callStaff, callWait, changeType, claim, closeTicket, getTicket, isStaff, openTicket, rate, typeOf,
 } from '../lib/tickets.js';
 import { verifyRequest, welcomePayloads } from '../lib/partners.js';
+import { get } from '../lib/db.js';
+import { ATTERRA_DAYS } from '../lib/atterra.js';
 import { isTester } from '../lib/testmode.js';
 import { fail } from '../lib/commandUtils.js';
 import { e } from '../lib/theme.js';
@@ -39,6 +41,14 @@ export default {
     // ── aprire ──
     if (action === 'open') {
       if (!TYPES[a]) return fail(i, 'Tipo di ticket sconosciuto.');
+      if (a === 'atterra') {
+        // entro 7 giorni dal PRIMO ingresso: uscire e rientrare non riapre la finestra
+        const first = await get('SELECT MIN(joined_at) AS at FROM invites WHERE user_id = ?', i.user.id).catch(() => null);
+        const since = Math.min(i.member.joinedTimestamp ?? Date.now(), Number(first?.at) || Infinity);
+        if (Date.now() - since > ATTERRA_DAYS * 86_400_000 && !isTester(i.member)) {
+          return fail(i, `Puoi portare i ruoli solo entro ${ATTERRA_DAYS} giorni dal tuo primo ingresso in Endless (sei entrato/a <t:${Math.floor(since / 1000)}:R>).`);
+        }
+      }
       return i.showModal(formModal(a));
     }
     if (action === 'form') {
