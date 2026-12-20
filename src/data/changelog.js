@@ -7,6 +7,16 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-20-partner-catene',
+    date: '2026-12-20',
+    title: 'Partnership: ora anche le catene',
+    items: [
+      { icon: 'link', title: 'Più server in una descrizione', text: 'Si possono mandare catene: una descrizione con gli inviti di più server.' },
+      { icon: 'shield', title: 'Controllati tutti', text: 'Il bot controlla ogni server della catena: invito che non scade, niente NSFW, non bloccato.' },
+      { icon: 'bell', title: 'Ping dal primo server', text: 'Livello e ping si contano dal primo server della catena.' },
+    ],
+  },
+  {
     id: '2026-12-20-musica-soundcloud',
     date: '2026-12-20',
     title: 'La musica va anche quando YouTube fa i capricci',

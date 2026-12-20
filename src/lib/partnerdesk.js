@@ -1,7 +1,7 @@
 // Canale "📨・invia-partner": i Partner Manager incollano la partnership di un
 // server (la loro descrizione, con l'invito). Il bot fa da solo gli stessi
 // controlli dei ticket (invito permanente, non già partner, niente NSFW, la
-// descrizione porta al loro server), sceglie il ping dal numero di membri
+// descrizione porta al loro server, o a server che funzionano se è una catena), sceglie il ping dal numero di membri
 // (sotto la soglia niente ping, sopra il ping partnership al posto di
 // @everyone/@here) e la pubblica subito in ・partnership.
 // Se qualcosa non va risponde con la scheda: si corregge con "Cambia descrizione".
@@ -64,7 +64,7 @@ export async function deskPayload(guild) {
     facts: [
       { icon: 'link', title: 'Invito', text: 'Deve funzionare e non scadere mai.' },
       { icon: 'shield', title: 'Server', text: 'Non già partner e niente NSFW.' },
-      { icon: 'doc', title: 'Descrizione', text: 'Ogni invito porta al loro server.' },
+      { icon: 'doc', title: 'Descrizione', text: 'Anche catene: ogni invito deve andare.' },
       { icon: 'bell', title: 'Ping', text: `Da ${fmt(s.level2Members)} membri, il ping partnership.` },
       { icon: 'users', title: 'Referente', text: 'Taggalo: gli arrivano gli avvisi.' },
     ],
@@ -131,7 +131,7 @@ export async function handleDeskMessage(message) {
   const { info, level } = res.result;
   const ping = level === 2 && !row.test ? pingRole(guild) : null;
   const target = row.test ? message.channel : partnerChannel(guild);
-  const notes = res.result.checks.filter((c) => !c.hard).map((c) => `-# ${e.info} ${c.text}`);
+  const notes = res.result.checks.filter((c) => !c.hard || c.text.startsWith('Catena di')).map((c) => `-# ${e.info} ${c.text}`);
   await message.reply(card(0x23a55a, [
     `## ${e.verificato} ${row.test ? '[PROVA] ' : ''}${info.name} · pubblicata`,
     `${e.attivita} **${fmt(info.members)}** membri · ${level === 2 ? e.corona : e.stella} **Livello ${level}**`,

@@ -54,6 +54,9 @@ export function isManager(member) {
   return member.roles.cache.some((r) => (ids.length ? ids.includes(r.id) : /partner\s*manager|staffer/i.test(r.name)));
 }
 
+// Quanti inviti si controllano in una descrizione (le catene ne hanno tanti).
+const MAX_CHAIN = 10;
+
 export const levelFor = (members) => (members >= getSettings('partners').level2Members ? 2 : 1);
 
 // ─── Il nostro invito e la nostra descrizione ────────────────────────────
@@ -163,16 +166,32 @@ export async function checkRequest(guild, { invite, description, test = false })
   add(!info.nsfw, info.nsfw ? 'Il server è segnato come NSFW' : 'Niente contenuti NSFW');
   if (s.minMembers > 0) add(info.members >= s.minMembers, `Almeno ${fmt(s.minMembers)} membri (ne avete ${fmt(info.members)})`);
 
-  // la descrizione deve portare al loro server
-  const codes = [...new Set(inviteCodes(description))].slice(0, 3);
+  // gli inviti nella descrizione: di solito tutti al loro server, ma può essere una
+  // catena (più server nella stessa descrizione). Ogni server della catena deve avere
+  // un invito che funziona e non scade, niente NSFW e non essere bloccato.
+  const codes = [...new Set(inviteCodes(description))].slice(0, MAX_CHAIN);
   if (!codes.length) add(false, 'Nella descrizione manca il vostro invito');
   else {
-    let foreign = null;
+    const chain = new Map(); // server → info
+    let broken = null; let expiring = null;
     for (const c of codes) {
       const other = c === info.code ? info : await inspectInvite(guild.client, c);
-      if (!other || other.error || other.guildId !== info.guildId) { foreign = c; break; }
+      if (!other || other.error) { broken = c; break; }
+      if (!other.permanent) expiring ??= other;
+      if (!chain.has(other.guildId)) chain.set(other.guildId, other);
     }
-    add(!foreign, foreign ? `Nella descrizione c'è un invito che non porta al vostro server (\`${foreign}\`)` : 'La descrizione porta al vostro server');
+    const others = [...chain.values()].filter((x) => x.guildId !== info.guildId);
+    if (broken) add(false, `Nella descrizione c'è un invito che non funziona (\`${broken}\`)`);
+    else if (!others.length) add(true, 'La descrizione porta al vostro server');
+    else {
+      add(true, `Catena di **${chain.size}** server: ${[...chain.values()].map((x) => `**${x.name}** (${fmt(x.members)})`).join(', ')}`.slice(0, 900));
+      if (expiring && expiring.guildId !== info.guildId) add(false, `Nella catena l'invito di **${expiring.name}** scade: servono inviti che non scadono mai`);
+      const nsfw = others.find((x) => x.nsfw);
+      if (nsfw) add(false, `Nella catena **${nsfw.name}** è segnato come NSFW`);
+      const banned = others.find((x) => s.blacklist.includes(x.guildId));
+      if (banned) add(false, `Nella catena c'è **${banned.name}**: con questo server non facciamo partnership`);
+      add(true, 'Il livello e il ping si contano dal primo server della catena', false);
+    }
   }
   const level = levelFor(info.members);
   if (/@(everyone|here)/.test(description ?? '')) {
@@ -502,7 +521,7 @@ async function requirementsPayload(guild) {
     rules: {
       colors: GREEN, heading: 'REQUISITI',
       facts: [
-        { icon: 'doc', colors: GREEN, text: 'Solo la vostra descrizione, con dentro un invito permanente (max 2000 caratteri)' },
+        { icon: 'doc', colors: GREEN, text: 'La vostra descrizione (anche una catena di server), con inviti permanenti (max 2000 caratteri)' },
         { icon: 'shield', colors: ['#ff6b8a', '#d9346a'], text: 'Niente NSFW e niente contro i Termini di Discord' },
         { icon: 'chat', colors: ['#ffb547', '#e2821b'], text: 'La nostra descrizione nel vostro canale partnership' },
         ...(s.minMembers > 0 ? [{ icon: 'users', colors: ['#a77bff', '#7344e0'], text: `Almeno ${fmt(s.minMembers)} membri nel vostro server` }] : []),
@@ -520,6 +539,7 @@ async function requirementsPayload(guild) {
       facts: [
         { icon: 'radar', colors: GREEN, title: 'Controllo inviti', text: `Il bot ricontrolla il vostro invito ogni ${s.checkHours} ore` },
         { icon: 'clock', colors: ['#ff6b8a', '#d9346a'], title: 'Invito rotto', text: `Avete ${s.graceHours} ore per mandarne uno nuovo con /partner invito` },
+        { icon: 'link', colors: ['#ffb547', '#e2821b'], title: 'Catene', text: 'Livello e ping si contano dal primo server della catena' },
       ],
     },
   };
