@@ -88,6 +88,19 @@ export async function standings(guild, limit = 10, { cacheOnly = false } = {}) {
   return out;
 }
 
+// Chi aveva più XP del primo ma non è in classifica, e perché (per poter controllare dopo).
+async function excluded(guild, firstXp) {
+  const rows = await all('SELECT user_id, week_xp FROM levels WHERE week_xp > ? ORDER BY week_xp DESC LIMIT 20', firstXp);
+  const jailed = new Set((await all('SELECT user_id FROM jail')).map((r) => r.user_id));
+  const out = [];
+  for (const r of rows) {
+    const m = guild.members.cache.get(r.user_id) ?? await guild.members.fetch(r.user_id).catch(() => null);
+    const why = !m ? 'uscito' : m.user.bot ? 'bot' : jailed.has(r.user_id) ? 'prigione' : isStaffMember(m) ? 'staff' : 'altro';
+    out.push({ id: r.user_id, xp: Number(r.week_xp), perche: why });
+  }
+  return out;
+}
+
 // La tua posizione, contando come la classifica vera (niente bot, prigione o chi è uscito).
 export async function myWeek(guild, userId) {
   const list = await standings(guild, 1000, { cacheOnly: true });
@@ -177,6 +190,7 @@ export async function runWeekly(guild, { preview = false, now = Date.now() } = {
   // prima si segna la settimana come fatta: così un riavvio a metà non ridà stelle e ruoli
   const key = lastDue(now).key;
   await saveFile(`classifica/${romeDay(now)}.json`, Buffer.from(JSON.stringify(top.map((t) => ({ id: t.member.id, name: t.member.user.username, xp: t.xp })))));
+  await saveFile(`classifica-esclusi/${romeDay(now)}.json`, Buffer.from(JSON.stringify(await excluded(guild, top[0]?.xp ?? 0)))).catch(() => {});
   await writeMeta({ lastKey: key, lastAt: now, from, posted: false, day: romeDay(now), at: now, tries: 0 });
   await run('UPDATE levels SET week_xp = 0 WHERE week_xp > 0');
 
@@ -286,6 +300,7 @@ export async function weeklyStatus(guild) {
       xp: (JSON.parse((await loadFile(f.name))?.toString() ?? '[]')).map((t) => t.xp),
     }))),
     ruoliDatiPrima: guild ? await roleGrants(guild) : null,
+    esclusi: day ? (JSON.parse((await loadFile(`classifica-esclusi/${day}.json`))?.toString() ?? 'null') ?? 'non salvati (settimana chiusa prima di questo controllo)')?.map?.((x) => ({ xp: x.xp, perche: x.perche })) ?? 'non salvati' : null,
     registro: guild ? await auditSummary(guild, meta, saved) : null,
     // canali che potrebbero essere quello della classifica (solo i nomi)
     simili: guild ? guild.channels.cache.filter((c) => /cla|top|lead|rank|podi|settim|class/i.test(plain(c.name))).map((c) => `${c.name} (${c.type})`) : null,
