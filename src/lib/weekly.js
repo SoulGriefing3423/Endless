@@ -248,6 +248,9 @@ export async function tickWeekly(guild, now = Date.now()) {
   if (!meta) { await writeMeta({ lastKey: due.key, lastAt: now }); return { started: true }; }
   if (meta.lastKey === due.key) {
     // chiusa ma senza post (o stato vecchio senza "posted"): si riprova il post, al massimo 5 volte e solo lo stesso giorno
+    // canale che mancava e ora c'è: si riprova anche se i tentativi erano finiti
+    const fixedChannel = /canale classifica non trovato/.test(meta.error ?? '') && weeklyChannel(guild);
+    if (fixedChannel && (meta.tries ?? 0) > 0) meta.tries = 0;
     if (meta.posted || meta.empty || (meta.tries ?? 0) >= 5 || !meta.lastAt || now - meta.lastAt > DAY) return null;
     if ((meta.tries ?? 0) > 0 && now - (meta.at ?? meta.lastAt) < (meta.tries ?? 0) * 5 * 60_000) return null;
     running = true;

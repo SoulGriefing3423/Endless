@@ -335,7 +335,7 @@ export const DEFAULTS = {
   // Classifica settimanale: domenica alle 12 (ora italiana) in "・classifica".
   weekly: {
     enabled: true,
-    channel: null,
+    channel: '1021465609592119326', // 🏅・classifica
     day: 0, // 0 = domenica
     hour: 12,
     firstRole: null, // se vuoto: "Member Of The Week"
