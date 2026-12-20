@@ -68,7 +68,8 @@ export const weeklyChannel = (guild) => (cfg().channel && guild.channels.cache.g
 // ─── Classifica ───────────────────────────────────────────────────────────
 
 // Lo staff non entra in classifica: ruoli dello staff, permessi da amministratore, l'owner.
-const STAFF_RE = /staffer|\[extra\]|・\s*(co\s*owner|owner|supervisor|admin|staff\b|staff manager|moderatore|helper|trial staff|event manager|partner manager|gestore)/i;
+// (i ruoli "[EXTRA]" come pic perm o Diary access sono vantaggi, non staff: non escludono)
+const STAFF_RE = /staffer|・\s*(co\s*owner|owner|supervisor|admin|staff\b|staff manager|moderatore|helper|trial staff|event manager|partner manager|gestore)/i;
 export const isStaffMember = (member) => member.id === member.guild.ownerId
   || member.permissions?.has(P.Administrator)
   || member.roles.cache.some((r) => STAFF_RE.test(r.name));

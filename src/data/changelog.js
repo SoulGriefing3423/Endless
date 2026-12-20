@@ -7,6 +7,14 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-20-classifica-ruoli-extra',
+    date: '2026-12-20',
+    title: 'Classifica settimanale: contano tutti',
+    items: [
+      { icon: 'flag', title: 'Ruoli extra', text: 'Chi ha ruoli come pic perm o Diary access ora entra in classifica: prima veniva scambiato per staff.' },
+    ],
+  },
+  {
     id: '2026-12-20-classifica-sicura',
     date: '2026-12-20',
     title: 'Classifica settimanale più sicura',
