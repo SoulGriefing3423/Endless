@@ -7,6 +7,15 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-20-changelog-titoli-interi',
+    date: '2026-12-20',
+    title: 'Changelog: titoli interi',
+    items: [
+      { icon: 'doc', title: 'Niente più puntini', text: 'I titoli lunghi ora vanno a capo invece di essere tagliati con "…".' },
+      { icon: 'check', title: 'Anche i vecchi', text: 'Le novità già pubblicate sono state rifatte con i titoli interi.' },
+    ],
+  },
+  {
     id: '2026-12-20-partner-gestore',
     date: '2026-12-20',
     title: 'Partnership: il gestore',

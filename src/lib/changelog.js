@@ -56,30 +56,48 @@ export async function publishChangelog(guild) {
   return { published: fresh.length, channel: channel.name };
 }
 
-// Una volta sola: i changelog già pubblicati con il testo tagliato ("…") si
-// rifanno con il testo intero, modificando gli stessi messaggi (niente di nuovo,
-// niente cancellato). I messaggi si riconoscono dall'ordine: il più recente con
-// le immagini del changelog è l'ultima novità pubblicata, e così via; se il
-// numero di immagini non torna con la voce ci si ferma lì.
-const FIX = 'meta/changelog-testo-intero';
+// Una volta sola (per ogni FIX): i changelog già pubblicati si rifanno con la
+// grafica di adesso (testo e titoli interi, niente "…"), modificando gli stessi
+// messaggi: niente di nuovo, niente cancellato. Quelli con l'id salvato si
+// trovano subito; gli altri dall'ordine (il più recente è l'ultima novità e così
+// via), controllando numero di immagini e data: se qualcosa non torna ci si ferma.
+const FIX = 'meta/changelog-titoli-interi';
 export async function fixTruncatedChangelog(guild) {
   if ((await loadFile(FIX))?.toString() === '1') return { skipped: 'già fatto' };
   const channel = changelogChannel(guild);
   if (!channel) return { skipped: 'canale changelog non trovato' };
   const meta = JSON.parse((await loadFile(META))?.toString() ?? 'null');
-  const posted = new Set(meta?.posted ?? []);
+  if (!meta) return { skipped: 'niente pubblicato' };
+  const posted = new Set(meta.posted ?? []);
+  const known = { ...(meta.messages ?? {}) };
   const me = guild.client.user.id;
-  const page = await channel.messages.fetch({ limit: 100 }).catch(() => null);
-  const msgs = [...(page?.values() ?? [])].filter((m) => m.author.id === me && [...m.attachments.values()].some((a) => /^changelog-\d+\.png$/.test(a.name)));
-  const entries = CHANGELOG.filter((x) => posted.has(x.id));
-  let fixed = 0;
-  for (let k = 0; k < Math.min(msgs.length, entries.length); k++) {
-    const entry = entries[k], msg = msgs[k];
-    const count = [...msg.attachments.values()].filter((a) => /^changelog-\d+\.png$/.test(a.name)).length;
-    if (count !== partsOf(entry.items.length, 4)) break; // l'ordine non torna: meglio non toccare altro
-    await msg.edit({ ...(await changelogPayload(entry)), attachments: [] });
-    fixed += 1;
+  const all = [];
+  let before;
+  for (let page = 0; page < 3; page++) {
+    const got = await channel.messages.fetch({ limit: 100, before }).catch(() => null);
+    if (!got?.size) break;
+    all.push(...got.values()); before = got.last().id;
+    if (got.size < 100) break;
   }
+  const isCl = (m) => m.author.id === me && [...m.attachments.values()].some((a) => /^changelog-\d+\.png$/.test(a.name));
+  const msgs = all.filter(isCl).sort((a, b) => b.createdTimestamp - a.createdTimestamp);
+  const knownIds = new Set(Object.values(known));
+  const rest = msgs.filter((m) => !knownIds.has(m.id));
+  const entries = CHANGELOG.filter((x) => posted.has(x.id) && !known[x.id]);
+  const pairs = Object.entries(known).map(([id, mid]) => [CHANGELOG.find((x) => x.id === id), msgs.find((m) => m.id === mid)]).filter(([a, b]) => a && b);
+  for (let k = 0; k < Math.min(rest.length, entries.length); k++) {
+    const entry = entries[k], msg = rest[k];
+    const count = [...msg.attachments.values()].filter((a) => /^changelog-\d+\.png$/.test(a.name)).length;
+    const day = Date.parse(`${entry.date}T00:00:00Z`) - 86_400_000;
+    if (![partsOf(entry.items.length, 4), partsOf(entry.items.length, PER_IMAGE)].includes(count) || msg.createdTimestamp < day) break;
+    pairs.push([entry, msg]);
+    known[entry.id] = msg.id;
+  }
+  let fixed = 0;
+  for (const [entry, msg] of pairs) {
+    if (await msg.edit({ ...(await changelogPayload(entry)), attachments: [] }).then(() => true, () => false)) fixed++;
+  }
+  await saveFile(META, Buffer.from(JSON.stringify({ ...meta, messages: known })));
   await saveFile(FIX, Buffer.from('1'));
-  return { fixed, channel: channel.name };
+  return { fixed, found: msgs.length, channel: channel.name };
 }

@@ -1018,10 +1018,11 @@ export async function verticalInfo({
     else {
       // titolo lungo: su due righe invece di tagliarlo
       ctx.font = '48px MontX';
-      const two = wrapLines(ctx, heading, W - 160);
-      const lines = two.length > 2 ? [two[0], fit(ctx, two.slice(1).join(' '), W - 160)] : two;
-      lines.forEach((l, k) => ctx.fillText(l, W / 2, 100 + k * 62));
-      top = 210;
+      let lines = wrapLines(ctx, heading, W - 160);
+      if (lines.length > 2) { ctx.font = '40px MontX'; lines = wrapLines(ctx, heading, W - 140); }
+      const lh = lines.length > 2 ? 52 : 62;
+      lines.forEach((l, k) => ctx.fillText(l, W / 2, (lines.length > 2 ? 80 : 100) + k * lh));
+      top = lines.length > 2 ? 80 + lines.length * lh + 20 : 210;
     }
     ctx.textAlign = 'left';
   }
@@ -1037,8 +1038,19 @@ export async function verticalInfo({
   const fRows = info.map((f) => {
     const all = wrapLines(ctx, f.text ?? '', fTw); const lines = all.slice(0, factLines);
     if (all.length > factLines) lines[factLines - 1] = fit(ctx, `${lines[factLines - 1]}…`, fTw);
-    const tH = f.title ? fSize + 22 : 0;
-    return { ...f, lines, tH, h: Math.max(fIcon + 36, tH + lines.length * fLine + (f.title ? 64 : 40)) };
+    // titolo: si rimpicciolisce un po', poi va a capo (mai i puntini)
+    let tLines = [], tSize = fSize + 6;
+    if (f.title) {
+      const tagW = f.tag ? (ctx.font = `${Math.round(fSize * 0.62)}px MontB`, ctx.measureText(f.tag.text).width + 60) : 0;
+      const maxW = fTw - tagW;
+      for (; tSize > fSize - 6; tSize -= 2) { ctx.font = `${tSize}px MontX`; if (ctx.measureText(f.title).width <= maxW) break; }
+      ctx.font = `${tSize}px MontX`;
+      if (ctx.measureText(f.title).width <= maxW) tLines = [f.title];
+      else { tSize = fSize + 2; ctx.font = `${tSize}px MontX`; tLines = wrapLines(ctx, f.title, maxW); }
+      ctx.font = `${fSize}px InterM`;
+    }
+    const tH = f.title ? fSize + 22 + (tLines.length - 1) * (tSize + 8) : 0;
+    return { ...f, lines, tH, tLines, tSize, h: Math.max(fIcon + 36, tH + lines.length * fLine + (f.title ? 64 : 40)) };
   });
   const fHead = info.length && factsHeading ? 70 : 0;
   let factsH = info.length ? fHead + fRows.reduce((t, r) => t + r.h, 0) + 20 : 0;
@@ -1128,8 +1140,9 @@ export async function verticalInfo({
         let tagW = 0;
         const tagFont = `${Math.round(fSize * 0.62)}px MontB`;
         if (f.tag) { ctx.font = tagFont; tagW = ctx.measureText(f.tag.text).width + 40; }
-        const t = shrinkText(ctx, f.title, fTw - (tagW ? tagW + 20 : 0), fSize + 6, 26, 'MontX');
-        ctx.fillStyle = WHITE; ctx.fillText(t, fTx, ty);
+        ctx.font = `${f.tSize}px MontX`; ctx.fillStyle = WHITE;
+        f.tLines.forEach((l, k) => ctx.fillText(l, fTx, ty + k * (f.tSize + 8)));
+        const t = f.tLines[0];
         if (tagW) {
           const px = fTx + ctx.measureText(t).width + 20, ph = Math.round(fSize * 1.05), py = ty - fSize * 0.36 - ph / 2 - 4;
           const [t1, t2] = f.tag.colors ?? colors;
