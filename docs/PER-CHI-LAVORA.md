@@ -1,0 +1,79 @@
+# Per chi lavora al bot
+
+Guida per chi aggiunge o cambia qualcosa a **Sputnik | Endless**, a mano o con il proprio Claude.
+Vale insieme a `CLAUDE.md` (regole base) e `docs/STILE.md` (come devono essere le grafiche).
+Qui ci sono il modo di lavorare e le decisioni già prese con l'owner: **non vanno cambiate senza chiederglielo**.
+
+## Lingua
+
+- Con l'owner si parla **sempre in italiano**, semplice, senza termini da programmatori.
+- Tutto quello che vedono gli utenti è in italiano: messaggi, grafiche, changelog.
+
+## Dove gira e come va online
+
+- Il bot gira su **Render** (piano gratuito); i dati stanno su **Supabase** (Postgres). Vedi `docs/HOSTING.md`.
+- Render pubblica da solo ogni modifica che arriva sul ramo **`claude/wonderful-pascal-7cvxmh`**: quel ramo è "il server vero".
+- Per vedere quale versione è online: <https://endless-bot-xb27.onrender.com/version> risponde `<commit> · online`.
+
+## Come si lavora in due
+
+- **Ognuno lavora su un ramo suo** (le sessioni di Claude ne creano uno tipo `claude/...`). Niente modifiche dirette sul ramo di Render.
+- Quando una cosa è pronta e provata: **pull request verso `claude/wonderful-pascal-7cvxmh`**. La unisce l'owner (o chi lui decide).
+- Prima di iniziare una cosa grossa, dirlo all'owner: così non si lavora in due sugli stessi file.
+- Mai riscrivere la storia del ramo di Render (niente `push --force`).
+
+## Chiavi e dati privati
+
+- Token del bot, indirizzo del database, client secret di Discord, chiavi PayPal e cookie di YouTube stanno **solo su Render**
+  (Environment / Secret Files). **Non si mettono nel codice, non si scrivono in chat, non si mandano a nessuno, nemmeno all'owner.**
+- Non chiedere mai all'owner di incollare una chiave in chat: si mette lui su Render.
+- Il repository è **privato** e deve restare così. Niente dati personali degli utenti in file pubblici o servizi esterni.
+- Per provare il bot sul proprio PC serve **un bot di prova proprio** (Discord Developer Portal) e un server di prova:
+  copia `.env.example` in `.env` con le tue chiavi. Senza `DATABASE_URL` il bot usa un database locale (`data/endless.db`).
+
+## Regole che valgono sempre
+
+- **Changelog obbligatorio**: ogni modifica che si vede nel server ha una voce in cima a `src/data/changelog.js`
+  (id nuovo e mai riusato, data, titolo, massimo 6 novità con icona). Il bot la pubblica da sola al riavvio.
+  Una voce già pubblicata non si ripubblica: per una novità in più si fa **una voce nuova**.
+- **Stile**: tutto a immagini verticali grandi (1080×1404), niente embed nei pannelli pubblici, niente testo alternativo.
+  I canali si chiamano `emoji・nome`. Dettagli in `docs/STILE.md`.
+- **Pannelli**: ogni pannello pubblicato all'avvio ha una versione salvata (`meta/...`). Se non è cambiato non si rimanda;
+  se cambia **si modifica sul posto**, non se ne manda uno nuovo.
+- **Mai cancellare** messaggi o grafiche vecchie senza averne salvato prima una copia.
+- Niente modelli di intelligenza artificiale per la moderazione.
+- I vecchi bot di Endless non si toccano (li gestisce l'owner).
+
+## Decisioni già prese
+
+### Stelle e gradi
+- Le **stelle non si vendono mai con soldi veri**: si guadagnano solo nel server.
+- Gradi nello shop (in stelle): **Plus+ 15.000 · Premium 35.000 · Titanium 60.000**. Con PayPal: 2,99 € · 5,99 € · 9,99 €.
+- I gradi si sommano (Titanium ha anche Premium e Plus+). Chi ha già un grado paga solo la differenza.
+
+### Partnership
+- **Non si elimina nessun messaggio** nei canali partnership: si aggiunge e basta.
+- La descrizione di Endless per i partner è in `src/lib/partners.js` (`DEFAULT_DESCRIPTION`): due immagini su imgur,
+  il nostro invito e "ping: @everyone/@here". La modifica l'owner con il pulsante **Modifica** nel canale descrizione.
+- Il ping lo decide il bot: sotto 500 membri niente ping, da 500 in su il ruolo ping partnership (mai @everyone vero).
+- I Partner Manager mandano le partnership in **📨・invia-partner** (`src/lib/partnerdesk.js`): il bot controlla e pubblica.
+
+### Annunci
+- Gli annunci grandi vanno in **📣・news** con @everyone.
+
+### Musica
+- La musica viene da YouTube con yt-dlp (`src/lib/music.js`). Da Render YouTube blocca chi non ha un account collegato:
+  servono i cookie di un account secondario, messi dall'owner su Render come Secret File `cookies.txt`.
+- Il dettaglio tecnico degli errori lo vedono solo l'owner e chi è in modalità test.
+
+### Grafiche
+- La mascotte (astronauta) è in `assets/mascotte/`. Se si cambia un PNG, alzare `COVER_LOOK` in `src/lib/cards.js`
+  così tutte le copertine si rifanno (e `VERSION` in `src/lib/partnerart.js` per le immagini della descrizione).
+
+## Prima di mandare una modifica
+
+1. Controllare che tutto si carichi (senza collegarsi a Discord):
+   `DISCORD_TOKEN=x CLIENT_ID=1 GUILD_ID=g node scripts/check.mjs` deve finire con `ok`. Meglio ancora: provare con il bot di prova.
+2. Se hai provato con il database locale, cancellalo: `rm -f data/endless.db*`.
+3. Voce nel changelog, se si vede nel server.
+4. Pull request verso il ramo di Render, con una spiegazione semplice di cosa cambia per gli utenti.
