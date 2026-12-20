@@ -33,6 +33,10 @@ const MUSIC = ['#ff5f6d', '#c2185b'];
 export class Oops extends Error {
   constructor(message, detail = null) { super(message); this.detail = detail; }
 }
+// Niente attese infinite: se qualcosa non finisce entro ms, si va avanti con un errore.
+export const withTimeout = (promise, ms, what) => Promise.race([
+  promise, new Promise((_, reject) => { setTimeout(() => reject(new Error(`${what}: timed out`)), ms); }),
+]);
 // La riga utile di un errore di yt-dlp (quella con ERROR, se c'è).
 export const errLine = (text = '') => {
   const lines = String(text).split('\n').map((l) => l.trim()).filter(Boolean);
@@ -54,7 +58,7 @@ export function ensureYtDlp() {
     const fresh = existsSync(BIN) && Date.now() - statSync(BIN).mtimeMs < 3 * 86_400_000;
     if (fresh) return BIN;
     const file = process.arch === 'arm64' ? 'yt-dlp_linux_aarch64' : 'yt-dlp_linux';
-    const res = await fetch(`https://github.com/yt-dlp/yt-dlp/releases/latest/download/${file}`);
+    const res = await fetch(`https://github.com/yt-dlp/yt-dlp/releases/latest/download/${file}`, { signal: AbortSignal.timeout(120_000) });
     if (!res.ok) { if (existsSync(BIN)) return BIN; throw new Error(`download yt-dlp: HTTP ${res.status}`); }
     mkdirSync(BIN_DIR, { recursive: true });
     writeFileSync(`${BIN}.tmp`, Buffer.from(await res.arrayBuffer()));
@@ -317,16 +321,24 @@ export async function destroy(s, reason = null) {
 
 // Aggiunge in coda (ed entra in vocale se serve). Restituisce cosa è successo.
 // front: in cima alla coda (/playnext, Endless Plus+).
-export async function play(member, query, textChannel, { front = false } = {}) {
+// /play risponde sempre: se dopo 2 minuti e mezzo non ha finito, lo dice.
+const guard = (promise) => withTimeout(promise, 150_000, 'play').catch((err) => {
+  if (err instanceof Oops) throw err;
+  if (/^play: timed out/.test(err.message)) throw new Oops('YouTube ci sta mettendo troppo a rispondere. Riprova tra poco.', `${err.message} · ${cookieStatus()} · client: ${clientsInUse()}`);
+  throw err;
+});
+export function play(member, query, textChannel, opts = {}) { return guard(playInner(member, query, textChannel, opts)); }
+async function playInner(member, query, textChannel, { front = false } = {}) {
   const s0 = await checkJoin(member);
-  const { tracks, skipped, playlist } = await resolve(query, member);
+  const { tracks, skipped, playlist } = await withTimeout(resolve(query, member), 100_000, 'ricerca');
   if (!tracks.length) throw new Oops(skipped ? 'Ho trovato solo dirette o video troppo lunghi: non li posso suonare.' : 'Non ho trovato niente con questo nome.');
   const r = await enqueue(member, s0, tracks, textChannel, { front });
   return { ...r, skipped: skipped + r.skipped, playlist };
 }
 
 // Una playlist salvata (/playlist suona): le canzoni sono già pronte, niente ricerca.
-export async function playSaved(member, saved, textChannel) {
+export function playSaved(member, saved, textChannel) { return guard(playSavedInner(member, saved, textChannel)); }
+async function playSavedInner(member, saved, textChannel) {
   const s0 = await checkJoin(member);
   const tracks = saved.map((t) => ({ ...t, by: member.displayName, byId: member.id }));
   return enqueue(member, s0, tracks, textChannel);
@@ -359,8 +371,9 @@ async function enqueue(member, s, tracks, textChannel, { front = false } = {}) {
   if (!added.length) throw new Oops(`La coda è piena (${MAX_QUEUE} canzoni).`);
   const position = front ? (s.current ? 1 : 0) : s.queue.length + (s.current ? 1 : 0);
   if (front) s.queue.unshift(...added); else s.queue.push(...added);
-  if (!s.current) await playNext(s);
-  else await refreshPanel(s);
+  // la scheda e l'avvio della canzone non devono mai lasciare /play senza risposta
+  if (!s.current) await withTimeout(playNext(s), 45_000, 'avvio canzone').catch((err) => console.error('Musica:', err.message));
+  else await withTimeout(refreshPanel(s), 35_000, 'scheda musica').catch(() => {});
   return { first: added[0], added: added.length, skipped: tracks.length - added.length, now: position === 0, position };
 }
 
@@ -457,21 +470,23 @@ function textOf(s) {
 // Aggiorna la scheda sul posto; a canzone nuova, se nel frattempo sono
 // arrivati altri messaggi, ne manda una nuova e quella vecchia resta senza pulsanti.
 function refreshPanel(s, { fresh = false } = {}) {
-  s.chain = s.chain.then(async () => {
-    if (s.ended) return;
-    if (s.current) s.lastTrack = s.current;
-    const where = textOf(s);
-    if (!where) return;
-    const payload = await panelPayload(s);
-    const buried = s.panel && (s.panel.channelId !== where.id || (fresh && where.lastMessageId && where.lastMessageId !== s.panel.id));
-    if (s.panel && !buried) {
-      const ok = await s.panel.edit({ ...payload, attachments: [] }).then(() => true).catch(() => false);
-      if (ok) return;
-    }
-    if (buried) await s.panel.edit({ components: [gallery('musica.png')] }).catch(() => {});
-    s.panel = await where.send(payload).catch(() => null);
-  }).catch((err) => console.error('Musica (scheda):', err.message));
+  s.chain = s.chain.then(() => withTimeout(updatePanel(s, fresh), 30_000, 'scheda musica'))
+    .catch((err) => console.error('Musica (scheda):', err.message));
   return s.chain;
+}
+async function updatePanel(s, fresh) {
+  if (s.ended) return;
+  if (s.current) s.lastTrack = s.current;
+  const where = textOf(s);
+  if (!where) return;
+  const payload = await panelPayload(s);
+  const buried = s.panel && (s.panel.channelId !== where.id || (fresh && where.lastMessageId && where.lastMessageId !== s.panel.id));
+  if (s.panel && !buried) {
+    const ok = await s.panel.edit({ ...payload, attachments: [] }).then(() => true).catch(() => false);
+    if (ok) return;
+  }
+  if (buried) await s.panel.edit({ components: [gallery('musica.png')] }).catch(() => {});
+  s.panel = await where.send(payload).catch(() => null);
 }
 
 function finalPanel(s) {

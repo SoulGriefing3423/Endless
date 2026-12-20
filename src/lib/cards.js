@@ -20,7 +20,7 @@ async function image(src) {
   if (!src) return null;
   try {
     if (Buffer.isBuffer(src)) return await loadImage(src);
-    const res = await fetch(src);
+    const res = await fetch(src, { signal: AbortSignal.timeout(8000) }); // una miniatura lenta non blocca la grafica
     return res.ok ? await loadImage(Buffer.from(await res.arrayBuffer())) : null;
   } catch { return null; }
 }
