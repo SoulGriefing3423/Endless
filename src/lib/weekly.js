@@ -60,7 +60,10 @@ export function weeklyBoost(member) {
   return 1 + best / 100;
 }
 
-export const weeklyChannel = (guild) => (cfg().channel && guild.channels.cache.get(cfg().channel)) || findText(guild, (n) => /・classifica$/i.test(n)) || findText(guild, 'classifica');
+// i nomi con lettere "decorate" (𝐜𝐥𝐚𝐬𝐬𝐢𝐟𝐢𝐜𝐚) contano come lettere normali
+const plain = (n) => String(n).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const weeklyChannel = (guild) => (cfg().channel && guild.channels.cache.get(cfg().channel))
+  || findText(guild, (n) => /・classifica$/i.test(plain(n))) || findText(guild, (n) => /classific|leaderboard/i.test(plain(n)));
 
 // ─── Classifica ───────────────────────────────────────────────────────────
 
@@ -269,6 +272,8 @@ export async function weeklyStatus(guild) {
     classificaSalvata: saved ? saved.length : 0, conXpOra: Number(withXp),
     canale: Boolean(guild && weeklyChannel(guild)), ruoli: guild ? PLACES.map((p) => Boolean(placeRole(guild, p))) : null,
     giaPubblicata: guild && meta?.lastAt ? await alreadyPosted(guild, meta.lastAt - 60_000) : null,
+    // canali che potrebbero essere quello della classifica (solo i nomi)
+    simili: guild ? guild.channels.cache.filter((c) => /cla|top|lead|rank|podi|settim|class/i.test(plain(c.name))).map((c) => `${c.name} (${c.type})`) : null,
   };
 }
 
