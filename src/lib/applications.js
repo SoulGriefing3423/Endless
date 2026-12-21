@@ -19,6 +19,7 @@ import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
 import { logChannel } from './security.js';
 import { e } from './theme.js';
 import { backToTop, findPanel as findPanelMessage } from './backtotop.js';
+import { seasonTag } from './season.js';
 
 const LAYOUT = 'v1';
 const DAY = 86_400_000;
@@ -335,7 +336,7 @@ async function panelPayload(guild) {
   const { logo, ...stable } = spec.cover;
   return {
     flags: MessageFlags.IsComponentsV2, components, files,
-    version: createHash('sha1').update(LAYOUT + JSON.stringify([stable, spec.roles, spec.rules, components.map((c) => c.toJSON())])).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update(LAYOUT + JSON.stringify([stable, spec.roles, spec.rules, components.map((c) => c.toJSON())])).digest('hex'),
   };
 }
 

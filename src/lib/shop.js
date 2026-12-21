@@ -22,6 +22,8 @@ import { wallet } from './economy.js';
 import { freeBonus } from './freeperks.js';
 import { backToTop } from './backtotop.js';
 import { repriceCard } from './shopprice.js';
+import { seasonTag } from './season.js';
+import { png } from './season.js';
 
 const LAYOUT = 'v1';
 const PERKS_LAYOUT = 'v2'; // immagine dei vantaggi nei thread
@@ -270,7 +272,7 @@ export async function perksCard(t, i) {
   const note = prev ? `Hai già ${prev.name}? Paghi solo la differenza` : 'Per sempre, niente abbonamenti';
   ctx.fillStyle = '#a3a8ee'; fitFont(ctx, note, PW - 60, 28, 20, 'MontB'); ctx.fillText(note, VW / 2, PY + 188);
   ctx.textAlign = 'left';
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 // ─── Pubblicazione ────────────────────────────────────────────────────────
@@ -293,7 +295,7 @@ async function ensureThreads(guild, channel, back = {}) {
   const threads = {};
   for (const [i, t] of items().entries()) {
     const img = await perksCard(t, i);
-    const version = createHash('sha1').update(PERKS_LAYOUT + JSON.stringify(t) + JSON.stringify(perksFor(t, i)) + payOn() + (back[t.key] ?? '')).digest('hex');
+    const version = createHash('sha1').update(seasonTag()).update(PERKS_LAYOUT + JSON.stringify(t) + JSON.stringify(perksFor(t, i)) + payOn() + (back[t.key] ?? '')).digest('hex');
     const saved = s.threads[t.key];
     let thread = saved?.id ? await guild.channels.fetch(saved.id).catch(() => null) : null;
     if (thread && thread.parentId !== channel.id) thread = null; // il canale è cambiato
@@ -359,7 +361,7 @@ export async function publishShop(guild, { force = false } = {}) {
       };
     }),
   ];
-  const version = createHash('sha1').update(LAYOUT + JSON.stringify(payloads.map((p) => p.components.map((c) => c.toJSON())))
+  const version = createHash('sha1').update(seasonTag()).update(LAYOUT + JSON.stringify(payloads.map((p) => p.components.map((c) => c.toJSON())))
     + buffers.map((b) => createHash('sha1').update(b).digest('hex')).join()).digest('hex');
   const meta = JSON.parse((await loadFile('meta/shop-panel'))?.toString() ?? 'null');
   const existing = meta?.channel === channel.id

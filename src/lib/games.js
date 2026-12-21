@@ -17,6 +17,7 @@ import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
 import { chestFactor, maxBetFor, memberOf } from './shop.js';
 import { blackjackCard, chestCard, coinCard, diceCard, duelCard, slotCard, trisCard } from './gamecards.js';
 import { backToTop } from './backtotop.js';
+import { seasonTag } from './season.js';
 
 const cfg = () => getSettings('games');
 const rand = (min, max) => Math.floor(min + Math.random() * (max - min + 1));
@@ -632,7 +633,7 @@ async function panelPayload(guild) {
     new ActionRowBuilder().addComponents(btn('game:duel', 'Sfida qualcuno', ButtonStyle.Primary, '⚔️')),
   ];
   const { logo, ...stable } = cover;
-  const version = createHash('sha1').update(LAYOUT + JSON.stringify([stable, info, components.map((c) => c.toJSON())])).digest('hex');
+  const version = createHash('sha1').update(seasonTag()).update(LAYOUT + JSON.stringify([stable, info, components.map((c) => c.toJSON())])).digest('hex');
   const [a, b] = await Promise.all([verticalCover(cover), verticalInfo(info)]);
   return {
     flags: MessageFlags.IsComponentsV2, components, version,

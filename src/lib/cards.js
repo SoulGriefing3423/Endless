@@ -3,6 +3,7 @@
 import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { png } from './season.js';
 
 const ASSETS = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../assets');
 for (const [file, family] of [
@@ -199,7 +200,7 @@ export async function banCard(d) {
     }
     ctx.textAlign = 'center'; ctx.fillStyle = done ? WHITE : dim(0.5); ctx.font = '28px InterS'; ctx.fillText(steps[i], cx, cy + 82); ctx.textAlign = 'left';
   }
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 // ─── Icone semplici disegnate a mano ──────────────────────────────────────
@@ -252,7 +253,7 @@ export async function jailCover(logoSrc) {
   fanCard(ctx, 260, 580, 300, 380, -0.16, ['#3a3f5c', '#1f2236'], 'Regole', 'Rileggile', 'book');
   fanCard(ctx, 940, 580, 300, 380, 0.16, ['#ff6b8a', '#d9346a'], 'Appello', 'Fai appello', 'mail');
   fanCard(ctx, 600, 520, 330, 420, 0, ['#6f7bff', '#4752e0'], 'Il mio ban', 'Motivo e timer', 'clock');
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 // ─── Intestazione del regolamento ─────────────────────────────────────────
@@ -281,7 +282,7 @@ export async function rulesHeader(logoSrc, categories, recidivaGiorni, opts = {}
     ctx.fillStyle = WHITE; ctx.fillText(fit(ctx, cat.name, gw - 52), x + 26, y + 58);
     ctx.fillStyle = dim(0.8); ctx.font = '22px InterM'; ctx.fillText(`${cat.count} regole · da ${cat.first}`, x + 26, y + 94);
   });
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 // ─── Banner in fondo a ogni blocco di regole ──────────────────────────────
@@ -455,7 +456,7 @@ export function banner({ title: name, icon, colors: [c1, c2], number = null, log
   else topicIcon(ctx, icon, x + s / 2, y + s / 2, s * 0.62);
   ctx.save(); ctx.shadowColor = `${c1}aa`; ctx.shadowBlur = 30;
   ctx.fillStyle = WHITE; ctx.fillText(label, x + s + gap, H / 2 + size * 0.36); ctx.restore();
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 export const rulesBanner = (index, name) => banner({ title: name, icon: CATEGORY_ICONS[index % CATEGORY_ICONS.length], colors: CATEGORY_COLORS[index % CATEGORY_COLORS.length], number: index + 1 });
@@ -511,7 +512,7 @@ export async function panelCover({ logo, kicker, title, lines, tiles, dot = '#ff
       ctx.fillStyle = dim(0.82); ctx.font = '22px InterM'; ctx.fillText(fit(ctx, t.sub, gw - 56), x + 28, y + gh - 30);
     }
   });
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 // ─── Pallino colorato per le emoji dei colori ─────────────────────────────
@@ -524,7 +525,7 @@ export function colorDot(hex) {
   ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 6, 0, 7); ctx.fillStyle = g; ctx.fill();
   // bordo sottile: si vede anche il bianco su Discord chiaro e il nero su quello scuro
   ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 6, 0, 7); ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(128,132,142,0.55)'; ctx.stroke();
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 // ─── Classifica settimanale ───────────────────────────────────────────────
@@ -617,7 +618,7 @@ export async function weeklyCover({ logo, week }) {
   ctx.strokeStyle = dim(0.35); ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(W4 / 2, y + 20); ctx.lineTo(W4 / 2, y + 130); ctx.stroke();
   ctx.save(); ctx.shadowColor = '#7c4dff'; ctx.shadowBlur = 30; ctx.beginPath(); ctx.arc(W4 / 2, y + 200, 34, 0, 7); ctx.fillStyle = '#7c4dff'; ctx.fill(); ctx.restore();
   ctx.strokeStyle = WHITE; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(W4 / 2, y + 184); ctx.lineTo(W4 / 2, y + 214); ctx.moveTo(W4 / 2 - 13, y + 202); ctx.lineTo(W4 / 2, y + 215); ctx.lineTo(W4 / 2 + 13, y + 202); ctx.stroke();
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 // 2. Premi: i tre ruoli con le stelle, come controllare il rank, quando esce.
@@ -650,7 +651,7 @@ export async function weeklyPrizes({ prizes, rankCommand = '/rank', channel = '#
   ctx.fillStyle = WHITE; ctx.font = '26px InterS'; ctx.fillText(fit(ctx, channel, 270), sx + cw + 100, 762);
   ctx.textAlign = 'center'; ctx.fillStyle = dim(0.7); ctx.font = '40px MontB'; ctx.fillText(`Classifica ogni ${day}!`, W4 / 2, 900);
   ctx.fillStyle = WHITE; ctx.font = '78px MontX'; ctx.fillText(`Ore ${hour}`, W4 / 2, 990); ctx.textAlign = 'left';
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 // 3. Podio: trofeo con il logo e i primi tre (avatar, nome, XP).
@@ -684,7 +685,7 @@ export async function weeklyPodium({ logo, top }) {
       ctx.fillStyle = dim(0.35); ctx.font = '36px MontB'; ctx.fillText('Posto libero', tx, y + h / 2 + 12);
     }
   }
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 // ─── Streak e "Il mio account" ────────────────────────────────────────────
@@ -842,7 +843,7 @@ export async function streakCard({ current, best, freezes, week, next, title = n
     iconBadge(ctx, r.icon, r.colors ?? FIRE, X + 14, ry + 10, 52, { round: true });
     ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, r.text, R - X - 110, 34, 24, 'InterS'), X + 88, ry + 48);
   });
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 // Scheda "Il mio account", verticale: tutte le statistiche, la streak in evidenza.
@@ -929,7 +930,7 @@ export async function accountCard(d) {
     ctx.fillStyle = dim(0.65); ctx.fillText(shrinkText(ctx, t.label, tW - 104, 28, 20, 'InterS'), x + 90, ty + 59);
     ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, String(t.value), tW - 44, 64, 32, 'MontX'), x + 24, ty + tH - 30);
   });
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 // Copertina verticale di un canale o pannello (come la prima immagine della guida).
@@ -989,7 +990,7 @@ export async function verticalCover({ logo, title, kicker, icon: kind = 'sparkle
   ctx.fillStyle = dim(0.62);
   lines.forEach((l, i) => ctx.fillText(shrinkText(ctx, l, W - 160, 42, 30, 'InterM'), W / 2, y + s + 370 + i * 60));
   ctx.textAlign = 'left';
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 // Seconda immagine di un pannello, con una gerarchia chiara:
@@ -1180,7 +1181,7 @@ export async function verticalInfo({
   if (footer) {
     ctx.textAlign = 'center'; ctx.fillStyle = dim(0.55); ctx.fillText(shrinkText(ctx, footer, W - 140, 34, 24, 'InterS'), W / 2, H - 70); ctx.textAlign = 'left';
   }
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 // ─── Musica ───────────────────────────────────────────────────────────────
@@ -1273,7 +1274,7 @@ export async function musicCard({ track, status = 'play', loop = 'off', next = [
     ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, fitTitle(ctx, t.title, R - X - 260), R - X - 240, 32, 26, 'InterS'), X + 90, ry + 42);
     ctx.fillStyle = dim(0.5); ctx.font = '30px InterM'; ctx.textAlign = 'right'; ctx.fillText(clock(t.duration), R - 36, ry + 42); ctx.textAlign = 'left';
   });
-  return c.toBuffer('image/png');
+  return png(c);
 }
 function fitTitle(ctx, text, max) { ctx.font = '32px InterS'; return fit(ctx, text ?? '', max); }
 
@@ -1366,7 +1367,7 @@ export async function dailyCard({ amount = 0, streak = 0, streakDays = 7, total 
     ctx.fillStyle = WHITE; const v = shrinkText(ctx, t.value, tw - 52, 64, 34, 'MontX'); ctx.fillText(v, tx + 26, y + th - 34);
     const vw = ctx.measureText(v).width; ctx.fillStyle = dim(0.6); ctx.fillText(shrinkText(ctx, t.unit, tw - 52 - vw - 14, 28, 18, 'InterS'), tx + 26 + vw + 14, y + th - 36);
   });
-  return c.toBuffer('image/png');
+  return png(c);
 }
 
 // Scheda del nuovo livello.
@@ -1424,5 +1425,5 @@ export async function levelUpCard({ name, avatar, level, bonus = 0, unlocked = [
     ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, `${next.name} al livello ${n(next.level)}`, R - X - 80, 42, 28, 'MontB'), X + 40, y + 110);
     progress(ctx, X + 40, y + 134, R - X - 80, 18, level / next.level, ORANGE);
   }
-  return c.toBuffer('image/png');
+  return png(c);
 }

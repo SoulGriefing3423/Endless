@@ -23,6 +23,7 @@ import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
 import { logChannel } from './security.js';
 import { e } from './theme.js';
 import { backToTop } from './backtotop.js';
+import { seasonTag } from './season.js';
 
 const LAYOUT = 'v4';
 const HOUR = 3_600_000;
@@ -566,7 +567,7 @@ async function requirementsPayload(guild) {
       new AttachmentBuilder(rules, { name: 'partnership-requisiti.png' }),
       new AttachmentBuilder(levels, { name: 'partnership-livelli.png' }),
     ],
-    version: createHash('sha1').update(LAYOUT + JSON.stringify([stable, spec.rules, spec.levels, components.map((c) => c.toJSON())])).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update(LAYOUT + JSON.stringify([stable, spec.rules, spec.levels, components.map((c) => c.toJSON())])).digest('hex'),
   };
 }
 
@@ -603,7 +604,7 @@ async function descriptionPayload(guild) {
     ));
   return {
     flags: MessageFlags.IsComponentsV2, components: [container], allowedMentions: { parse: [] },
-    version: createHash('sha1').update(LAYOUT + JSON.stringify(container.toJSON())).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update(LAYOUT + JSON.stringify(container.toJSON())).digest('hex'),
   };
 }
 

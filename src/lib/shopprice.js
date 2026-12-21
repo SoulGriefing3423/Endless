@@ -1,4 +1,5 @@
 import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { png } from './season.js';
 import './cards.js'; // registra i caratteri
 
 // Le card dello shop sono le grafiche originali, con il prezzo scritto sopra
@@ -114,5 +115,5 @@ export async function repriceCard(buffer, price) {
   ctx.strokeText(text, 0, 0); ctx.fillText(text, 0, 0);
   ctx.restore();
   star(ctx, left + width - starR, cy - h * 0.02, starR * (size / (h * 1.22)));
-  return { buffer: c.toBuffer('image/png'), changed: true };
+  return { buffer: png(c), changed: true };
 }

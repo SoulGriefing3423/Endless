@@ -15,6 +15,7 @@ import { listFiles, loadFile, saveFile } from './db.js';
 import { logChannel } from './security.js';
 import { tag } from './banners.js';
 import { backToTop } from './backtotop.js';
+import { seasonTag } from './season.js';
 
 const LAYOUT = 'v4'; // cambiarlo ripubblica tutto
 const COLORS = [0x5865f2, 0x1fbf8f, 0xf29b30, 0xf0507a, 0x8b5cf6, 0x3a3f5c];
@@ -127,7 +128,7 @@ async function resolveBack(guild, thread, messages) {
   return null;
 }
 
-const versionOf = (back) => createHash('sha1').update(JSON.stringify(CATEGORIES) + RECIDIVA_GIORNI + LAYOUT + JSON.stringify(back ?? null)).digest('hex');
+const versionOf = (back) => createHash('sha1').update(seasonTag()).update(JSON.stringify(CATEGORIES) + RECIDIVA_GIORNI + LAYOUT + JSON.stringify(back ?? null)).digest('hex');
 
 const snapshot = (m) => ({
   id: m.id, author: m.author?.username, webhook: m.webhookId ?? null, at: m.createdTimestamp,

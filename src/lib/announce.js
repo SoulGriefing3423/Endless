@@ -9,6 +9,7 @@ import { getSettings } from './settings.js';
 import { findText, channelUrl } from './channels.js';
 import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
 import { backToTop } from './backtotop.js';
+import { seasonTag } from './season.js';
 
 const cfg = () => getSettings('announce');
 const BLUE = ['#6f7bff', '#4752e0'];
@@ -212,7 +213,7 @@ export async function announcePayload(guild, threadUrl = null) {
     files: images.map((b, k) => new AttachmentBuilder(b, { name: names[k] })),
     allowedMentions: { parse: ping ? ['everyone'] : [] },
     ping,
-    version: createHash('sha1').update('v2' + JSON.stringify([stable, list, details(), components.map((c) => c.toJSON())])).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update('v2' + JSON.stringify([stable, list, details(), components.map((c) => c.toJSON())])).digest('hex'),
   };
 }
 

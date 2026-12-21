@@ -17,6 +17,7 @@ import { findText } from './channels.js';
 import { isStaffMember } from './weekly.js';
 import { canDecide, staffSeparator } from './applications.js';
 import { backToTop, findPanel } from './backtotop.js';
+import { seasonTag } from './season.js';
 
 const cfg = () => getSettings('staffLevels');
 const pts = () => cfg().points;
@@ -222,7 +223,7 @@ export async function panelPayload(guild) {
   return {
     flags: MessageFlags.IsComponentsV2, components,
     files: [new AttachmentBuilder(a, { name: 'pex.png' }), new AttachmentBuilder(b, { name: 'pex-punti.png' }), new AttachmentBuilder(c, { name: 'pex-gradi.png' })],
-    version: createHash('sha1').update('v1' + JSON.stringify([stable, how, ranks, components.map((x) => x.toJSON())])).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update('v1' + JSON.stringify([stable, how, ranks, components.map((x) => x.toJSON())])).digest('hex'),
   };
 }
 

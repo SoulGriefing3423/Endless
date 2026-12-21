@@ -19,6 +19,7 @@ import { e } from './theme.js';
 import { looksOf, themeByKey } from './perks.js';
 import { hasTier } from './shop.js';
 import { backToTop, findPanel } from './backtotop.js';
+import { seasonTag } from './season.js';
 
 const LAYOUT = 'v3'; // verticale, come la guida
 
@@ -140,7 +141,7 @@ export async function panelPayload(guild) {
       { icon: 'snow', colors: ['#a8e6ff', '#3d8bff'], text: `Dai 7 giorni le protezioni salvano un giorno saltato, dai ${c.fireDays} hai il ruolo Streak di Fuoco.` },
     ],
   };
-  const version = createHash('sha1').update(LAYOUT + JSON.stringify({ cover: { ...cover, logo: null }, info })).digest('hex');
+  const version = createHash('sha1').update(seasonTag()).update(LAYOUT + JSON.stringify({ cover: { ...cover, logo: null }, info })).digest('hex');
   const [a, b] = await Promise.all([verticalCover(cover), verticalInfo(info)]);
   const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
   return {

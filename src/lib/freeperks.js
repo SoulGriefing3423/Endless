@@ -15,6 +15,7 @@ import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { verticalInfo } from './cards.js';
 import { backToTop, findPanel } from './backtotop.js';
+import { seasonTag } from './season.js';
 
 const cfg = () => getSettings('freePerks');
 const fmt = (n) => Number(n ?? 0).toLocaleString('it-IT');
@@ -275,7 +276,7 @@ export async function publishPerkThreads(guild, channel, backUrl) {
       ...names.map((name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`))),
       ...(backUrl ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(backUrl).setLabel('Torna alla guida perks').setEmoji(emojiFor(guild, 'guida')))] : []),
     ];
-    const version = createHash('sha1').update('v1' + createHash('sha1').update(png).digest('hex') + JSON.stringify(components.map((c) => c.toJSON()))).digest('hex');
+    const version = createHash('sha1').update(seasonTag()).update('v1' + createHash('sha1').update(png).digest('hex') + JSON.stringify(components.map((c) => c.toJSON()))).digest('hex');
     const prev = saved[key];
     if (prev?.thread === thread.id && prev.version === version) {
       out[key] = prev;
@@ -316,7 +317,7 @@ export async function guidePayload(guild, originals, threads = {}) {
   return {
     flags: MessageFlags.IsComponentsV2, components,
     files: buffers.map((b, k) => new AttachmentBuilder(b, { name: names[k] })),
-    version: createHash('sha1').update('v2' + JSON.stringify(components.map((x) => x.toJSON())) + buffers.map((b) => createHash('sha1').update(b).digest('hex')).join()).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update('v2' + JSON.stringify(components.map((x) => x.toJSON())) + buffers.map((b) => createHash('sha1').update(b).digest('hex')).join()).digest('hex'),
   };
 }
 

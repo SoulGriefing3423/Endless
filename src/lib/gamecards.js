@@ -4,6 +4,7 @@
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { decorate } from './season.js';
 import { VW, VH } from './cards.js'; // registra anche i caratteri
 
 const W = VW, H = VH;
@@ -36,7 +37,7 @@ export const plainName = (s) => String(s ?? '').replace(/[\p{Extended_Pictograph
 export const IMAGE_EXT = 'webp';
 // WebP a qualità 100 = senza perdita: identica al PNG, ma più leggera e più veloce da creare.
 // (Il JPEG era più veloce ma faceva blocchetti sugli sfondi scuri sfumati.)
-const encode = (c) => c.encode('webp', 100);
+const encode = (c) => decorate(c).encode('webp', 100);
 
 // Immagini già caricate: le emoji per sempre, gli avatar per 10 minuti (massimo 300).
 const cache = new Map();

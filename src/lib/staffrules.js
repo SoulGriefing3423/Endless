@@ -14,6 +14,7 @@ import { findText } from './channels.js';
 import { freshChannel } from './relocate.js';
 import { e } from './theme.js';
 import { backToTop } from './backtotop.js';
+import { seasonTag } from './season.js';
 
 const LAYOUT = 'v1';
 const COLORS = [0x5865f2, 0x1fbf8f, 0xf29b30, 0xf0507a, 0x8b5cf6, 0x3a3f5c];
@@ -170,7 +171,7 @@ async function buildMessages(guild) {
   return msgs.map(({ box, files }) => ({ components: [box], files, flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }));
 }
 
-const versionOf = (guild) => createHash('sha1')
+const versionOf = (guild) => createHash('sha1').update(seasonTag())
   .update(LAYOUT + JSON.stringify(STAFF_CATEGORIES) + rolesText(guild) + (getSettings('rules').thread ?? '')).digest('hex');
 
 export async function publishStaffRules(guild, { force = false } = {}) {

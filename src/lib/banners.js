@@ -5,6 +5,7 @@
 // messaggio con { banner: false } non ne riceve.
 import { MessageFlags, MessageFlagsBitField, MessagePayload } from 'discord.js';
 import { banner, loadLogo } from './cards.js';
+import { seasonTag } from './season.js';
 
 const BLUE = ['#6f7bff', '#4752e0'];
 const RED = ['#ff6b8a', '#d9346a'];
@@ -54,15 +55,16 @@ let logo = null;
 // Il logo del server nel banner "Endless" (si carica all'avvio).
 export async function setBannerLogo(url) {
   const img = await loadLogo(url);
-  if (img) { logo = img; cache.delete('endless'); }
+  if (img) { logo = img; for (const k of cache.keys()) if (k.startsWith('endless:')) cache.delete(k); }
 }
 
 function render(topic) {
-  if (!cache.has(topic)) {
+  const key = `${topic}:${seasonTag()}`; // a Natale il banner ha la neve
+  if (!cache.has(key)) {
     const t = TOPICS[topic] ?? TOPICS.endless;
-    cache.set(topic, banner({ ...t, logo: t.logo ? logo : null }));
+    cache.set(key, banner({ ...t, logo: t.logo ? logo : null }));
   }
-  return cache.get(topic);
+  return cache.get(key);
 }
 
 // Sceglie l'argomento del banner di un embed.

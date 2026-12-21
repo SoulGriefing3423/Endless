@@ -12,6 +12,7 @@ import { loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText, channelUrl } from './channels.js';
 import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { seasonTag } from './season.js';
 
 const cfg = () => getSettings('commandsGuide');
 const BLUE = ['#6f7bff', '#4752e0'];
@@ -127,7 +128,7 @@ export async function guidePayload(guild) {
   return {
     flags: MessageFlags.IsComponentsV2, components,
     files: images.map((b, k) => new AttachmentBuilder(b, { name: names[k] })),
-    version: createHash('sha1').update('v1' + JSON.stringify([stable, list, components.map((c) => c.toJSON())])).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update('v1' + JSON.stringify([stable, list, components.map((c) => c.toJSON())])).digest('hex'),
   };
 }
 

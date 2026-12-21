@@ -15,6 +15,7 @@ import { loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { backToTop } from './backtotop.js';
+import { decorateImage, seasonTag } from './season.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../assets/colori');
 const LAYOUT = 'v1';
@@ -65,7 +66,14 @@ async function clearOldMessages(channel) {
 }
 
 const hex = (role) => `#${role.color.toString(16).padStart(6, '0')}`;
-const file = (name) => readFileSync(path.join(DIR, name));
+const raw = (name) => readFileSync(path.join(DIR, name));
+// le immagini delle famiglie con il tema delle feste (il divisore resta com'è)
+const themed = new Map();
+async function prepareThemed() {
+  themed.clear();
+  for (const f of FAMILIES) themed.set(`${f.key}.png`, await decorateImage(raw(`${f.key}.png`)).catch(() => raw(`${f.key}.png`)));
+}
+const file = (name) => themed.get(name) ?? raw(name);
 
 async function colorEmojis(client, guild) {
   const list = [];
@@ -115,7 +123,7 @@ function versionOf(guild, emojis, back) {
   const roles = allColorRoles(guild).map((r) => `${r.id}:${r.color}`).join();
   const imgs = FAMILIES.map((f) => createHash('sha1').update(file(`${f.key}.png`)).digest('hex')).join();
   const ems = Object.values(emojis).map((x) => x.emoji.id).join();
-  return createHash('sha1').update(LAYOUT + roles + imgs + ems + (back?.url ?? '')).digest('hex');
+  return createHash('sha1').update(seasonTag()).update(LAYOUT + roles + imgs + ems + (back?.url ?? '')).digest('hex');
 }
 
 export async function publishColors(guild) {
@@ -146,6 +154,7 @@ export async function publishColors(guild) {
 async function publishTo(guild, channel) {
   const emojis = await colorEmojis(guild.client, guild);
   const back = await guideLink(guild);
+  await prepareThemed();
   const version = versionOf(guild, emojis, back);
   const meta = JSON.parse((await loadFile('meta/colori'))?.toString() ?? 'null');
   if (meta?.version === version && meta.channel === channel.id) {

@@ -15,6 +15,7 @@ import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { addStars } from './economy.js';
 import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { seasonTag } from './season.js';
 
 const cfg = () => getSettings('counting');
 const fmt = (n) => Number(n ?? 0).toLocaleString('it-IT');
@@ -335,7 +336,7 @@ export async function panelPayload(guild) {
   return {
     flags: MessageFlags.IsComponentsV2, components,
     files: [new AttachmentBuilder(a, { name: 'counting.png' }), new AttachmentBuilder(b, { name: 'counting-regole.png' })],
-    version: createHash('sha1').update('v1' + JSON.stringify([stable, info, components.map((x) => x.toJSON())])).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update('v1' + JSON.stringify([stable, info, components.map((x) => x.toJSON())])).digest('hex'),
   };
 }
 

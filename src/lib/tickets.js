@@ -26,6 +26,7 @@ import { colorsChannel } from './colors.js';
 import { jailChannel } from './jail.js';
 import { fmtMs } from './rules.js';
 import { backToTop } from './backtotop.js';
+import { seasonTag } from './season.js';
 
 const LAYOUT = 'v3';
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
@@ -677,7 +678,7 @@ async function panelPayload(guild) {
     flags: MessageFlags.IsComponentsV2,
     components,
     files: [new AttachmentBuilder(cover, { name: 'ticket.png' }), new AttachmentBuilder(info, { name: 'ticket-tipi.png' })],
-    version: createHash('sha1').update(LAYOUT + JSON.stringify([stable, spec.info, components.map((c) => c.toJSON())])).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update(LAYOUT + JSON.stringify([stable, spec.info, components.map((c) => c.toJSON())])).digest('hex'),
   };
 }
 

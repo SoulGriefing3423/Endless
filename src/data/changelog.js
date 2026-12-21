@@ -7,6 +7,16 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-21-tema-natale',
+    date: '2026-12-21',
+    title: 'Arriva il Natale su Endless',
+    items: [
+      { icon: 'snow', title: 'Neve dappertutto', text: 'Tutte le grafiche del bot hanno la neve che scende, le lucine di Natale e la neve in fondo.' },
+      { icon: 'gift', title: 'Ovunque', text: 'Pannelli, rank, giornaliero, livelli, giochi, shop e classifica: tutto in versione natalizia.' },
+      { icon: 'clock', title: 'Fino all\'Epifania', text: 'Il tema resta fino al 6 gennaio, poi le grafiche tornano come prima da sole.' },
+    ],
+  },
+  {
     id: '2026-12-21-comandi-vecchi',
     date: '2026-12-21',
     title: 'Via i comandi che non andavano',

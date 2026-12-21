@@ -12,6 +12,7 @@ import { e } from './theme.js';
 import { config } from '../config.js';
 import { findText } from './channels.js';
 import { backToTop } from './backtotop.js';
+import { seasonTag } from './season.js';
 
 const cfg = () => getSettings('jail');
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
@@ -111,7 +112,7 @@ export async function jailPanel(guild) {
     flags: MessageFlags.IsComponentsV2,
     // Il logo del server resta fuori: se Discord è lento a darlo, l'immagine
     // cambierebbe e il pannello verrebbe ripubblicato a ogni riavvio.
-    version: createHash('sha1').update(PANEL_FILE).update(info).update(JSON.stringify(components.map((c) => c.toJSON()))).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update(PANEL_FILE).update(info).update(JSON.stringify(components.map((c) => c.toJSON()))).digest('hex'),
   };
 }
 

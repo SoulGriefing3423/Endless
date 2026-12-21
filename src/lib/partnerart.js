@@ -3,6 +3,7 @@
 // mezzo, che continua tra le due immagini, la ridisegniamo con cose che contano.
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { fileURLToPath } from 'node:url';
+import { png } from './season.js';
 import { topicIcon } from './cards.js'; // registra anche i caratteri
 
 const base = (n) => fileURLToPath(new URL(`../../assets/partner/base-${n}.png`, import.meta.url));
@@ -99,7 +100,7 @@ export async function partnerArt({ since = 2022, features = FEATURES, title = 'C
   const line = bar;
   h.textAlign = 'center'; h.fillStyle = WHITE; fit(h, line, W - 40, 25, 'MontX'); h.fillText(line, X + W / 2, 30);
 
-  return [c1.toBuffer('image/png'), c2.toBuffer('image/png')];
+  return [png(c1), png(c2)];
 }
 
 // ─── Stile nuovo (dicembre 2026): come le schede del bot, scure e verticali ──

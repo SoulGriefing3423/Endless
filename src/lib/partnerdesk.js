@@ -25,6 +25,7 @@ import {
 } from './partners.js';
 import { isTester } from './testmode.js';
 import { e } from './theme.js';
+import { seasonTag } from './season.js';
 
 const GREEN = ['#2fd5a0', '#159b74'];
 const LAYOUT = 'v1';
@@ -82,7 +83,7 @@ export async function deskPayload(guild) {
   return {
     flags: MessageFlags.IsComponentsV2, components,
     files: [new AttachmentBuilder(a, { name: 'invia-partner.png' }), new AttachmentBuilder(b, { name: 'invia-partner-info.png' })],
-    version: createHash('sha1').update(LAYOUT + JSON.stringify([cover, info])).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update(LAYOUT + JSON.stringify([cover, info])).digest('hex'),
   };
 }
 

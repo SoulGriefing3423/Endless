@@ -20,6 +20,7 @@ import { themeOf } from './perks.js';
 import { isTester } from './testmode.js';
 import { e } from './theme.js';
 import { backToTop, findPanel } from './backtotop.js';
+import { seasonTag } from './season.js';
 
 const LAYOUT = 'v1';
 const COLORS = ['#c9a7ff', '#7b4dff'];
@@ -108,7 +109,7 @@ export async function panelPayload(guild) {
   return {
     flags: MessageFlags.IsComponentsV2, components,
     files: [new AttachmentBuilder(a, { name: 'club.png' }), new AttachmentBuilder(b, { name: 'club-chi.png' }), new AttachmentBuilder(c, { name: 'club-come.png' })],
-    version: createHash('sha1').update(LAYOUT + JSON.stringify([stable, who, how, components.map((x) => x.toJSON())])).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update(LAYOUT + JSON.stringify([stable, who, how, components.map((x) => x.toJSON())])).digest('hex'),
   };
 }
 

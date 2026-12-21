@@ -12,6 +12,7 @@ import { getSettings } from './settings.js';
 import { findText } from './channels.js';
 import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
 import { findPanel } from './backtotop.js';
+import { seasonTag } from './season.js';
 
 const NIGHT = ['#6f7bff', '#4752e0'];
 const LAYOUT = 'v3';
@@ -52,7 +53,7 @@ export async function atterraPayload(guild) {
   return {
     flags: MessageFlags.IsComponentsV2, components: [gallery('atterra.png'), gallery('atterra-info.png'), gallery('atterra-regole.png'), row],
     files: [new AttachmentBuilder(a, { name: 'atterra.png' }), new AttachmentBuilder(b, { name: 'atterra-info.png' }), new AttachmentBuilder(c, { name: 'atterra-regole.png' })],
-    version: createHash('sha1').update(LAYOUT + JSON.stringify([cover, info, rules])).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update(LAYOUT + JSON.stringify([cover, info, rules])).digest('hex'),
   };
 }
 

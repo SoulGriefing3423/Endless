@@ -329,6 +329,8 @@ export const DEFAULTS = {
   },
 
   // "🛸・atterra" (porta i ruoli dal vecchio server): anteprima in haru-nero-lol finché live è false.
+  // tema delle feste sulle grafiche: 'auto' (1 dicembre – 6 gennaio), 'natale' sempre, 'off' mai
+  season: { mode: 'auto' },
   atterra: {
     live: true, // true: esce in ・atterra, dopo aver salvato e tolto i vecchi messaggi
     channel: '1140037489290133614', // 🛸・atterra

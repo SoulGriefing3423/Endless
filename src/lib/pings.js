@@ -11,6 +11,7 @@ import { loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { seasonTag } from './season.js';
 
 const cfg = () => getSettings('pings');
 const SKY = ['#7fd0ff', '#3498db'];
@@ -75,7 +76,7 @@ export async function pingsPayload(guild) {
   return {
     flags: MessageFlags.IsComponentsV2, components,
     files: [new AttachmentBuilder(a, { name: 'ping.png' }), new AttachmentBuilder(b, { name: 'ping-info.png' })],
-    version: createHash('sha1').update('v1' + JSON.stringify([cover, info, components.map((c) => c.toJSON())])).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update('v1' + JSON.stringify([cover, info, components.map((c) => c.toJSON())])).digest('hex'),
   };
 }
 
