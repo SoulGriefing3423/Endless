@@ -145,15 +145,21 @@ if (url) {
     connectionString: url,
     ssl: /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: false },
     max: 5,
+    keepAlive: true,
+    connectionTimeoutMillis: 15_000, // se il database non risponde si riceve un errore, non un'attesa infinita
+    query_timeout: 30_000,
   });
   pool.on('error', (err) => console.error('Database:', err.message));
-  // "?" → "$1, $2…" come vuole Postgres.
+  // "?" → "$1, $2…" come vuole Postgres (ogni richiesta si traduce una volta sola).
+  const converted = new Map();
   const convert = (sql) => {
-    let n = 0;
-    return sql.replace(/\?/g, () => {
-      n += 1;
-      return '$' + n;
-    });
+    let out = converted.get(sql);
+    if (out === undefined) {
+      let n = 0;
+      out = sql.replace(/\?/g, () => `$${++n}`);
+      if (converted.size < 1000) converted.set(sql, out);
+    }
+    return out;
   };
   driver = {
     query: async (sql, params) => (await pool.query(convert(sql), params)).rows,
@@ -202,6 +208,23 @@ for (const table of ['cases', 'jail']) {
 // Ticket: se il bot ha già chiesto "sei sicuro della categoria?".
 if (url) await driver.exec('ALTER TABLE tickets ADD COLUMN IF NOT EXISTS hinted INTEGER NOT NULL DEFAULT 0');
 else if (!(await driver.query("SELECT name FROM pragma_table_info('tickets')", [])).some((c) => c.name === 'hinted')) await driver.exec('ALTER TABLE tickets ADD COLUMN hinted INTEGER NOT NULL DEFAULT 0');
+
+// Indici: le ricerche fatte a ogni messaggio, a ogni minuto o nelle classifiche.
+await driver.exec(`
+  CREATE INDEX IF NOT EXISTS tickets_channel ON tickets(channel_id, status);
+  CREATE INDEX IF NOT EXISTS tickets_claimed ON tickets(claimed_by);
+  CREATE INDEX IF NOT EXISTS streaks_last ON streaks(last_day);
+  CREATE INDEX IF NOT EXISTS shop_purchases_user ON shop_purchases(user_id);
+  CREATE INDEX IF NOT EXISTS cases_mod ON cases(mod_id);
+  CREATE INDEX IF NOT EXISTS cases_created ON cases(created_at);
+  CREATE INDEX IF NOT EXISTS game_threads_last ON game_threads(last_at);
+  CREATE INDEX IF NOT EXISTS giveaways_open ON giveaways(done, ends_at);
+  CREATE INDEX IF NOT EXISTS sessions_expires ON sessions(expires_at);
+  CREATE INDEX IF NOT EXISTS partners_status ON partners(status);
+  CREATE INDEX IF NOT EXISTS levels_xp ON levels(xp);
+  CREATE INDEX IF NOT EXISTS levels_week ON levels(week_xp);
+  CREATE INDEX IF NOT EXISTS economy_stars ON economy(stars);
+`);
 
 const clean = (params) => params.map((p) => (p === undefined ? null : p));
 

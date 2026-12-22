@@ -8,7 +8,7 @@ import {
 import { createHash } from 'node:crypto';
 import { get, loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
-import { accountCard, verticalCover, verticalInfo, FIRE, COVER_LOOK } from './cards.js';
+import { accountCard, verticalCover, verticalInfo, FIRE, COVER_LOOK, drawAll } from './cards.js';
 import { findText } from './channels.js';
 import { getLevelRow, levelFromXp, rankOf } from './levels.js';
 import { fmt, starsRank, wallet, romeDay } from './economy.js';
@@ -119,7 +119,7 @@ export async function accountChannel(guild) {
 }
 
 // Il pannello del canale, come la guida: due immagini verticali grandi e i pulsanti, niente riquadro.
-export async function panelPayload(guild) {
+export async function panelPayload(guild, { draw = true } = {}) {
   const c = getSettings('streak');
   const list = milestones();
   const max = list.length ? Math.max(...list.map((m) => m.stars)) : 0;
@@ -142,7 +142,7 @@ export async function panelPayload(guild) {
     ],
   };
   const version = createHash('sha1').update(seasonTag()).update(LAYOUT + JSON.stringify({ cover: { ...cover, logo: null }, info })).digest('hex');
-  const [a, b] = await Promise.all([verticalCover(cover), verticalInfo(info)]);
+  const [a, b] = await drawAll(draw, () => [verticalCover(cover), verticalInfo(info)]);
   const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
   return {
     flags: MessageFlags.IsComponentsV2,
@@ -161,11 +161,12 @@ export async function panelPayload(guild) {
 export async function publishAccountPanel(guild, { force = false } = {}) {
   const { channel, created } = await accountChannel(guild);
   if (!channel) return { skipped: 'canale non trovato' };
-  const { version, ...payload } = await panelPayload(guild);
+  const { version } = await panelPayload(guild, { draw: false }); // le immagini si disegnano solo se il pannello è cambiato
   const meta = JSON.parse((await loadFile('meta/account-panel'))?.toString() ?? 'null');
   const id = getSettings('account').panelMessageId;
   const { message: old } = await findPanel(channel, id, 'account.png');
   if (!force && old && meta?.version === version) { await backToTop('account', channel, [old.id]); return { skipped: 'già aggiornato', channel: channel.name }; }
+  const { version: _, ...payload } = await panelPayload(guild);
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   updateSettings('account', (v) => { v.panelMessageId = msg.id; });
   await saveFile('meta/account-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));

@@ -157,17 +157,27 @@ export async function jail(member, { reason, duration, mod, rule = null }) {
 }
 
 export async function release(guild, userId, { mod = null, reason = 'Fine della pena' } = {}) {
-  const row = await getJail(userId);
+  // chi toglie la riga libera la persona: timer e comando insieme non lo fanno due volte
+  const row = await run('DELETE FROM jail WHERE user_id = ? RETURNING *', userId);
   if (!row) return false;
-  await run('DELETE FROM jail WHERE user_id = ?', userId);
   const member = await guild.members.fetch(userId).catch(() => null);
-  if (!member) return true; // non è nel server: al rientro sarà libero
+  if (!member) { await keepRoles(userId, JSON.parse(row.roles)); return true; } // non è nel server: al rientro è libero e ritrova i ruoli
   const role = jailRole(guild);
   const restore = JSON.parse(row.roles).filter((id) => guild.roles.cache.get(id)?.editable);
   const keep = member.roles.cache.filter((r) => r.id !== guild.id && r.id !== role?.id).map((r) => r.id);
-  await member.roles.set([...new Set([...keep, ...restore])], reason).catch(() => {});
+  await member.roles.set([...new Set([...keep, ...restore])], reason).catch(async (err) => {
+    console.error('Prigione (ruoli):', err.message);
+    if (role) await member.roles.remove(role.id, reason).catch(() => {}); // almeno esce dalla prigione
+  });
   await recordAction(guild, { type: 'unban', user: member.user, mod, reason });
   return true;
+}
+
+// I ruoli tolti dalla prigione passano tra quelli da ridare a chi rientra (joinroles.js).
+async function keepRoles(userId, ids) {
+  const name = `ruoli/${userId}.json`;
+  const saved = JSON.parse((await loadFile(name))?.toString() ?? 'null');
+  await saveFile(name, Buffer.from(JSON.stringify({ ...saved, roles: [...new Set([...(saved?.roles ?? []), ...ids])], at: Date.now() })));
 }
 
 // Chi esce e rientra per "evadere" ritrova la prigione.
@@ -176,6 +186,7 @@ export async function reapplyOnJoin(member) {
   if (!row) return;
   if (row.expires_at && row.expires_at <= Date.now()) {
     await run('DELETE FROM jail WHERE user_id = ?', member.id);
+    await keepRoles(member.id, JSON.parse(row.roles)); // la pena è finita mentre era fuori: ritrova i ruoli
     return;
   }
   const role = jailRole(member.guild);

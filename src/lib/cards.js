@@ -462,6 +462,11 @@ export function banner({ title: name, icon, colors: [c1, c2], number = null, log
 export const rulesBanner = (index, name) => banner({ title: name, icon: CATEGORY_ICONS[index % CATEGORY_ICONS.length], colors: CATEGORY_COLORS[index % CATEGORY_COLORS.length], number: index + 1 });
 export const loadLogo = image;
 
+// Le immagini di un pannello. Con draw = false non si disegna niente (sono la parte
+// lenta dell'avvio): serve solo a calcolare la versione e capire se è cambiato.
+export const NOT_DRAWN = Buffer.alloc(0);
+export const drawAll = (draw, make, count = 3) => (draw ? Promise.all(make()) : Promise.resolve(Array(count).fill(NOT_DRAWN)));
+
 // ─── Intestazione dei pannelli (ticket, partnership) ──────────────────────
 // Stessa base della prigione e del regolamento: logo, titolo e sotto delle
 // "tessere" colorate, una per ogni scelta del pannello.

@@ -19,11 +19,12 @@ import { getSettings, updateSettings } from './settings.js';
 import { findText, channelUrl } from './channels.js';
 import { freshChannel } from './relocate.js';
 import { tag } from './banners.js';
-import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK, drawAll } from './cards.js';
 import { logChannel } from './security.js';
 import { e } from './theme.js';
 import { backToTop } from './backtotop.js';
 import { seasonTag } from './season.js';
+import { oneAtATime } from './lock.js';
 
 const LAYOUT = 'v4';
 const HOUR = 3_600_000;
@@ -303,7 +304,11 @@ export async function welcomePayloads(guild, userId) {
   ];
 }
 
-export async function approve(guild, row, manager, here = null) {
+// Un clic solo pubblica: il secondo (o un altro staffer nello stesso momento) si ferma qui.
+export const approve = (guild, row, manager, here = null) => oneAtATime(`partner:${row.id}`, async () => approveNow(guild, (await getPartner(row.id)) ?? row, manager, here),
+  () => { throw Object.assign(new Error('in corso'), { userMessage: 'La sto già pubblicando: aspetta un attimo.' }); });
+
+async function approveNow(guild, row, manager, here) {
   if (row.status !== 'pending') throw Object.assign(new Error('già gestita'), { userMessage: 'Questa richiesta è già stata gestita.' });
   const result = await checkRequest(guild, { invite: row.invite, description: row.description, test: !!row.test });
   if (!result.pass) return { result, failed: true };
@@ -511,7 +516,7 @@ export async function managerStats(days = 30) {
 const GREEN = ['#2fd5a0', '#159b74'];
 const plain = (text) => String(text ?? '').replace(/[^\p{L}\p{N} '-]/gu, '').replace(/\s+/g, ' ').trim();
 
-async function requirementsPayload(guild) {
+async function requirementsPayload(guild, { draw = true } = {}) {
   const s = getSettings('partners');
   const ping = pingRole(guild);
   const { ticketPanelChannel } = await import('./tickets.js');
@@ -548,7 +553,7 @@ async function requirementsPayload(guild) {
       ],
     },
   };
-  const [cover, rules, levels] = await Promise.all([verticalCover(spec.cover), verticalInfo(spec.rules), verticalInfo(spec.levels)]);
+  const [cover, rules, levels] = await drawAll(draw, () => [verticalCover(spec.cover), verticalInfo(spec.rules), verticalInfo(spec.levels)]);
   const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
   const components = [
     gallery('partnership.png'),
@@ -576,10 +581,11 @@ export async function publishRequirements(guild, { force = false } = {}) {
   const found = s.requirementsChannel ? { channel: guild.channels.cache.get(s.requirementsChannel) ?? null } : await freshChannel(guild, 'requisiti', findRequirements);
   const { channel, note, cloned } = found;
   if (!channel) return { skipped: note ?? 'canale dei requisiti non trovato' };
-  const { version, ...payload } = await requirementsPayload(guild);
+  const { version } = await requirementsPayload(guild, { draw: false }); // le immagini si disegnano solo se il pannello è cambiato
   const meta = JSON.parse((await loadFile('meta/partner-requisiti'))?.toString() ?? 'null');
   const old = s.requirementsMessageId ? await channel.messages.fetch(s.requirementsMessageId).catch(() => null) : null;
   if (!force && old && meta?.version === version) { await backToTop('requisiti', channel, [old.id]); return { skipped: 'già aggiornato', channel: channel.name }; }
+  const { version: _, ...payload } = await requirementsPayload(guild);
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   updateSettings('partners', (v) => { v.requirementsMessageId = msg.id; });
   await saveFile('meta/partner-requisiti', Buffer.from(JSON.stringify({ version, channel: channel.id })));

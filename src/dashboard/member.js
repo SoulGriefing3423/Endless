@@ -69,6 +69,7 @@ export async function memberRoute({ req, res, url, guild, userId, send, readJson
     let c = cards.get(userId);
     if (!c || Date.now() - c.at > 30_000) {
       c = { at: Date.now(), png: await accountCard(await accountData(member)) };
+      for (const [k, x] of cards) if (Date.now() - x.at > 30_000) cards.delete(k); // le schede vecchie non restano in memoria
       cards.set(userId, c);
     }
     send(res, 200, c.png, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=30' });

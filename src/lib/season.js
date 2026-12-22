@@ -7,12 +7,13 @@
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { getSettings } from './settings.js';
 
+const ROME = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' });
 export function season(now = new Date()) {
   const mode = getSettings('season')?.mode ?? 'auto';
   if (mode === 'off') return null;
   if (mode === 'natale') return 'natale';
   // ora italiana: dal 1/12 al 6/1 compresi
-  const [m, d] = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' }).split('-').slice(1).map(Number);
+  const [m, d] = ROME.format(now).split('-').slice(1).map(Number);
   return m === 12 || (m === 1 && d <= 6) ? 'natale' : null;
 }
 

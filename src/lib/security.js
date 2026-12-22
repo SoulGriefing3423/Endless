@@ -135,8 +135,10 @@ export async function quarantine(member, reason, mod = null) {
   const role = quarantineRole(guild);
   if (!role) throw new Error('Ruolo quarantena non trovato: crealo o impostalo con /sicurezza quarantena.');
   const removable = member.roles.cache.filter((r) => r.id !== guild.id && !r.managed && r.editable && r.id !== role.id);
+  // se c'era già, i ruoli salvati la prima volta restano da restituire
+  const before = await get('SELECT roles FROM quarantine WHERE user_id = ?', member.id);
   await run('INSERT INTO quarantine (user_id, roles, reason, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET roles = excluded.roles, reason = excluded.reason, created_at = excluded.created_at',
-    member.id, JSON.stringify([...removable.keys()]), reason, Date.now());
+    member.id, JSON.stringify([...new Set([...(before ? JSON.parse(before.roles) : []), ...removable.keys()])]), reason, Date.now());
   await member.roles.set([...member.roles.cache.filter((r) => !removable.has(r.id)).keys(), role.id], reason);
   return recordAction(guild, { type: 'quarantine', user: member.user, mod, reason });
 }
@@ -147,7 +149,10 @@ export async function unquarantine(member, mod = null, reason = null) {
   const role = quarantineRole(guild);
   const restore = row ? JSON.parse(row.roles).filter((id) => guild.roles.cache.get(id)?.editable) : [];
   const keep = member.roles.cache.filter((r) => r.id !== guild.id && r.id !== role?.id).map((r) => r.id);
-  await member.roles.set([...new Set([...keep, ...restore])], reason ?? 'Fine quarantena');
+  // chi era finito in quarantena appena entrato non aveva ancora i ruoli base
+  const { baseRoles } = await import('./joinroles.js');
+  const base = getSettings('joinRoles').enabled ? baseRoles(guild).filter((r) => r.editable).map((r) => r.id) : [];
+  await member.roles.set([...new Set([...keep, ...restore, ...base])], reason ?? 'Fine quarantena');
   await run('DELETE FROM quarantine WHERE user_id = ?', member.id);
   return recordAction(guild, { type: 'unquarantine', user: member.user, mod, reason, dm: false });
 }

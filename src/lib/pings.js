@@ -10,7 +10,7 @@ import { findPanel, backToTop } from './backtotop.js';
 import { loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
-import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK, drawAll } from './cards.js';
 import { seasonTag } from './season.js';
 
 const cfg = () => getSettings('pings');
@@ -55,7 +55,7 @@ export async function pingsChannel(guild) {
   return { channel, created: true };
 }
 
-export async function pingsPayload(guild) {
+export async function pingsPayload(guild, { draw = true } = {}) {
   const list = availablePings(guild);
   const cover = { kicker: '#Ping', icon: 'bell', mascot: 'telefono', look: COVER_LOOK, colors: SKY, lines: ['Scegli tu quali notifiche ricevere:', 'niente ping che non ti interessano'] };
   const info = {
@@ -63,7 +63,7 @@ export async function pingsPayload(guild) {
     rows: list.map((p) => ({ icon: p.icon, colors: p.colors, title: p.label, text: p.text })),
     footer: 'Premi per attivarlo, ripremi per toglierlo',
   };
-  const [a, b] = await Promise.all([verticalCover({ ...cover, logo: guild.iconURL({ extension: 'png', size: 256 }) }), verticalInfo(info)]);
+  const [a, b] = await drawAll(draw, () => [verticalCover({ ...cover, logo: guild.iconURL({ extension: 'png', size: 256 }) }), verticalInfo(info)]);
   const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
   const rows = [];
   if (list.length) rows.push(new ActionRowBuilder().addComponents(list.map((p) => new ButtonBuilder().setCustomId(`ping:t:${p.key}`).setLabel(p.label).setEmoji(p.emoji).setStyle(ButtonStyle.Secondary))));
@@ -84,11 +84,12 @@ export async function publishPings(guild, { force = false } = {}) {
   if (!availablePings(guild).length) return { skipped: 'nessun ruolo "ping" trovato' };
   const { channel, created } = await pingsChannel(guild);
   if (!channel) return { skipped: 'canale non trovato' };
-  const { version, ...payload } = await pingsPayload(guild);
+  const { version } = await pingsPayload(guild, { draw: false }); // le immagini si disegnano solo se il pannello è cambiato
   const meta = JSON.parse((await loadFile('meta/ping'))?.toString() ?? 'null');
   const id = meta?.channel === channel.id ? meta.message : null;
   const { message: old } = await findPanel(channel, id, 'ping.png');
   if (!force && old && meta?.version === version) { await backToTop('ping', channel, [old.id]); return { skipped: 'già aggiornato', channel: channel.name }; }
+  const { version: _, ...payload } = await pingsPayload(guild);
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   await saveFile('meta/ping', Buffer.from(JSON.stringify({ version, channel: channel.id, message: msg.id })));
   await backToTop('ping', channel, [msg.id]);

@@ -14,7 +14,7 @@ import { all, get, loadFile, run, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { addStars } from './economy.js';
-import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK, drawAll } from './cards.js';
 import { seasonTag } from './season.js';
 
 const cfg = () => getSettings('counting');
@@ -307,7 +307,7 @@ export async function boardCard(guild) {
 
 // ─── Pannello ─────────────────────────────────────────────────────────────
 
-export async function panelPayload(guild) {
+export async function panelPayload(guild, { draw = true } = {}) {
   const c = cfg();
   const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Counting', icon: 'hash', mascot: 'counting', look: COVER_LOOK, colors: BLUE, lines: ['Contiamo insieme fino all\'infinito:', 'un numero a testa, senza sbagliare'] };
   const info = {
@@ -324,7 +324,7 @@ export async function panelPayload(guild) {
     steps: ['Il numero dopo', 'Mai due di fila', 'Sbagli? Da 1'],
     stepsHeading: 'LE REGOLE',
   };
-  const [a, b] = await Promise.all([verticalCover(cover), verticalInfo(info)]);
+  const [a, b] = await drawAll(draw, () => [verticalCover(cover), verticalInfo(info)]);
   const components = [
     gallery('counting.png', 'counting-regole.png'),
     new ActionRowBuilder().addComponents(
@@ -361,12 +361,13 @@ export async function setupCounting(guild, { force = false } = {}) {
       resumed = found.current;
     }
   }
-  const { version, ...payload } = await panelPayload(guild);
+  const { version } = await panelPayload(guild, { draw: false }); // le immagini si disegnano solo se il pannello è cambiato
   const meta = JSON.parse((await loadFile('meta/counting-panel'))?.toString() ?? 'null');
   const id = cfg().panelMessageId;
   const old = id ? await channel.messages.fetch(id).catch(() => null) : null;
   let published = false;
   if (force || !old || meta?.version !== version) {
+    const { version: _, ...payload } = await panelPayload(guild);
     const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
     if (!old) await msg.pin().catch(() => {});
     updateSettings('counting', (v) => { v.panelMessageId = msg.id; });

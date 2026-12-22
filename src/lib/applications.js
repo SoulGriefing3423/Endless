@@ -15,11 +15,13 @@ import { all, get, loadFile, run, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { channelUrl, findText } from './channels.js';
 import { freshChannel } from './relocate.js';
-import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK, drawAll } from './cards.js';
 import { logChannel } from './security.js';
 import { e } from './theme.js';
 import { backToTop, findPanel as findPanelMessage } from './backtotop.js';
 import { seasonTag } from './season.js';
+import { changeRoles } from './roles.js';
+import { oneAtATime } from './lock.js';
 
 const LAYOUT = 'v1';
 const DAY = 86_400_000;
@@ -249,7 +251,10 @@ async function resultDm(guild, row, member) {
 }
 
 // Torna { error } se qualcosa non va, altrimenti la riga aggiornata.
-export async function decide(guild, row, decider, { accept, reason = null }) {
+export const decide = (guild, row, decider, options) => oneAtATime(`candidatura:${row.id}`, async () => decideNow(guild, (await getApplication(row.id)) ?? row, decider, options),
+  () => ({ error: 'Qualcuno sta già rispondendo a questa candidatura.' }));
+
+async function decideNow(guild, row, decider, { accept, reason = null }) {
   if (row.status !== 'pending') return { error: 'Questa candidatura ha già una risposta.' };
   const member = await guild.members.fetch(row.user_id).catch(() => null);
   if (!member) {
@@ -272,7 +277,7 @@ export async function decide(guild, row, decider, { accept, reason = null }) {
     const high = given.filter((x) => x.position >= top);
     if (high.length) return { error: `Non posso dare ${high.map((x) => `<@&${x.id}>`).join(', ')}: il ruolo del bot deve stare più in alto.` };
     try {
-      await member.roles.add(given, `Candidatura #${row.id} accettata da ${decider.user.username}`);
+      await changeRoles(member, { add: given }, `Candidatura #${row.id} accettata da ${decider.user.username}`);
     } catch (err) {
       return { error: `Non sono riuscito a dare i ruoli: ${err.message}` };
     }
@@ -299,7 +304,7 @@ export function panelButtons(guild) {
   return rows;
 }
 
-async function panelPayload(guild) {
+async function panelPayload(guild, { draw = true } = {}) {
   const s = getSettings('applications');
   const keys = openRoles(guild);
   const spec = {
@@ -324,7 +329,8 @@ async function panelPayload(guild) {
       steps: ['Scegli il ruolo', 'Rispondi a 5 domande', 'Ti rispondiamo noi'],
     },
   };
-  const images = await Promise.all([verticalCover(spec.cover), spec.roles && verticalInfo(spec.roles), verticalInfo(spec.rules)]);
+  const images = await drawAll(draw, () => [verticalCover(spec.cover), spec.roles && verticalInfo(spec.roles), verticalInfo(spec.rules)]);
+  if (!spec.roles) images[1] = null; // nessun ruolo aperto: quell'immagine non c'è
   const names = ['candidature.png', 'candidature-ruoli.png', 'candidature-requisiti.png'];
   const files = []; const components = [];
   images.forEach((img, n) => {
@@ -343,11 +349,12 @@ async function panelPayload(guild) {
 export async function publishApplicationsPanel(guild, { force = false } = {}) {
   const { channel, note, cloned } = await panelChannel(guild);
   if (!channel) return { skipped: note ?? 'canale delle candidature non trovato' };
-  const { version, ...payload } = await panelPayload(guild);
+  const { version } = await panelPayload(guild, { draw: false }); // le immagini si disegnano solo se il pannello è cambiato
   const meta = JSON.parse((await loadFile('meta/candidature-panel'))?.toString() ?? 'null');
   const s = getSettings('applications');
   const { message: old } = await findPanelMessage(channel, s.panelMessageId, 'candidature.png');
   if (!force && old && meta?.version === version) { await backToTop('candidature', channel, [old.id]); return { skipped: 'già aggiornato', channel: channel.name }; }
+  const { version: _, ...payload } = await panelPayload(guild);
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   updateSettings('applications', (v) => { v.panelMessageId = msg.id; });
   await saveFile('meta/candidature-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));

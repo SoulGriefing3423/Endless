@@ -7,6 +7,18 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-22-controllo-generale',
+    date: '2026-12-22',
+    title: 'Bot più veloce e sicuro',
+    items: [
+      { icon: 'clock', title: 'Più leggero', text: 'Dopo un aggiornamento il bot riparte prima, e ogni messaggio in chat gli costa molto meno lavoro.' },
+      { icon: 'coin', title: 'Stelle sempre giuste', text: 'Premi, giornaliero, /paga, giochi e shop contano bene anche se premi due volte o arrivano insieme.' },
+      { icon: 'dice', title: 'Partite interrotte', text: 'Se il bot si aggiorna mentre giochi, la puntata torna a chi l\'ha messa, una volta sola.' },
+      { icon: 'shield', title: 'Messaggi modificati', text: 'Link truffa, inviti e parole vietate vengono fermati anche se li aggiungi modificando un messaggio.' },
+      { icon: 'users', title: 'Ruoli che non si perdono', text: 'Chi esce e rientra dopo un ban finito ritrova i suoi ruoli, senza restare bloccato in prigione.' },
+    ],
+  },
+  {
     id: '2026-12-22-log-messaggi-privati',
     date: '2026-12-22',
     title: 'Messaggi privati della streak',

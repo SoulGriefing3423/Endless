@@ -21,7 +21,7 @@ async function accessToken() {
   if (token && token.expires > Date.now() + 60_000) return token.value;
   const basic = Buffer.from(`${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_CLIENT_SECRET}`).toString('base64');
   const res = await fetch(`${API()}/v1/oauth2/token`, {
-    method: 'POST', headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=client_credentials',
+    method: 'POST', headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=client_credentials', signal: AbortSignal.timeout(20_000),
   });
   if (!res.ok) throw new Error(`PayPal: accesso rifiutato (${res.status}), controlla le chiavi su Render`);
   const j = await res.json();
@@ -33,6 +33,7 @@ async function call(path, { method = 'GET', body, requestId } = {}) {
     method,
     headers: { Authorization: `Bearer ${await accessToken()}`, 'Content-Type': 'application/json', ...(requestId ? { 'PayPal-Request-Id': requestId } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
+    signal: AbortSignal.timeout(20_000),
   });
   const j = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, body: j, issue: j?.details?.[0]?.issue ?? j?.name ?? null };
@@ -90,8 +91,17 @@ export async function captureOrder(client, guildId, orderId) {
   // chi arriva per primo lo prende: niente doppi incassi aprendo la pagina due volte
   const claimed = await run("UPDATE paypal_orders SET status = 'capturing' WHERE id = ? AND status = 'created' RETURNING id", orderId);
   if (!claimed) return { state: row.status === 'capturing' ? 'working' : row.status, item: t };
-  let r = await call(`/v2/checkout/orders/${orderId}/capture`, { method: 'POST', requestId: `capture-${orderId}`, body: {} });
-  if (!r.ok && r.issue === 'ORDER_ALREADY_CAPTURED') r = await call(`/v2/checkout/orders/${orderId}`);
+  let r;
+  try {
+    r = await call(`/v2/checkout/orders/${orderId}/capture`, { method: 'POST', requestId: `capture-${orderId}`, body: {} });
+    if (!r.ok && r.issue === 'ORDER_ALREADY_CAPTURED') r = await call(`/v2/checkout/orders/${orderId}`);
+  } catch (err) {
+    // PayPal non ha risposto: l'ordine si riapre e ricaricando la pagina si riprova.
+    // Non si paga due volte: la richiesta ha sempre lo stesso numero (capture-…).
+    await run("UPDATE paypal_orders SET status = 'created', error = ? WHERE id = ?", err.message, orderId);
+    console.error(`PayPal ${orderId}: ${err.message}`);
+    return { state: 'working', item: t };
+  }
   if (!r.ok) {
     // non approvato o carta rifiutata: si può riprovare con lo stesso link
     await run("UPDATE paypal_orders SET status = 'created', error = ? WHERE id = ?", String(r.issue ?? r.status), orderId);
@@ -120,6 +130,19 @@ export async function captureOrder(client, guildId, orderId) {
   await run('INSERT INTO shop_purchases (user_id, item, price, created_at) VALUES (?, ?, ?, ?)', row.user_id, row.item, 0, Date.now());
   await member.send(`✅ Pagamento ricevuto: ora sei **${t?.name}** su Endless. Grazie!`).catch(() => {});
   return { state: 'done', item: t, gift: g.gift };
+}
+
+// All'avvio: pagamenti rimasti a metà perché il bot si è riavviato proprio in quel
+// momento. Si aspetta un minuto (la copia di prima potrebbe finirli) e si completano.
+export function resumeOrders(client, guildId) {
+  if (!paypalReady()) return;
+  setTimeout(async () => {
+    for (const o of await all("SELECT id FROM paypal_orders WHERE status = 'capturing'")) {
+      await run("UPDATE paypal_orders SET status = 'created' WHERE id = ? AND status = 'capturing'", o.id);
+      const r = await captureOrder(client, guildId, o.id);
+      console.log(`PayPal ${o.id}: ripreso dopo il riavvio (${r.state})`);
+    }
+  }, 60_000).unref?.();
 }
 
 export async function cancelOrder(orderId) {

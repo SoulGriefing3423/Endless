@@ -18,7 +18,7 @@ import { getSettings, updateSettings } from './settings.js';
 import { channelUrl, findText } from './channels.js';
 import { freshChannel } from './relocate.js';
 import { bannerFile, tag } from './banners.js';
-import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK, drawAll } from './cards.js';
 import { e } from './theme.js';
 import { logChannel } from './security.js';
 import { fetchAll, saveTranscript, transcriptHtml } from './transcript.js';
@@ -653,7 +653,7 @@ const TICKET_TEXT = {
   premi: 'Riscatta un perk, un ruolo o un premio vinto.',
 };
 
-async function panelPayload(guild) {
+async function panelPayload(guild, { draw = true } = {}) {
   const { requirementsChannel } = await import('./partners.js');
   const req = requirementsChannel(guild);
   const spec = {
@@ -668,7 +668,7 @@ async function panelPayload(guild) {
       steps: ['Premi il pulsante', 'Rispondi a 2 domande', 'Parli con lo staff'],
     },
   };
-  const [cover, info] = await Promise.all([verticalCover(spec.cover), verticalInfo(spec.info)]);
+  const [cover, info] = await drawAll(draw, () => [verticalCover(spec.cover), verticalInfo(spec.info)]);
   const row = panelButtons();
   if (req) row.addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(channelUrl(guild, req)).setLabel('Requisiti partner'));
   const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
@@ -685,14 +685,13 @@ async function panelPayload(guild) {
 export async function publishTicketPanel(guild, { force = false } = {}) {
   const { channel, note, cloned } = await ticketPanelChannel(guild);
   if (!channel) return { skipped: note ?? 'canale dei ticket non trovato' };
-  const { version, ...payload } = await panelPayload(guild);
+  const { version } = await panelPayload(guild, { draw: false }); // le immagini si disegnano solo se il pannello è cambiato
   const meta = JSON.parse((await loadFile('meta/ticket-panel'))?.toString() ?? 'null');
   const s = getSettings('tickets');
   const old = s.panelMessageId ? await channel.messages.fetch(s.panelMessageId).catch(() => null) : null;
   if (!force && old && meta?.version === version) { await backToTop('ticket', channel, [old.id]); return { skipped: 'già aggiornato', channel: channel.name }; }
-  let msg;
-  if (old) msg = await old.edit({ ...payload, attachments: [] });
-  else msg = await channel.send(payload);
+  const { version: _, ...payload } = await panelPayload(guild);
+  const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   updateSettings('tickets', (v) => { v.panelMessageId = msg.id; });
   await saveFile('meta/ticket-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
   await backToTop('ticket', channel, [msg.id]);

@@ -18,7 +18,9 @@ import { DEFAULTS, getSettings, updateSettings } from './settings.js';
 import { channelUrl, findText } from './channels.js';
 import { freshChannel } from './relocate.js';
 import { topicIcon } from './cards.js'; // registra anche i caratteri
-import { wallet } from './economy.js';
+import { addStars, wallet } from './economy.js';
+import { changeRoles } from './roles.js';
+import { oneAtATime } from './lock.js';
 import { freeBonus } from './freeperks.js';
 import { backToTop } from './backtotop.js';
 import { repriceCard } from './shopprice.js';
@@ -99,7 +101,7 @@ export async function grantTier(member, key, reason) {
   const r = tierRolesUpTo(member.guild, key);
   if (r.error) return r;
   const add = r.roles.filter((role) => !member.roles.cache.has(role.id));
-  if (add.length) await member.roles.add(add, reason);
+  await changeRoles(member, { add }, reason);
   const gift = Math.max(0, Number(t.freezes ?? 0) - Number(from?.freezes ?? 0));
   if (gift) {
     await run('INSERT INTO streaks (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING', member.id);
@@ -110,7 +112,11 @@ export async function grantTier(member, key, reason) {
 
 // Compra con le stelle: le toglie in un colpo solo, poi dà il grado (se non ci
 // riesce, le stelle tornano indietro).
-export async function buy(member, key, { test = false } = {}) {
+// Un acquisto alla volta: due clic non pagano due volte.
+export const buy = (member, key, options) => oneAtATime(`shop:${member.id}`, () => buyNow(member, key, options),
+  () => ({ error: 'Sto già facendo il tuo acquisto: aspetta un attimo.' }));
+
+async function buyNow(member, key, { test = false } = {}) {
   const p = priceFor(member, key);
   if (p.error) return p;
   const check = tierRolesUpTo(member.guild, key);
@@ -124,7 +130,7 @@ export async function buy(member, key, { test = false } = {}) {
     g = await grantTier(member, key, `Shop: ${p.item.name} comprato per ${p.price} stelle`);
     if (g.error) throw new Error(g.error);
   } catch (err) {
-    await run('UPDATE economy SET stars = stars + ? WHERE user_id = ?', p.price, member.id); // indietro
+    await addStars(member.id, p.price); // indietro
     return { error: `Non sono riuscito a darti il ruolo, le stelle sono tornate indietro. (${err.message})` };
   }
   await run('INSERT INTO shop_purchases (user_id, item, price, created_at) VALUES (?, ?, ?, ?)', member.id, p.item.key, p.price, Date.now());
@@ -294,14 +300,14 @@ async function ensureThreads(guild, channel, back = {}) {
   const s = getSettings('shop');
   const threads = {};
   for (const [i, t] of items().entries()) {
-    const img = await perksCard(t, i);
     const version = createHash('sha1').update(seasonTag()).update(PERKS_LAYOUT + JSON.stringify(t) + JSON.stringify(perksFor(t, i)) + payOn() + (back[t.key] ?? '')).digest('hex');
     const saved = s.threads[t.key];
     let thread = saved?.id ? await guild.channels.fetch(saved.id).catch(() => null) : null;
     if (thread && thread.parentId !== channel.id) thread = null; // il canale è cambiato
     const components = [gallery(`vantaggi-${t.key}.png`)];
     if (back[t.key]) components.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(back[t.key]).setLabel('Torna indietro').setEmoji('↩️')));
-    const payload = { flags: MessageFlags.IsComponentsV2, components, files: [new AttachmentBuilder(img, { name: `vantaggi-${t.key}.png` })] };
+    if (thread && saved.version === version) { threads[t.key] = saved; continue; }
+    const payload = { flags: MessageFlags.IsComponentsV2, components, files: [new AttachmentBuilder(await perksCard(t, i), { name: `vantaggi-${t.key}.png` })] };
     if (!thread) {
       thread = await channel.threads.create({ name: `🪧・vantaggi ${t.name}`, type: ChannelType.PublicThread, autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek, reason: 'Shop: vantaggi del grado' });
       const msg = await thread.send(payload);
@@ -309,12 +315,10 @@ async function ensureThreads(guild, channel, back = {}) {
       threads[t.key] = { id: thread.id, message: msg.id, version };
       continue;
     }
-    if (saved.version !== version) {
-      if (thread.archived) await thread.setArchived(false).catch(() => {});
-      const msg = saved.message ? await thread.messages.fetch(saved.message).catch(() => null) : null;
-      const sent = msg ? await msg.edit({ ...payload, attachments: [] }) : await thread.send(payload);
-      threads[t.key] = { id: thread.id, message: sent.id, version };
-    } else threads[t.key] = saved;
+    if (thread.archived) await thread.setArchived(false).catch(() => {});
+    const msg = saved.message ? await thread.messages.fetch(saved.message).catch(() => null) : null;
+    const sent = msg ? await msg.edit({ ...payload, attachments: [] }) : await thread.send(payload);
+    threads[t.key] = { id: thread.id, message: sent.id, version };
   }
   updateSettings('shop', (v) => { v.threads = threads; });
   return threads;
@@ -534,7 +538,6 @@ export async function setExclusiveColor(member, key) {
   const role = pick ? exclusiveRole(member.guild, pick) : null;
   if (pick && !role) return { error: 'Il colore non è ancora pronto: riprova tra poco.' };
   const off = roles.filter((r) => r.id !== role?.id && member.roles.cache.has(r.id));
-  if (off.length) await member.roles.remove(off, 'Colore esclusivo cambiato');
-  if (role && !member.roles.cache.has(role.id)) await member.roles.add(role, 'Colore esclusivo (Premium)');
+  await changeRoles(member, { remove: off, add: role && !member.roles.cache.has(role.id) ? [role] : [] }, 'Colore esclusivo (Premium)');
   return { pick, role };
 }

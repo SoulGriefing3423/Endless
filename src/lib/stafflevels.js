@@ -12,12 +12,14 @@ import { createHash } from 'node:crypto';
 import { all, get, loadFile, run, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { romeDay } from './economy.js';
-import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK, drawAll } from './cards.js';
 import { findText } from './channels.js';
 import { isStaffMember } from './weekly.js';
 import { canDecide, staffSeparator } from './applications.js';
 import { backToTop, findPanel } from './backtotop.js';
 import { seasonTag } from './season.js';
+import { changeRoles, ensureMembers } from './roles.js';
+import { oneAtATime } from './lock.js';
 
 const cfg = () => getSettings('staffLevels');
 const pts = () => cfg().points;
@@ -92,7 +94,7 @@ export async function addBonus(userId, points, reason, byId) {
 
 // Classifica dello staff (solo chi ha ancora i ruoli dello staff).
 export async function staffBoard(guild, limit = 10) {
-  await guild.members.fetch().catch(() => {});
+  await ensureMembers(guild);
   const staff = [...guild.members.cache.filter((m) => isStaff(m)).values()];
   const rows = await Promise.all(staff.map(async (m) => ({ member: m, ...(await pointsOf(m.id)) })));
   return rows.sort((a, b) => b.total - a.total).slice(0, limit);
@@ -187,7 +189,7 @@ export async function pexChannel(guild) {
 
 const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
 
-export async function panelPayload(guild) {
+export async function panelPayload(guild, { draw = true } = {}) {
   const p = pts();
   const steps = ladder().filter((s) => s.level > 0);
   const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Richiesta pex', icon: 'bars', mascot: 'pex', look: COVER_LOOK, colors: BLUE, lines: ['Più fai per Endless, più sali:', 'livelli dello staff e nuovi gradi'] };
@@ -211,7 +213,7 @@ export async function panelPayload(guild) {
     factsHeading: 'I GRADI',
     facts: steps.slice(0, 4).map((s) => ({ icon: 'shield', colors: BLUE, title: s.name, text: `Dal livello staff ${s.level} (${fmt(pointsFor(s.level))} punti)` })),
   };
-  const [a, b, c] = await Promise.all([verticalCover(cover), verticalInfo(how), verticalInfo(ranks)]);
+  const [a, b, c] = await drawAll(draw, () => [verticalCover(cover), verticalInfo(how), verticalInfo(ranks)]);
   const components = [
     gallery('pex.png'), gallery('pex-punti.png'), gallery('pex-gradi.png'),
     new ActionRowBuilder().addComponents(
@@ -230,11 +232,12 @@ export async function panelPayload(guild) {
 export async function publishPex(guild, { force = false } = {}) {
   const { channel, created } = await pexChannel(guild);
   if (!channel) return { skipped: 'categoria Endless Staff non trovata' };
-  const { version, ...payload } = await panelPayload(guild);
+  const { version } = await panelPayload(guild, { draw: false }); // le immagini si disegnano solo se il pannello è cambiato
   const meta = JSON.parse((await loadFile('meta/pex-panel'))?.toString() ?? 'null');
   const id = cfg().panelMessageId;
   const { message: old } = await findPanel(channel, id, 'pex.png');
   if (!force && old && meta?.version === version) { await backToTop('pex', channel, [old.id]); return { skipped: 'già aggiornato', channel: channel.name }; }
+  const { version: _, ...payload } = await panelPayload(guild);
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   updateSettings('staffLevels', (v) => { v.panelMessageId = msg.id; });
   await saveFile('meta/pex-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));
@@ -291,7 +294,10 @@ export async function submitRequest(member, note = null) {
 }
 
 // Accetta o rifiuta: chi decide come per le candidature (Owner, Co Owner, Supervisor, Admin, Staff Manager).
-export async function decideRequest(guild, row, decider, { accept, reason = null }) {
+export const decideRequest = (guild, row, decider, options) => oneAtATime(`pex:${row.id}`, () => decideNow(guild, row, decider, options),
+  () => ({ error: 'Qualcuno sta già rispondendo a questa richiesta.' }));
+
+async function decideNow(guild, row, decider, { accept, reason = null }) {
   if (!canDecide(decider)) return { error: 'Decidono solo Owner, Co Owner, Supervisor, Admin e Staff Manager.' };
   if (row.status !== 'pending') return { error: 'Questa richiesta ha già una risposta.' };
   if (decider.id === row.user_id) return { error: 'Non puoi decidere la tua richiesta.' };
@@ -315,8 +321,7 @@ export async function decideRequest(guild, row, decider, { accept, reason = null
     const high = [...given, ...removed].filter((r) => r.position >= top);
     if (high.length) return { error: `Non posso toccare ${high.map((r) => `<@&${r.id}>`).join(', ')}: il ruolo del bot deve stare più in alto.` };
     try {
-      if (given.length) await member.roles.add(given, `Richiesta pex #${row.id} accettata da ${decider.user.username}`);
-      if (removed.length) await member.roles.remove(removed, `Promosso a ${row.to_rank}`);
+      await changeRoles(member, { add: given, remove: removed }, `Richiesta pex #${row.id} (${row.to_rank}) accettata da ${decider.user.username}`);
     } catch (err) { return { error: `Non sono riuscito a cambiare i ruoli: ${err.message}` }; }
   }
   const done = await all("UPDATE pex_requests SET status = ?, decided_by = ?, decided_at = ?, reason = ? WHERE id = ? AND status = 'pending' RETURNING *",

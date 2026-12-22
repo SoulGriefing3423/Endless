@@ -12,6 +12,7 @@ import { findText } from './channels.js';
 import { addStars, fmt, romeDay } from './economy.js';
 import { weeklyCover, weeklyPodium, weeklyPrizes } from './cards.js';
 import { e } from './theme.js';
+import { ensureMembers } from './roles.js';
 
 const DAY = 86_400_000;
 const cfg = () => getSettings('weekly');
@@ -196,7 +197,7 @@ export async function runWeekly(guild, { preview = false, now = Date.now() } = {
   await run('UPDATE levels SET week_xp = 0 WHERE week_xp > 0');
 
   // ruoli: via a chi li aveva, ai tre nuovi
-  await guild.members.fetch().catch(() => {});
+  await ensureMembers(guild);
   for (const [i, role] of roles.entries()) {
     if (!role) continue;
     for (const m of role.members.values()) if (m.id !== top[i]?.member.id) await m.roles.remove(role, 'Fine della settimana').catch(() => {});
@@ -245,7 +246,7 @@ async function retryPost(guild, meta, now) {
   const saved = JSON.parse((await loadFile(`classifica/${meta.day ?? romeDay(meta.lastAt)}.json`))?.toString() ?? 'null');
   if (!saved?.length) { await writeMeta({ ...meta, posted: false, error: 'classifica della settimana non salvata', tries: 99 }); return { skipped: 'niente da ripubblicare' }; }
   if (await alreadyPosted(guild, meta.lastAt - 60_000)) { await writeMeta({ ...meta, posted: true }); return { skipped: 'era già uscita' }; }
-  await guild.members.fetch().catch(() => {});
+  await ensureMembers(guild);
   const top = saved.map((t) => ({ member: guild.members.cache.get(t.id), xp: t.xp })).filter((t) => t.member);
   if (!top.length) { await writeMeta({ ...meta, tries: 99, error: 'i vincitori non sono più nel server' }); return { skipped: 'vincitori usciti' }; }
   const roles = PLACES.map((p) => placeRole(guild, p));

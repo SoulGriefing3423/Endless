@@ -63,6 +63,7 @@ async function oauthUser(code) {
 
 async function startSession(res, userId) {
   const id = randomBytes(32).toString('base64url');
+  await run('DELETE FROM sessions WHERE expires_at < ?', Date.now()); // via gli accessi scaduti
   await run('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)', id, userId, Date.now(), Date.now() + SESSION_DAYS * 86_400_000);
   const secure = dashboardUrl().startsWith('https') ? '; Secure' : '';
   return send(res, 302, '', { Location: '/', 'Set-Cookie': `endless_session=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}` });
@@ -167,11 +168,13 @@ function guildInfo(guild) {
 const userCache = new Map();
 async function userInfo(client, id) {
   if (!id) return null;
-  if (!userCache.has(id)) {
-    const u = await client.users.fetch(id).catch(() => null);
-    userCache.set(id, u ? { id, name: u.globalName ?? u.username, username: u.username, avatar: u.displayAvatarURL({ size: 64 }) } : { id, name: id });
-  }
-  return userCache.get(id);
+  const hit = userCache.get(id);
+  if (hit && hit.until > Date.now()) return hit.user;
+  const u = await client.users.fetch(id).catch(() => null);
+  const user = u ? { id, name: u.globalName ?? u.username, username: u.username, avatar: u.displayAvatarURL({ size: 64 }) } : { id, name: id };
+  // i nomi cambiano: si rileggono ogni 10 minuti (dopo un errore, tra un minuto)
+  userCache.set(id, { user, until: Date.now() + (u ? 600_000 : 60_000) });
+  return user;
 }
 
 async function notify(guild, userId, text) {
@@ -324,6 +327,7 @@ export function startDashboard(client) {
       if (url.pathname === '/auth/discord') {
         if (!oauthReady()) return send(res, 302, '', { Location: '/?errore=oauth' });
         const state = randomBytes(16).toString('base64url');
+        for (const [k, until] of oauthStates) if (until < Date.now()) oauthStates.delete(k);
         oauthStates.set(state, Date.now() + 10 * 60_000);
         const q = new URLSearchParams({ client_id: config.clientId, redirect_uri: redirectUri(), response_type: 'code', scope: 'identify', state, prompt: 'none' });
         return send(res, 302, '', { Location: `https://discord.com/oauth2/authorize?${q}`, 'Set-Cookie': `endless_oauth=${state}; HttpOnly; SameSite=Lax; Path=/auth; Max-Age=600` });
@@ -425,9 +429,9 @@ async function api(req, res, url, client) {
 
   if (route === 'GET /api/cases') {
     const rows = await all('SELECT * FROM cases ORDER BY id DESC LIMIT 100');
-    const out = [];
-    for (const r of rows) out.push({ ...r, user: await userInfo(client, r.user_id), mod: await userInfo(client, r.mod_id) });
-    return send(res, 200, out);
+    // ogni persona si cerca una volta sola, tutte insieme
+    const people = new Map(await Promise.all([...new Set(rows.flatMap((r) => [r.user_id, r.mod_id]))].map(async (id) => [id, await userInfo(client, id)])));
+    return send(res, 200, rows.map((r) => ({ ...r, user: people.get(r.user_id), mod: people.get(r.mod_id) })));
   }
 
   if (route === 'GET /api/jail') {

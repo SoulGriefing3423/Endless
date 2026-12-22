@@ -24,7 +24,8 @@ const dayIndex = (d) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8,
 export const addDays = (d, k) => new Date((dayIndex(d) + k) * DAY).toISOString().slice(0, 10);
 export const between = (a, b) => dayIndex(b) - dayIndex(a);
 const weekday = (d) => (new Date(dayIndex(d) * DAY).getUTCDay() + 6) % 7; // lunedì = 0
-const romeHour = (ms) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Rome', hour: 'numeric', hourCycle: 'h23' }).format(ms));
+const HOUR = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Rome', hour: 'numeric', hourCycle: 'h23' });
+const romeHour = (ms) => Number(HOUR.format(ms));
 const plural = (k, one, many) => `${fmt(k)} ${k === 1 ? one : many}`;
 export const giorni = (k) => plural(k, 'giorno', 'giorni');
 

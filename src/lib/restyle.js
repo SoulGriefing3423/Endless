@@ -5,6 +5,7 @@ import { ChannelType, PermissionFlagsBits, PermissionsBitField } from 'discord.j
 import { listFiles, loadFile, saveFile } from './db.js';
 import { jailChannel, jailRole } from './jail.js';
 import { quarantineRole } from './security.js';
+import { ensureMembers } from './roles.js';
 
 
 // ─── Regole sui nomi ──────────────────────────────────────────────────────
@@ -50,7 +51,7 @@ const JUNK_ROLE = /^(nuovo ruolo|new role|test|tes \d*|\.+[ .]*)$/i;
 // ─── Piano ────────────────────────────────────────────────────────────────
 
 export async function planRestyle(guild) {
-  await guild.members.fetch().catch(() => {});
+  await ensureMembers(guild);
   const me = guild.members.me;
   const plan = { roleNames: [], roleAdmin: [], categories: [], overwrites: [], notes: [] };
 

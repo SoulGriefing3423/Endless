@@ -12,7 +12,7 @@ import {
 import { createHash } from 'node:crypto';
 import { get, loadFile, run, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
-import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK, drawAll } from './cards.js';
 import { channelUrl, findText } from './channels.js';
 import { getLevelRow, levelFromXp } from './levels.js';
 import { hasTier, itemOf } from './shop.js';
@@ -66,7 +66,7 @@ export async function clubsChannel(guild) {
 
 const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
 
-export async function panelPayload(guild) {
+export async function panelPayload(guild, { draw = true } = {}) {
   const { minLevel, maxMembers } = cfg();
   const cover = {
     logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Club privati', icon: 'lock', mascot: 'club', look: COVER_LOOK, colors: COLORS,
@@ -97,7 +97,7 @@ export async function panelPayload(guild) {
       { icon: 'radar', colors: ['#a8e6ff', '#3d8bff'], text: 'Puoi tenerlo nascosto o mostrarlo nella lista.' },
     ],
   };
-  const [a, b, c] = await Promise.all([verticalCover(cover), verticalInfo(who), verticalInfo(how)]);
+  const [a, b, c] = await drawAll(draw, () => [verticalCover(cover), verticalInfo(who), verticalInfo(how)]);
   const components = [
     gallery('club.png'), gallery('club-chi.png'), gallery('club-come.png'),
     new ActionRowBuilder().addComponents(
@@ -116,11 +116,12 @@ export async function panelPayload(guild) {
 export async function publishClubs(guild, { force = false } = {}) {
   const { channel, created } = await clubsChannel(guild);
   if (!channel) return { skipped: 'categoria "Club privati" non trovata' };
-  const { version, ...payload } = await panelPayload(guild);
+  const { version } = await panelPayload(guild, { draw: false }); // le immagini si disegnano solo se il pannello è cambiato
   const meta = JSON.parse((await loadFile('meta/clubs-panel'))?.toString() ?? 'null');
   const id = cfg().panelMessageId;
   const { message: old } = await findPanel(channel, id, 'club.png');
   if (!force && old && meta?.version === version) { await backToTop('club', channel, [old.id]); return { skipped: 'già aggiornato', channel: channel.name }; }
+  const { version: _, ...payload } = await panelPayload(guild);
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   updateSettings('clubs', (v) => { v.panelMessageId = msg.id; });
   await saveFile('meta/clubs-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));

@@ -16,6 +16,7 @@ import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { backToTop } from './backtotop.js';
 import { decorateImage, seasonTag } from './season.js';
+import { changeRoles } from './roles.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../assets/colori');
 const LAYOUT = 'v1';
@@ -187,8 +188,7 @@ export async function setColor(member, roleId = null) {
   const colorIds = new Set(allColorRoles(member.guild).map((r) => r.id));
   if (roleId && !colorIds.has(roleId)) throw new Error('colore sconosciuto');
   const remove = member.roles.cache.filter((r) => colorIds.has(r.id) && r.id !== roleId);
-  if (remove.size) await member.roles.remove([...remove.keys()], 'Cambio colore');
-  if (roleId && !member.roles.cache.has(roleId)) await member.roles.add(roleId, 'Colore scelto');
+  await changeRoles(member, { remove: [...remove.keys()], add: roleId && !member.roles.cache.has(roleId) ? [roleId] : [] }, 'Colore scelto');
 }
 
 export function describeColor(guild, roleId) {

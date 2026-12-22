@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 import { loadFile, run, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
-import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK, drawAll } from './cards.js';
 import { findPanel } from './backtotop.js';
 import {
   approve, getPartner, inviteCodes, isManager, partnerChannel, partnerLog, pingRole, verificationPayload, verifyRequest,
@@ -26,6 +26,7 @@ import {
 import { isTester } from './testmode.js';
 import { e } from './theme.js';
 import { seasonTag } from './season.js';
+import { ensureMembers } from './roles.js';
 
 const GREEN = ['#2fd5a0', '#159b74'];
 const LAYOUT = 'v1';
@@ -60,7 +61,7 @@ export async function deskChannel(guild) {
   return { channel, created: true };
 }
 
-export async function deskPayload(guild) {
+export async function deskPayload(guild, { draw = true } = {}) {
   const s = getSettings('partners');
   const cover = {
     kicker: '#Partner Manager', icon: 'link', mascot: 'partnership', look: COVER_LOOK, colors: GREEN,
@@ -77,7 +78,7 @@ export async function deskPayload(guild) {
     ],
     steps: ['Incolla la descrizione', 'Scegli il gestore', 'Esce in partnership'],
   };
-  const [a, b] = await Promise.all([verticalCover({ ...cover, logo: guild.iconURL({ extension: 'png', size: 256 }) }), verticalInfo(info)]);
+  const [a, b] = await drawAll(draw, () => [verticalCover({ ...cover, logo: guild.iconURL({ extension: 'png', size: 256 }) }), verticalInfo(info)]);
   const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
   const components = [gallery('invia-partner.png'), gallery('invia-partner-info.png')];
   return {
@@ -90,11 +91,12 @@ export async function deskPayload(guild) {
 export async function publishDesk(guild, { force = false } = {}) {
   const { channel, created } = await deskChannel(guild);
   if (!channel) return { skipped: 'canale non trovato' };
-  const { version, ...payload } = await deskPayload(guild);
+  const { version } = await deskPayload(guild, { draw: false }); // le immagini si disegnano solo se il pannello è cambiato
   const meta = JSON.parse((await loadFile('meta/invia-partner'))?.toString() ?? 'null');
   const id = meta?.channel === channel.id ? meta.message : null;
   const { message: old } = await findPanel(channel, id, 'invia-partner.png');
   if (!force && old && meta?.version === version) return { skipped: 'già aggiornato', channel: channel.name };
+  const { version: _, ...payload } = await deskPayload(guild);
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   if (!old) await msg.pin().catch(() => {});
   await saveFile('meta/invia-partner', Buffer.from(JSON.stringify({ version, channel: channel.id, message: msg.id })));
@@ -140,7 +142,7 @@ async function findMembers(guild, query) {
     const m = await guild.members.fetch(id).catch(() => null);
     return m && !m.user.bot ? [m] : [];
   }
-  await guild.members.fetch().catch(() => {});
+  await ensureMembers(guild);
   const exact = guild.members.cache.filter((m) => !m.user.bot && matchesMember(m, query));
   return [...exact.values()];
 }
@@ -264,7 +266,7 @@ export async function handleDeskMessage(message) {
     }
     return void await startWait(guild, row, member, query, message);
   }
-  await guild.members.fetch().catch(() => {});
+  await ensureMembers(guild);
   const last = lastJoined(guild, member.id);
   await message.reply(askPayload(row, last ? [last] : []));
 }

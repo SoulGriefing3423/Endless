@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { loadFile, saveFile } from './db.js';
 import { getSettings } from './settings.js';
 import { findText, channelUrl } from './channels.js';
-import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK, drawAll } from './cards.js';
 import { backToTop } from './backtotop.js';
 import { seasonTag } from './season.js';
 
@@ -194,10 +194,10 @@ function links(guild) {
     .map(([label, emoji, ch]) => new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(channelUrl(guild, ch)).setLabel(label).setEmoji(emoji));
 }
 
-export async function announcePayload(guild, threadUrl = null) {
+export async function announcePayload(guild, threadUrl = null, { draw = true } = {}) {
   const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Aggiornamento', icon: 'sparkle', mascot: 'annuncio', look: COVER_LOOK, colors: BLUE, lines: ['Il bot di Endless è tutto nuovo:', 'ecco cosa puoi fare da oggi'] };
   const list = pages();
-  const images = await Promise.all([verticalCover(cover), ...list.map((p) => verticalInfo(p))]);
+  const images = await drawAll(draw, () => [verticalCover(cover), ...list.map((p) => verticalInfo(p))], list.length + 1);
   const names = images.map((_, k) => (k === 0 ? 'aggiornamento.png' : `aggiornamento-${k}.png`));
   const buttons = links(guild);
   if (threadUrl) buttons.unshift(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(threadUrl).setLabel('Tutte le novità').setEmoji('📋'));
@@ -246,7 +246,7 @@ export async function publishAnnouncement(guild) {
   const meta = JSON.parse((await loadFile(key))?.toString() ?? 'null');
   const old = meta?.message ? await channel.messages.fetch(meta.message).catch(() => null) : null;
   const known = old && meta.thread ? `https://discord.com/channels/${guild.id}/${meta.thread}` : null;
-  const { version } = await announcePayload(guild, known ?? 'https://discord.com');
+  const { version } = await announcePayload(guild, known ?? 'https://discord.com', { draw: false });
   const top = `annuncio-${c.id}-${channel.id}`;
   if (old && meta.version === version && meta.thread) {
     await backToTop(top, channel, [old.id]);

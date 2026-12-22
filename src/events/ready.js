@@ -36,6 +36,7 @@ import { publishDesk } from '../lib/partnerdesk.js';
 import { ensureYtDlp } from '../lib/music.js';
 import { loadAfk, startReminders } from '../lib/perks.js';
 import { startGiveaways } from '../lib/giveaway.js';
+import { resumeOrders } from '../lib/paypal.js';
 import { publishGamesPanel, refundOpenGames } from '../lib/games.js';
 import { startThreadSweeper } from '../lib/gamethreads.js';
 import { publishApplicationsPanel } from '../lib/applications.js';
@@ -60,6 +61,15 @@ export default {
     // Partite di blackjack e sfide rimaste a metà quando il bot si è spento: puntate restituite.
     await refundOpenGames().then((n) => n && console.log(`🎰 Puntate restituite di partite interrotte: ${n}`)).catch((err) => console.error('Giochi:', err.message));
     await loadOpenTickets().then((n) => n && console.log(`🎫 Ticket aperti: ${n}`)).catch((err) => console.error('Ticket:', err.message));
+    // Tutto quello che ha un orario parte subito, prima dei pannelli (che possono metterci un po').
+    // AFK salvati, promemoria, giveaway, slowmode e blocchi a tempo continuano dopo un riavvio.
+    await loadAfk().then((n) => n && console.log(`💤 ${n} AFK`)).catch((err) => console.error('AFK:', err.message));
+    startReminders(client, config.guildId);
+    startGiveaways(client, config.guildId);
+    startChatTimers(client, config.guildId);
+    startStaffActivity(client, config.guildId); // livelli dello staff: conta chat e vocale
+    startThreadSweeper(client); // tavoli fermi da 2 giorni: via
+    resumeOrders(client, config.guildId); // pagamenti rimasti a metà
     const guild = client.guilds.cache.get(config.guildId);
     await registerCommands(client).catch((err) => console.error('Registrazione comandi fallita:', err.message));
     if (!guild) return;
@@ -175,19 +185,13 @@ export default {
     await publishGamesPanel(guild)
       .then((r) => console.log(r.skipped ? `🎰 Giochi: ${r.skipped}` : `🎰 Giochi pubblicati in #${r.channel}`))
       .catch((err) => console.error('Giochi:', err.message));
-    // Vantaggi dei gradi: AFK salvati, promemoria e giveaway che continuano dopo un riavvio.
-    await loadAfk().then((n) => n && console.log(`💤 ${n} AFK`)).catch((err) => console.error('AFK:', err.message));
-    startReminders(client, guild.id);
-    startGiveaways(client, guild.id);
     // Musica: scarica yt-dlp in sottofondo, così il primo /play è veloce.
     ensureYtDlp().then((bin) => console.log(`🎵 Musica pronta (${bin})`)).catch((err) => console.error('Musica (yt-dlp):', err.message));
     // Club privati: la prima volta crea "🔐・club-privati" nella categoria.
     await publishClubs(guild)
       .then((r) => console.log(r.skipped ? `🔐 Club privati: ${r.skipped}` : `🔐 Club privati pubblicati in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
       .catch((err) => console.error('Club privati:', err.message));
-    // Livelli dello staff: conta chat e vocale; la prima volta crea "📈・richiesta-pex" in Endless Staff.
-    startStaffActivity(client, guild.id);
-    startChatTimers(client, guild.id); // slowmode e blocchi a tempo che finiscono (anche dopo un riavvio)
+    // Livelli dello staff: la prima volta crea "📈・richiesta-pex" in Endless Staff.
     await publishPex(guild)
       .then((r) => console.log(r.skipped ? `📈 Richiesta pex: ${r.skipped}` : `📈 Richiesta pex pubblicata in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
       .catch((err) => console.error('Richiesta pex:', err.message));
@@ -206,7 +210,6 @@ export default {
     await setupCounting(guild)
       .then((r) => console.log(`💯 Counting in #${r.channel}: siamo a ${r.current}${r.created ? ' (canale creato)' : ''}${r.resumed ? ` (ripreso dal vecchio bot a ${r.resumed})` : ''}${r.published ? ' · pannello pubblicato' : ''}${r.oldBot ? ' · ⚠️ il vecchio bot counting è ancora nel server: va tolto' : ''}`))
       .catch((err) => console.error('Counting:', err.message));
-    startThreadSweeper(client); // tavoli fermi da 2 giorni: via
 
     // Annuncio del grande aggiornamento (prima in anteprima nel canale di prova).
     await publishAnnouncement(guild)

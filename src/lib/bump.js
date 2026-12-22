@@ -12,6 +12,7 @@ import { findText } from './channels.js';
 import { verticalCover, COVER_LOOK } from './cards.js';
 import { addStars, fmt } from './economy.js';
 import { e } from './theme.js';
+import { seasonTag } from './season.js';
 
 const cfg = () => getSettings('bump');
 const STATE = 'meta/bump';
@@ -33,8 +34,9 @@ export function isBumpDone(message) {
 }
 const bumperOf = (message) => message.interactionMetadata?.user ?? message.interaction?.user ?? null;
 
-let cover = null;
+let cover = null; let coverFor = null; // la copertina si rifà quando cambia la stagione
 async function reminderPayload(guild) {
+  if (coverFor !== seasonTag()) { cover = null; coverFor = seasonTag(); }
   cover ??= await verticalCover({
     kicker: '#Bump', icon: 'clock', mascot: 'telefono', look: COVER_LOOK, colors: ORANGE,
     lines: ['È ora di fare il bump!', 'Scrivi /bump qui sotto'], logo: guild.iconURL({ extension: 'png', size: 256 }),

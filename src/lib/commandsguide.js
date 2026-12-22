@@ -11,7 +11,7 @@ import { findPanel, backToTop } from './backtotop.js';
 import { loadFile, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText, channelUrl } from './channels.js';
-import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK, drawAll } from './cards.js';
 import { seasonTag } from './season.js';
 
 const cfg = () => getSettings('commandsGuide');
@@ -106,10 +106,10 @@ export async function commandsChannel(guild) {
   return { channel, created: true };
 }
 
-export async function guidePayload(guild) {
+export async function guidePayload(guild, { draw = true } = {}) {
   const cover = { logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Comandi', icon: 'doc', mascot: 'comandi', look: COVER_LOOK, colors: BLUE, lines: ['Tutto quello che puoi fare con il bot:', 'scrivi / in chat e scegli il comando'] };
   const list = pages();
-  const images = await Promise.all([verticalCover(cover), ...list.map((p) => verticalInfo(p))]);
+  const images = await drawAll(draw, () => [verticalCover(cover), ...list.map((p) => verticalInfo(p))], list.length + 1);
   const names = images.map((_, k) => (k === 0 ? 'comandi.png' : `comandi-${k}.png`));
   const shop = findText(guild, (n) => /・shop$/i.test(n));
   const perks = findText(guild, (n) => /・perks$/i.test(n));
@@ -135,7 +135,7 @@ export async function guidePayload(guild) {
 export async function publishCommandsGuide(guild, { force = false } = {}) {
   const { channel, created } = await commandsChannel(guild);
   if (!channel) return { skipped: 'canale comandi non trovato' };
-  const { version, ...payload } = await guidePayload(guild);
+  const { version } = await guidePayload(guild, { draw: false }); // le immagini si disegnano solo se il pannello è cambiato
   const meta = JSON.parse((await loadFile('meta/comandi'))?.toString() ?? 'null');
   const id = meta?.channel === channel.id ? meta.message ?? cfg().messageId : null;
   // la guida è una sola: se ce n'è più di una copia, restano solo la prima
@@ -144,6 +144,7 @@ export async function publishCommandsGuide(guild, { force = false } = {}) {
     await backToTop('comandi', channel, [old.id]);
     return { skipped: removed ? `già aggiornata, tolte ${removed} copie in più` : 'già aggiornata', channel: channel.name };
   }
+  const { version: _, ...payload } = await guidePayload(guild);
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   updateSettings('commandsGuide', (v) => { v.messageId = msg.id; });
   await saveFile('meta/comandi', Buffer.from(JSON.stringify({ version, channel: channel.id, message: msg.id })));

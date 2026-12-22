@@ -16,6 +16,7 @@ import { findText } from './channels.js';
 import { verticalInfo } from './cards.js';
 import { backToTop, findPanel } from './backtotop.js';
 import { seasonTag } from './season.js';
+import { ensureMembers } from './roles.js';
 
 const cfg = () => getSettings('freePerks');
 const fmt = (n) => Number(n ?? 0).toLocaleString('it-IT');
@@ -49,12 +50,15 @@ export function statusMatches(presence, code) {
   return new RegExp(`(?:discord(?:app)?\\.(?:gg|com/invite)/|\\.gg/|\\bgg/)${safe}(?![\\w-])`, 'i').test(text);
 }
 
+// In prigione o in quarantena niente ruoli in più (un loro permesso scavalcherebbe il blocco).
+const confined = (member) => member.roles.cache.some((r) => /quarantin|quarantena|bannato/i.test(r.name));
+
 // Mette o toglie il ruolo supporter in base allo stato. Ritorna 'add', 'remove' o null.
 export async function checkSupporter(member, presence) {
   if (!member || member.user?.bot) return null;
   const { ready, code } = statusPerk(member.guild);
   const role = supporterRole(member.guild);
-  if (!ready || !role) return null;
+  if (!ready || !role || confined(member)) return null;
   const has = member.roles.cache.has(role.id);
   // da offline (o invisibile) lo stato non si vede: non si tocca niente
   if (!presence || presence.status === 'offline') return null;
@@ -74,7 +78,7 @@ export async function checkSupporter(member, presence) {
 export async function checkBooster(member) {
   if (!member || member.user?.bot || !cfg().boosterRoleSync) return null;
   const role = boosterRole(member.guild);
-  if (!role) return null;
+  if (!role || confined(member)) return null;
   const boosting = Boolean(member.premiumSince);
   const has = member.roles.cache.has(role.id);
   if (boosting && !has) { await member.roles.add(role, 'Boost a Endless').catch(() => null); return 'add'; }
@@ -85,7 +89,7 @@ export async function checkBooster(member) {
 // All'avvio: stati e boost di tutti.
 export async function sweepFreePerks(guild) {
   let supporters = 0, boosters = 0;
-  await guild.members.fetch().catch(() => null);
+  await ensureMembers(guild);
   for (const member of guild.members.cache.values()) {
     if (await checkBooster(member)) boosters++;
     const presence = guild.presences?.cache?.get(member.id);

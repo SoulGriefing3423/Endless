@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { loadFile, saveFile } from './db.js';
 import { getSettings } from './settings.js';
 import { findText } from './channels.js';
-import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK, drawAll } from './cards.js';
 import { findPanel } from './backtotop.js';
 import { seasonTag } from './season.js';
 
@@ -22,7 +22,7 @@ const cfg = () => getSettings('atterra');
 export const atterraChannel = (guild) => (cfg().channel && guild.channels.cache.get(cfg().channel)) || findText(guild, (n) => /・atterra$/i.test(n));
 const previewChannel = (guild) => findText(guild, (n) => /haru-nero/i.test(n));
 
-export async function atterraPayload(guild) {
+export async function atterraPayload(guild, { draw = true } = {}) {
   const cover = {
     kicker: '#Atterra con stile', icon: 'sparkle', mascot: 'pianeta', look: COVER_LOOK, colors: NIGHT,
     lines: ['Porta con te fino a 3 ruoli', 'dal tuo vecchio server'],
@@ -46,7 +46,7 @@ export async function atterraPayload(guild) {
       { icon: 'door', title: 'Una volta sola', text: 'Uscire e rientrare non vale.' },
     ],
   };
-  const [a, b, c] = await Promise.all([verticalCover({ ...cover, logo: guild.iconURL({ extension: 'png', size: 256 }) }), verticalInfo(info), verticalInfo(rules)]);
+  const [a, b, c] = await drawAll(draw, () => [verticalCover({ ...cover, logo: guild.iconURL({ extension: 'png', size: 256 }) }), verticalInfo(info), verticalInfo(rules)]);
   const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('ticket:open:atterra').setLabel('Porta i tuoi ruoli').setStyle(ButtonStyle.Success).setEmoji('🛸'));
@@ -118,7 +118,7 @@ export async function publishAtterra(guild, { force = false } = {}) {
   const live = cfg().live;
   const channel = live ? atterraChannel(guild) : previewChannel(guild);
   if (!channel) return { skipped: live ? 'canale ・atterra non trovato' : 'canale haru-nero-lol non trovato' };
-  const { version, ...payload } = await atterraPayload(guild);
+  const { version } = await atterraPayload(guild, { draw: false }); // le immagini si disegnano solo se il pannello è cambiato
   const meta = JSON.parse((await loadFile('meta/atterra'))?.toString() ?? 'null');
   const same = meta?.channel === channel.id;
   const { message: old } = await findPanel(channel, same ? meta.message : null, 'atterra.png');
@@ -130,6 +130,7 @@ export async function publishAtterra(guild, { force = false } = {}) {
     cleared = await backupAndClear(channel, []);
     if (cleared.error) return { skipped: cleared.error, channel: channel.name };
   }
+  const { version: _, ...payload } = await atterraPayload(guild);
   const msg = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
   await saveFile('meta/atterra', Buffer.from(JSON.stringify({ version, channel: channel.id, message: msg.id })));
   return { published: true, channel: channel.name, preview: !live, cleared };

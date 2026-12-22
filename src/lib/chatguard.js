@@ -16,7 +16,12 @@ const now = () => Date.now();
 // ─── Testo: normalizzare per i filtri ─────────────────────────────────────
 
 const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', '@': 'a', $: 's', '€': 'e' };
+let lastText = null, lastNorm = ''; // lo stesso messaggio si normalizza più volte: si ricorda l'ultimo
 export function normalize(text) {
+  if (text !== lastText) { lastNorm = clean(text); lastText = text; }
+  return lastNorm;
+}
+function clean(text) {
   return (text ?? '').toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')
     // "p0rc0", "n3gr0": i numeri valgono come lettere solo dentro le parole
     .split(/\s+/).map((t) => (/[a-z]/.test(t) ? t.replace(/[0134578@$€]/g, (c) => LEET[c]) : t)).join(' ')
@@ -33,6 +38,7 @@ const BLASPHEMY = ['porcodio', 'porcadio', 'porcamadona', 'dioporco', 'diocane',
 // Parole discriminatorie: solo come parole intere (niente "montenegro").
 const SLURS = ['negro', 'negra', 'negre', 'frocio', 'froci', 'frocia', 'frocie', 'ricione', 'ricioni', 'niger', 'nigers', 'niga', 'nigas', 'fagot', 'fagots'].map(squash);
 
+const wordCache = new Map(); // parola dello staff → com'è normalizzata
 // { kind: 'blasphemy'|'slur'|'custom', word } oppure null
 export function badWord(text) {
   const n = normalize(text);
@@ -50,7 +56,8 @@ export function badWord(text) {
   const s = SLURS.find((w) => words.has(w));
   if (s) return { kind: 'slur', word: s };
   for (const raw of sec().chat.words) {
-    const w = squash(normalize(raw).replace(/ /g, ''));
+    if (!wordCache.has(raw)) wordCache.set(raw, squash(clean(raw).replace(/ /g, '')));
+    const w = wordCache.get(raw);
     if (w && joined.has(w)) return { kind: 'custom', word: raw };
   }
   return null;
@@ -76,7 +83,10 @@ const inviteGuild = new Map();
 async function foreignInvite(message) {
   const code = message.content.match(INVITE)?.[1];
   if (!code || code === message.guild.vanityURLCode) return false;
-  if (!inviteGuild.has(code)) inviteGuild.set(code, (await message.client.fetchInvite(code).catch(() => null))?.guild?.id ?? null);
+  if (!inviteGuild.has(code)) {
+    try { inviteGuild.set(code, (await message.client.fetchInvite(code)).guild?.id ?? null); }
+    catch (err) { return err.code === 10006; } // non esiste (più) = di altri; Discord non risponde = nel dubbio niente mute
+  }
   return inviteGuild.get(code) !== message.guild.id;
 }
 
@@ -144,8 +154,10 @@ export async function strikesOf(userId) {
 
 async function strike(message, reason, { rule = '2.1', minutes = null, extra = [] } = {}) {
   const { member, author, channel, guild } = message;
-  if (now() - (cooldown.get(author.id) ?? 0) < 10_000) return null;
-  cooldown.set(author.id, now());
+  // un mute ogni 10 secondi, tranne se quello nuovo è più lungo (link truffa dopo un flood)
+  const last = cooldown.get(author.id);
+  if (last && now() - last.at < 10_000 && (minutes ?? 0) <= last.minutes) return null;
+  cooldown.set(author.id, { at: now(), minutes: minutes ?? 0 });
   const before = await strikesOf(author.id);
   const steps = sec().heat.timeouts;
   const mins = minutes ?? steps[Math.min(before, steps.length - 1)];
@@ -182,27 +194,25 @@ export function exempt(message, isWhitelisted, isTicketChannel) {
   return message.member.permissions.has(P.ManageMessages);
 }
 
-// Ritorna cosa è successo (per le prove): null, 'warn', 'strike', 'filter', 'scam', 'invite'
-export async function checkMessage(message) {
+// Link truffa, inviti e parole vietate. Vale per i messaggi nuovi e per quelli modificati.
+async function checkContent(message) {
   const s = sec();
   const text = message.content ?? '';
   const { author, channel } = message;
-  rate(channel);
-
   // 1. link truffa: quasi sempre account rubati → mute di un giorno, subito
   if (s.chat.scam) {
     const host = scamLink(text);
     if (host) {
       await message.delete().catch(() => {});
       await strike(message, 'Link truffa', { rule: '3.3', minutes: 1440, extra: [`${e.attenzione} Link: \`${host}\` · forse l'account è stato rubato`] });
-      return 'scam';
+      return { done: 'scam' };
     }
   }
   // 2. inviti ad altri server (non nei canali partner)
   if (s.antispam.blockInvites && !/partner/i.test(channel.name ?? '') && INVITE.test(text) && (await foreignInvite(message))) {
     await message.delete().catch(() => {});
     await strike(message, 'Invito a un altro server', { rule: '3.1' });
-    return 'invite';
+    return { done: 'invite' };
   }
   // 3. parole vietate: messaggio via e tanto calore (discriminazione = mute subito)
   let filtered = null;
@@ -216,6 +226,32 @@ export async function checkMessage(message) {
       await notice(channel, `🚫 ${author} messaggio tolto: ${what.toLowerCase()}.`);
     }
   }
+  return { filtered, what };
+}
+
+// Messaggio modificato: niente calore da flood, ma il testo nuovo si controlla
+// (altrimenti basterebbe scrivere "ciao" e poi cambiarlo in un link truffa).
+export async function checkEdit(message) {
+  const { done, filtered, what } = await checkContent(message);
+  if (done || !filtered) return done ?? null;
+  const { author } = message;
+  setHeat(author.id, heatOf(author.id) + 60);
+  if (heatOf(author.id) >= sec().heat.max) {
+    await strike(message, what, { rule: RULE_OF[filtered.kind] ?? '2.1' });
+    return 'strike';
+  }
+  return 'filter';
+}
+const RULE_OF = { blasphemy: '2.6', slur: '1.2' };
+
+// Ritorna cosa è successo (per le prove): null, 'warn', 'strike', 'filter', 'scam', 'invite'
+export async function checkMessage(message) {
+  const s = sec();
+  const text = message.content ?? '';
+  const { author, channel } = message;
+  rate(channel);
+  const { done, filtered, what } = await checkContent(message);
+  if (done) return done;
   // 4. calore
   const previous = (history.get(author.id) ?? []).filter((h) => now() - h.at < 30_000);
   const { total, parts } = messageHeat(message, previous);
@@ -226,7 +262,7 @@ export async function checkMessage(message) {
   setHeat(author.id, heat);
   if (mass || heat >= s.heat.max) {
     const top = mass ? 'Troppe menzioni' : what ?? reasonFrom(parts);
-    await strike(message, top, { rule: mass ? '2.2' : { blasphemy: '2.6', slur: '1.2' }[filtered?.kind] ?? '2.1' });
+    await strike(message, top, { rule: mass ? '2.2' : RULE_OF[filtered?.kind] ?? '2.1' });
     return 'strike';
   }
   if (heat >= s.heat.warnAt && now() - (warned.get(author.id) ?? 0) > 30_000) {

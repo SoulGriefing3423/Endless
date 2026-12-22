@@ -3,6 +3,9 @@ import path from 'node:path';
 import { get, run, saveFile, loadFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
+import { isConfined } from './joinroles.js';
+import { changeRoles } from './roles.js';
+import { inLine } from './lock.js';
 
 const cfg = () => getSettings('welcome');
 
@@ -280,7 +283,9 @@ export async function onJoin(member, { skipWelcome = false } = {}) {
   if (member.user.bot || skipWelcome || !s.enabled) return;
 
   const roles = s.autoRoles.map((id) => guild.roles.cache.get(id)).filter((r) => r?.editable);
-  if (roles.length) await member.roles.add(roles, 'Ruoli automatici di benvenuto').catch(() => {});
+  if (roles.length) await inLine(`entra:${member.id}`, async () => {
+    if (!(await isConfined(member.id))) await changeRoles(member, { add: roles }, 'Ruoli automatici di benvenuto');
+  }).catch((err) => console.error('Ruoli di benvenuto:', err.message));
 
   const msg = await welcomeMessage(member);
   if (!msg) return console.warn('Benvenuto non inviato: nessun modello. Usa /benvenuto copia.');

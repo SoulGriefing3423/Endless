@@ -6,8 +6,9 @@ import {
   MessageFlags, PermissionFlagsBits as P, TextDisplayBuilder,
 } from 'discord.js';
 import { all, get, run } from './db.js';
-import { addStars, fmt, getStars } from './economy.js';
+import { addStars, fmt, getStars, spendStars } from './economy.js';
 import { verticalInfo } from './cards.js';
+import { oneAtATime } from './lock.js';
 
 export const MIN_STARS = 100;
 export const MAX_STARS = 1_000_000;
@@ -52,7 +53,11 @@ function payload(g, img, { ended = false } = {}) {
   return { flags: MessageFlags.IsComponentsV2, components, ...(img ? { files: [new AttachmentBuilder(img, { name: 'giveaway.png' })], attachments: [] } : {}), allowedMentions: { parse: [] } };
 }
 
-export async function startGiveaway(member, channel, { stars, winners, seconds }) {
+// Un giveaway alla volta, anche con due comandi insieme.
+export const startGiveaway = (member, channel, options) => oneAtATime(`giveaway:${member.id}`, () => openGiveaway(member, channel, options),
+  () => ({ error: 'Sto già pubblicando il tuo giveaway: aspetta un attimo.' }));
+
+async function openGiveaway(member, channel, { stars, winners, seconds }) {
   if (!Number.isInteger(stars) || stars < MIN_STARS || stars > MAX_STARS) return { error: `Metti in palio da ${fmt(MIN_STARS)} a ${fmt(MAX_STARS)} stelle.` };
   if (seconds < MIN_SECONDS || seconds > MAX_SECONDS) return { error: 'Il giveaway dura da 5 minuti a 7 giorni.' };
   if (winners < 1 || winners > 10 || stars / winners < 10) return { error: 'Da 1 a 10 vincitori, almeno 10 stelle a testa.' };
@@ -61,11 +66,10 @@ export async function startGiveaway(member, channel, { stars, winners, seconds }
   if (!channel.permissionsFor(member)?.has(P.SendMessages)) return { error: 'In questo canale non puoi scrivere.' };
   const open = await get('SELECT id FROM giveaways WHERE host_id = ? AND done = 0', member.id);
   if (open) return { error: 'Hai già un giveaway in corso: aspetta che finisca.' };
-  if (await getStars(member.id) < stars) return { error: `Non hai abbastanza stelle: ne hai **${fmt(await getStars(member.id))}**.` };
-  await addStars(member.id, -stars); // le stelle si tolgono subito
+  if (await spendStars(member.id, stars) === null) return { error: `Non hai abbastanza stelle: ne hai **${fmt(await getStars(member.id))}**.` }; // le stelle si tolgono subito
   const endsAt = Date.now() + seconds * 1000;
   const g = await run('INSERT INTO giveaways (host_id, stars, winners, ends_at, channel_id, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING *',
-    member.id, stars, winners, endsAt, channel.id, Date.now());
+    member.id, stars, winners, endsAt, channel.id, Date.now()).catch(async (err) => { await addStars(member.id, stars); throw err; });
   try {
     const msg = await channel.send(payload(g, await card(g, member.displayName)));
     await run('UPDATE giveaways SET message_id = ? WHERE id = ?', msg.id, g.id);
@@ -116,6 +120,7 @@ function scheduleCount(guild, g) {
 export async function finishGiveaway(guild, g) {
   const done = await all('UPDATE giveaways SET done = 1 WHERE id = ? AND done = 0 RETURNING *', g.id);
   if (!done.length) return null;
+  queue.delete(g.id);
   const pool = [];
   for (const id of parse(g.entrants)) {
     const m = guild.members.cache.get(id) ?? await guild.members.fetch(id).catch(() => null);

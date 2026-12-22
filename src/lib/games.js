@@ -13,7 +13,7 @@ import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { e } from './theme.js';
 import { isTester } from './testmode.js';
-import { verticalCover, verticalInfo, COVER_LOOK } from './cards.js';
+import { verticalCover, verticalInfo, COVER_LOOK, drawAll } from './cards.js';
 import { chestFactor, maxBetFor, memberOf } from './shop.js';
 import { blackjackCard, chestCard, coinCard, diceCard, duelCard, slotCard, trisCard } from './gamecards.js';
 import { backToTop } from './backtotop.js';
@@ -78,11 +78,14 @@ const settleBet = (userId, bet, back) => moveStars(userId,
 // Puntate di partite ancora aperte: le segniamo, così se il bot si riavvia a metà
 // partita (es. a ogni aggiornamento) tornano a chi le aveva puntate.
 const hold = (key, userId, amount) => run('INSERT INTO game_escrow (game_key, user_id, amount, created_at) VALUES (?, ?, ?, ?)', key, userId, amount, Date.now());
-const release = (key) => run('DELETE FROM game_escrow WHERE game_key = ?', key);
+// Chi toglie le righe ha il diritto di pagare: durante un aggiornamento girano due
+// copie del bot e la partita non deve essere sia rimborsata sia pagata.
+const release = (key) => all('DELETE FROM game_escrow WHERE game_key = ? RETURNING user_id, amount', key);
+const giveBack = async (rows) => { for (const r of rows) await addStars(r.user_id, Number(r.amount)); };
+const refunded = () => fail('Il bot si è appena aggiornato: la puntata è già tornata a chi l\'aveva messa.');
 export async function refundOpenGames() {
-  const rows = await all('SELECT user_id, amount FROM game_escrow');
-  for (const r of rows) await addStars(r.user_id, Number(r.amount));
-  await run('DELETE FROM game_escrow');
+  const rows = await all('DELETE FROM game_escrow RETURNING user_id, amount');
+  await giveBack(rows);
   return rows.length;
 }
 
@@ -261,7 +264,7 @@ async function bjRender(t, final = null) {
 async function bjFinish(t, { natural = false } = {}) {
   clearTimeout(t.timer);
   tables.delete(t.user.id);
-  await release(`bj:${t.user.id}`);
+  if (!(await release(`bj:${t.user.id}`)).length) refunded();
   const p = handValue(t.player);
   if (p <= 21 && !natural) while (handValue(t.dealer) < 17) t.dealer.push(t.deck.pop());
   const d = handValue(t.dealer);
@@ -287,11 +290,18 @@ function bjIdle(t) {
   t.timer.unref?.();
 }
 
+const starting = new Set(); // chi sta aprendo un tavolo in questo momento
 export async function startBlackjack(user, bet) {
-  if (tables.has(user.id)) fail('Hai già una partita di blackjack aperta: finiscila prima.');
+  if (tables.has(user.id) || starting.has(user.id)) fail('Hai già una partita di blackjack aperta: finiscila prima.');
   cooldown(user.id);
+  starting.add(user.id);
+  try { return await openTable(user, bet); } finally { starting.delete(user.id); }
+}
+
+async function openTable(user, bet) {
+  await giveBack(await release(`bj:${user.id}`)); // una puntata rimasta appesa torna indietro
   const balance = await takeStars(user.id, bet);
-  await release(`bj:${user.id}`); await hold(`bj:${user.id}`, user.id, bet);
+  try { await hold(`bj:${user.id}`, user.id, bet); } catch (err) { await addStars(user.id, bet); throw err; }
   const deck = newDeck();
   const t = { user: { id: user.id }, bet, baseBet: bet, balance, deck, player: [deck.pop()], dealer: [deck.pop()], message: null, timer: null };
   t.player.push(deck.pop()); t.dealer.push(deck.pop());
@@ -304,10 +314,16 @@ export async function startBlackjack(user, bet) {
 export async function blackjackAction(userId, action) {
   const t = tables.get(userId);
   if (!t) fail('Questa partita è già finita.');
+  if (t.busy) fail('Un attimo: sto già raddoppiando.');
   if (action === 'double') {
     if (t.player.length !== 2) fail('Puoi raddoppiare solo con le prime due carte.');
-    t.balance = await takeStars(userId, t.bet);
-    await hold(`bj:${userId}`, userId, t.bet);
+    // finché le stelle non sono tolte la partita è ferma: un secondo clic non raddoppia due volte
+    t.busy = true;
+    clearTimeout(t.timer);
+    try {
+      t.balance = await takeStars(userId, t.bet);
+      try { await hold(`bj:${userId}`, userId, t.bet); } catch (err) { await addStars(userId, t.bet); throw err; }
+    } catch (err) { t.busy = false; bjIdle(t); throw err; }
     t.bet *= 2;
     t.player.push(t.deck.pop());
     return bjFinish(t);
@@ -424,18 +440,33 @@ export async function createDuel(a, b, game, bet) {
   }
   const d = { id: randomBytes(4).toString('hex'), game, a, b, bet, phase: 'invite', choices: {}, winner: null, message: null, timer: null };
   duels.set(d.id, d);
-  duelTimer(d, INVITE_MS, async () => { d.phase = 'expired'; duels.delete(d.id); return duelRender(d); });
+  inviteTimer(d);
   return { duel: d, payload: await duelRender(d) };
 }
+const inviteTimer = (d) => duelTimer(d, INVITE_MS, async () => { d.phase = 'expired'; duels.delete(d.id); return duelRender(d); });
 export const getDuel = (id) => duels.get(id) ?? null;
 
 export async function acceptDuel(d, userId) {
   if (userId !== d.b.id) fail('Questa sfida non è per te.');
   if (d.phase !== 'invite') fail('Questa sfida è già partita.');
+  // da qui la sfida è presa: un secondo clic su "Accetta" non toglie altre stelle
+  d.phase = 'starting';
+  clearTimeout(d.timer);
   if (d.bet) {
-    await takeStars(d.a.id, d.bet).catch(() => fail(`${d.a.name} non ha più abbastanza stelle per questa sfida.`));
-    await takeStars(d.b.id, d.bet).catch(async () => { await addStars(d.a.id, d.bet); fail(`Non hai abbastanza stelle: servono **${fmt(d.bet)}**.`); });
-    await hold(`d:${d.id}`, d.a.id, d.bet); await hold(`d:${d.id}`, d.b.id, d.bet);
+    const paid = [];
+    try {
+      await takeStars(d.a.id, d.bet).catch((err) => { throw err instanceof GameError ? new GameError(`${d.a.name} non ha più abbastanza stelle per questa sfida.`) : err; });
+      paid.push(d.a.id);
+      await takeStars(d.b.id, d.bet).catch((err) => { throw err instanceof GameError ? new GameError(`Non hai abbastanza stelle: servono **${fmt(d.bet)}**.`) : err; });
+      paid.push(d.b.id);
+      await run('INSERT INTO game_escrow (game_key, user_id, amount, created_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?)',
+        `d:${d.id}`, d.a.id, d.bet, Date.now(), `d:${d.id}`, d.b.id, d.bet, Date.now());
+    } catch (err) {
+      for (const id of paid) await addStars(id, d.bet).catch((x) => console.error('Sfida (rimborso):', x.message));
+      d.phase = 'invite';
+      inviteTimer(d);
+      throw err;
+    }
   }
   if (d.game === 'rps') {
     d.phase = 'choose';
@@ -467,7 +498,7 @@ async function settle(d, winnerId) {
   d.rematch = { game: d.game, a: d.a, b: d.b, bet: d.bet };
   rememberRematch(d);
   if (!d.bet) return;
-  await release(`d:${d.id}`);
+  if (!(await release(`d:${d.id}`)).length) refunded();
   if (winnerId) await addStars(winnerId, d.bet * 2);
   else { await addStars(d.a.id, d.bet); await addStars(d.b.id, d.bet); }
 }
@@ -598,7 +629,7 @@ export async function claimChest(messageId, user, member) {
 // ─── Il pannello del canale ───────────────────────────────────────────────
 
 const VIOLET = ['#9b7bff', '#6a3ff0'];
-async function panelPayload(guild) {
+async function panelPayload(guild, { draw = true } = {}) {
   const { minBet, maxBet } = cfg();
   const cover = {
     logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Giochi', icon: 'dice', mascot: 'giochi', look: COVER_LOOK, colors: VIOLET,
@@ -634,7 +665,7 @@ async function panelPayload(guild) {
   ];
   const { logo, ...stable } = cover;
   const version = createHash('sha1').update(seasonTag()).update(LAYOUT + JSON.stringify([stable, info, components.map((c) => c.toJSON())])).digest('hex');
-  const [a, b] = await Promise.all([verticalCover(cover), verticalInfo(info)]);
+  const [a, b] = await drawAll(draw, () => [verticalCover(cover), verticalInfo(info)]);
   return {
     flags: MessageFlags.IsComponentsV2, components, version,
     files: [new AttachmentBuilder(a, { name: 'giochi.png' }), new AttachmentBuilder(b, { name: 'giochi-info.png' })],
@@ -645,7 +676,7 @@ export async function publishGamesPanel(guild, { force = false } = {}) {
   const channel = await gamesChannel(guild, { create: true });
   if (!channel) return { skipped: 'canale dei giochi non trovato' };
   const locked = await lockGamesChannel(channel).catch((err) => { console.error('Canale dei giochi:', err.message); return 0; });
-  const { version, ...p } = await panelPayload(guild);
+  const { version } = await panelPayload(guild, { draw: false }); // le immagini si disegnano solo se il pannello è cambiato
   const meta = JSON.parse((await loadFile('meta/giochi-panel'))?.toString() ?? 'null');
   const old = cfg().panelMessageId ? await channel.messages.fetch(cfg().panelMessageId).catch(() => null) : null;
   if (locked) await clearOldMessages(channel, old?.id).catch(() => {});
@@ -653,6 +684,7 @@ export async function publishGamesPanel(guild, { force = false } = {}) {
     await backToTop('giochi', channel, [old.id]);
     return { skipped: locked ? 'già aggiornato (canale chiuso)' : 'già aggiornato', channel: channel.name };
   }
+  const { version: _, ...p } = await panelPayload(guild);
   const msg = old ? await old.edit({ ...p, attachments: [] }) : await channel.send(p);
   updateSettings('games', (v) => { v.panelMessageId = msg.id; });
   await saveFile('meta/giochi-panel', Buffer.from(JSON.stringify({ version, channel: channel.id })));

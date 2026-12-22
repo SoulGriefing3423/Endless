@@ -14,6 +14,7 @@ import { tag } from './banners.js';
 import { e } from './theme.js';
 import { weeklyBoost } from './weekly.js';
 import { shopBoost } from './shop.js';
+import { ensureMembers } from './roles.js';
 
 const cfg = () => getSettings('levels');
 
@@ -73,14 +74,27 @@ async function row(userId) {
 export const getLevelRow = row;
 
 // Aggiunge XP; se si sale di livello dà ruoli, stelle e avvisa.
-export async function addXp(member, amount, { channel = null, voiceMinutes = 0 } = {}) {
-  const before = await row(member.id);
-  const xp = Math.max(0, Number(before.xp) + amount);
+// Tutto in una richiesta sola: chat e vocale nello stesso momento si sommano.
+export async function addXp(member, amount, { channel = null, voiceMinutes = 0, messageAt = null } = {}) {
+  const n = Math.round(amount), gain = Math.max(0, n);
+  const r = await run(`INSERT INTO levels (user_id, xp, week_xp, voice_min, last_msg) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET
+    xp = CASE WHEN levels.xp + ? < 0 THEN 0 ELSE levels.xp + ? END, week_xp = levels.week_xp + ?, voice_min = levels.voice_min + ?,
+    last_msg = CASE WHEN excluded.last_msg > levels.last_msg THEN excluded.last_msg ELSE levels.last_msg END RETURNING xp, level`,
+  member.id, gain, gain, voiceMinutes, messageAt ?? 0, n, n, gain, voiceMinutes);
+  const xp = Number(r.xp), before = Number(r.level);
   const { level } = levelFromXp(xp);
-  await run('UPDATE levels SET xp = ?, level = ?, week_xp = week_xp + ?, voice_min = voice_min + ? WHERE user_id = ?',
-    xp, level, Math.max(0, amount), voiceMinutes, member.id);
-  if (level !== before.level) await onLevelChange(member, before.level, level, channel);
-  return { xp, level, before: before.level };
+  // Il cambio di livello lo segna una chiamata sola: ruoli, stelle e avviso arrivano una
+  // volta. Se un'altra è arrivata prima si rilegge e si guarda se manca ancora qualcosa.
+  for (let now = r, tries = 0; now && tries < 5; tries++) {
+    const from = Number(now.level), to = levelFromXp(Number(now.xp)).level;
+    if (from === to) break;
+    if (await run('UPDATE levels SET level = ? WHERE user_id = ? AND level = ? RETURNING user_id', to, member.id, from)) {
+      await onLevelChange(member, from, to, channel);
+      break;
+    }
+    now = await get('SELECT xp, level FROM levels WHERE user_id = ?', member.id);
+  }
+  return { xp, level, before };
 }
 
 // Imposta l'XP esatto (modalità test e reset).
@@ -169,10 +183,9 @@ export async function onMessage(message) {
   lastXp.set(message.author.id, now);
   const member = message.member ?? await message.guild.members.fetch(message.author.id).catch(() => null);
   if (!member) return;
-  await run('UPDATE levels SET last_msg = ? WHERE user_id = ?', now, member.id);
   const [min, max] = getSettings('economy').perMessage;
   await addStars(member.id, rand(min, max));
-  await addXp(member, Math.round(rand(c.xpMin, c.xpMax) * weeklyBoost(member) * shopBoost(member, 'xp')), { channel: message.channel });
+  await addXp(member, Math.round(rand(c.xpMin, c.xpMax) * weeklyBoost(member) * shopBoost(member, 'xp')), { channel: message.channel, messageAt: now });
 }
 
 // Ogni minuto: XP a chi parla davvero in vocale con qualcuno.
@@ -204,7 +217,7 @@ export function startVoiceXp(client, guildId) {
 // (l'elenco di chi li aveva finisce nei log).
 export async function resetOldLevels(guild) {
   if (await loadFile('meta/livelli-reset')) return null;
-  await guild.members.fetch().catch(() => {});
+  await ensureMembers(guild);
   const removed = [];
   for (const { role } of levelRoles(guild)) {
     if (!role.editable) continue;
