@@ -6,7 +6,7 @@ import { getSettings, updateSettings } from '../lib/settings.js';
 import { heatOf, lockChannel, normalize, resetHeat, setSlowmode, strikesOf, unlockChannel } from '../lib/chatguard.js';
 import { checkHierarchy, sendLog } from '../lib/security.js';
 import { get } from '../lib/db.js';
-import { fail, ok } from '../lib/commandUtils.js';
+import { fail, fit, ok } from '../lib/commandUtils.js';
 import { e } from '../lib/theme.js';
 
 const TEXT = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
@@ -69,7 +69,7 @@ export default {
     if (group === 'filtro') {
       if (sub === 'lista') {
         const list = s.chat.words;
-        return ok(interaction, list.length ? `🚫 **Parole vietate aggiunte** (${list.length}):\n${list.map((w) => `||${w}||`).join(' · ')}\n-# Bestemmie e parole discriminatorie sono già bloccate.` : 'Nessuna parola aggiunta. Bestemmie e parole discriminatorie sono già bloccate.');
+        return ok(interaction, list.length ? `🚫 **Parole vietate aggiunte** (${list.length}):\n${fit(list.map((w) => `||${w}||`), 3600).replaceAll('\n', ' · ')}\n-# Bestemmie e parole discriminatorie sono già bloccate.` : 'Nessuna parola aggiunta. Bestemmie e parole discriminatorie sono già bloccate.');
       }
       if (!interaction.member.permissions.has(P.ManageGuild)) return fail(interaction, 'Il filtro lo cambia solo chi può gestire il server.');
       const word = interaction.options.getString('parola', true).trim();
@@ -117,6 +117,7 @@ export default {
     }
 
     if (sub === 'blocca' || sub === 'sblocca') {
+      if (channel.isThread?.()) return fail(interaction, 'Un thread non si blocca da solo: usa il comando nel canale che lo contiene.');
       if (!channel.manageable) return fail(interaction, 'Non posso modificare quel canale.');
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       if (sub === 'blocca') {
@@ -161,7 +162,8 @@ export default {
     const total = Number((await get("SELECT COUNT(*) AS n FROM cases WHERE user_id = ? AND type = 'antispam'", member.id)).n);
     const steps = s.heat.timeouts;
     const next = steps[Math.min(strikes, steps.length - 1)];
-    const bar = '🟥'.repeat(Math.round(heat / 10)) + '⬛'.repeat(10 - Math.round(heat / 10));
+    const full = Math.max(0, Math.min(10, Math.round(heat / 10))); // il calore può superare 100
+    const bar = '🟥'.repeat(full) + '⬛'.repeat(10 - full);
     return ok(interaction, [
       `## 🌡️ Calore di ${member.displayName}`,
       `${bar} **${heat}/${s.heat.max}**`,

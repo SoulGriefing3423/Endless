@@ -25,11 +25,11 @@ export default {
 
     if (sub === 'statistiche') {
       const days = i.options.getInteger('giorni') ?? 30;
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
       const s = await staffStats(days);
       const types = s.byType.map(([k, n]) => `${e[TYPES[k].icon]} ${TYPES[k].name} **${n}**`).join(' · ');
       const staff = s.staff.slice(0, 10).map((x, n) => `**${n + 1}.** <@${x.id}> · ${x.handled} ticket${x.firstN ? ` · risponde in ${fmtMs(x.firstSum / x.firstN)}` : ''}${x.rateN ? ` · ${(x.rateSum / x.rateN).toFixed(1)} ⭐` : ''}`);
-      return i.reply({
-        flags: MessageFlags.Ephemeral,
+      return i.editReply({
         embeds: [tag(new EmbedBuilder(), 'ticket').setColor(0xe2821b).setDescription([
           `### ${e.classifica} Ticket degli ultimi ${days} giorni`,
           `${e.ticket} **${s.total}** aperti · **${s.open}** ancora aperti`,
@@ -57,9 +57,11 @@ export default {
     if (sub === 'aggiungi' || sub === 'rimuovi') {
       const user = i.options.getUser('utente');
       if (user.id === row.user_id && sub === 'rimuovi') return fail(i, 'Non puoi togliere chi ha aperto il ticket.');
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
       if (sub === 'aggiungi') await i.channel.permissionOverwrites.edit(user.id, USER_PERMS, { reason: `Aggiunto al ticket da ${i.user.username}` });
       else await i.channel.permissionOverwrites.delete(user.id, `Tolto dal ticket da ${i.user.username}`);
-      return i.reply({ content: `${sub === 'aggiungi' ? e.verificato : e.croce} ${user} ${sub === 'aggiungi' ? 'aggiunto al' : 'tolto dal'} ticket da ${i.member}.`, allowedMentions: { users: sub === 'aggiungi' ? [user.id] : [] } });
+      await i.channel.send({ content: `${sub === 'aggiungi' ? e.verificato : e.croce} ${user} ${sub === 'aggiungi' ? 'aggiunto al' : 'tolto dal'} ticket da ${i.member}.`, allowedMentions: { users: sub === 'aggiungi' ? [user.id] : [] } });
+      return ok(i, `Fatto: ${user} ${sub === 'aggiungi' ? 'ora vede' : 'non vede più'} questo ticket.`);
     }
 
     if (sub === 'chiudi') {

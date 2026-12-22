@@ -7,6 +7,19 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-22-comandi-e-pannelli',
+    date: '2026-12-22',
+    title: 'Comandi e pulsanti più solidi',
+    items: [
+      { icon: 'clock', title: 'Risposte che arrivano', text: '/rank, /stelle, /classifica, /giornaliero e molti pulsanti non danno più "non ha risposto in tempo".' },
+      { icon: 'ticket', title: 'Ticket più sicuri', text: 'Un ticket si chiude solo se la trascrizione è salvata, e due clic insieme non ne aprono due.' },
+      { icon: 'doc', title: 'Candidature e richieste pex', text: 'Se l\'invio non riesce puoi rimandarla subito: non resti più bloccato con una richiesta fantasma.' },
+      { icon: 'music', title: 'Musica', text: '/salta funziona anche mentre la canzone si carica, e il bot non esce più se ne hai appena messa una nuova.' },
+      { icon: 'shield', title: 'Blocco del server', text: 'Se il server viene bloccato per un raid, si riapre da solo anche se il bot si riavvia nel mezzo.' },
+      { icon: 'hammer', title: 'Per lo staff', text: 'Gli elenchi lunghi (avvertimenti, prigione, candidature, partner, acquisti) si aprono sempre.' },
+    ],
+  },
+  {
     id: '2026-12-22-controllo-generale',
     date: '2026-12-22',
     title: 'Bot più veloce e sicuro',

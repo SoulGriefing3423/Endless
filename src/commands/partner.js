@@ -6,7 +6,7 @@ import {
   checkPartners, copyPayload, inspectInvite, inviteCode, isManager, managerStats, publishDescription, publishRequirements,
   removePartner, updateInvite,
 } from '../lib/partners.js';
-import { fail, ok } from '../lib/commandUtils.js';
+import { fail, fit, ok } from '../lib/commandUtils.js';
 import { tag } from '../lib/banners.js';
 import { e } from '../lib/theme.js';
 
@@ -65,14 +65,14 @@ export default {
     }
 
     if (sub === 'lista') {
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
       const rows = await all("SELECT * FROM partners WHERE status = 'active' AND test = 0 ORDER BY members DESC");
-      const lines = rows.slice(0, 30).map((r) => `${r.broken_since ? e.attenzione : r.level === 2 ? e.corona : e.stella} **${r.name}** · ${fmt(r.members)} membri · dal ${day(r.accepted_at)} · <@${r.manager_id}>`);
-      return i.reply({
-        flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] },
+      const lines = rows.map((r) => `${r.broken_since ? e.attenzione : r.level === 2 ? e.corona : e.stella} **${r.name}** · ${fmt(r.members)} membri · dal ${day(r.accepted_at)} · <@${r.manager_id}>`);
+      return i.editReply({
+        allowedMentions: { parse: [] },
         embeds: [tag(new EmbedBuilder(), 'partner').setColor(0x159b74).setDescription([
           `### ${e.partner} ${rows.length} partnership attive`,
-          ...(lines.length ? lines : ['-# Nessuna partnership attiva.']),
-          ...(rows.length > 30 ? [`-# …e altre ${rows.length - 30}`] : []),
+          fit(lines, 3800, (n) => `-# …e altre ${n}`) || '-# Nessuna partnership attiva.',
           ...(rows.some((r) => r.broken_since) ? ['', `-# ${e.attenzione} = invito rotto, in attesa di quello nuovo`] : []),
         ].join('\n'))],
       });
@@ -93,10 +93,11 @@ export default {
     }
 
     if (sub === 'classifica') {
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
       const s = await managerStats(30);
       const lines = s.managers.slice(0, 10).map((m, n) => `**${n + 1}.** <@${m.id}> · **${m.recent}** nel mese · ${m.week} in settimana · ${m.total} in tutto`);
-      return i.reply({
-        flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] },
+      return i.editReply({
+        allowedMentions: { parse: [] },
         embeds: [tag(new EmbedBuilder(), 'partner').setColor(0x159b74).setDescription([
           `### ${e.trofeo} Partner Manager`,
           `${e.partner} **${s.active}** partnership attive`,

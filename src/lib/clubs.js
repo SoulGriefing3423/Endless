@@ -17,6 +17,7 @@ import { channelUrl, findText } from './channels.js';
 import { getLevelRow, levelFromXp } from './levels.js';
 import { hasTier, itemOf } from './shop.js';
 import { themeOf } from './perks.js';
+import { isConfined } from './joinroles.js';
 import { isTester } from './testmode.js';
 import { e } from './theme.js';
 import { backToTop, findPanel } from './backtotop.js';
@@ -199,7 +200,12 @@ export const isHidden = (channel) => Boolean(channel.permissionOverwrites.cache.
 
 export async function invite(channel, ownerId, users) {
   const room = Math.max(0, limitFor(channel.guild, ownerId) - guests(channel, ownerId).length);
-  const fresh = users.filter((u) => !u.bot && u.id !== ownerId && !channel.permissionOverwrites.cache.get(u.id)?.allow.has(P.Connect));
+  const fresh = [];
+  for (const u of users) {
+    if (u.bot || u.id === ownerId || channel.permissionOverwrites.cache.get(u.id)?.allow.has(P.Connect)) continue;
+    // chi è in prigione o in quarantena no: il permesso personale scavalcherebbe il blocco
+    if (!(await isConfined(u.id))) fresh.push(u);
+  }
   const added = fresh.slice(0, room);
   for (const u of added) await channel.permissionOverwrites.edit(u.id, GUEST, { reason: 'Invitato nel club' }).catch(() => {});
   return { added, full: fresh.length > added.length };
@@ -223,8 +229,9 @@ export async function setHidden(channel, hidden) {
 
 export async function deleteClub(guild, userId) {
   const channel = await clubOf(guild, userId);
+  // si dimentica solo se il canale non c'è più davvero, sennò resterebbe lì per sempre
+  if (channel) await channel.delete('Club eliminato dal proprietario').catch((err) => { if (err.code !== 10003) throw err; });
   await run('DELETE FROM clubs WHERE owner_id = ?', userId);
-  if (channel) await channel.delete('Club eliminato dal proprietario').catch(() => {});
   return Boolean(channel);
 }
 

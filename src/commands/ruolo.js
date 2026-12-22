@@ -15,7 +15,8 @@ export default {
     const member = interaction.member;
     const gate = tierGate(member, 'titanium', isTester(member));
     if (gate) return fail(interaction, gate);
-    const reply = (text, color = 0x5a63e1) => interaction.reply({ flags: MessageFlags.Ephemeral, embeds: [new EmbedBuilder().setColor(color).setDescription(text)] });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const reply = (text, color = 0x5a63e1) => interaction.editReply({ embeds: [new EmbedBuilder().setColor(color).setDescription(text)] });
     if (interaction.options.getSubcommand() === 'togli') {
       const r = await removeCustomRole(member);
       return reply(r.none ? `${e.info} Non hai un ruolo personale.` : `${e.verificato} Ruolo **${r.removed}** cancellato.`, 0x2b2d31);

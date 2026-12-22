@@ -17,6 +17,7 @@ export default {
     .addUserOption((o) => o.setName('utente').setDescription('Di chi vuoi vedere il livello')),
   async execute(interaction) {
     const user = interaction.options.getUser('utente') ?? interaction.user;
+    await interaction.deferReply();
     const row = await getLevelRow(user.id);
     const { level, into, need } = levelFromXp(Number(row.xp));
     const next = nextReward(interaction.guild, level);
@@ -33,6 +34,6 @@ export default {
     if (next) lines.push(`${e.regalo} Prossimo premio: **${next.role.name}** al livello ${next.level}`);
     const member = interaction.guild.members.cache.get(user.id);
     const theme = member && hasTier(member, 'premium') ? await themeOf(user.id) : null; // il tema (Endless Premium)
-    await interaction.reply({ embeds: [tag(new EmbedBuilder(), 'livelli').setColor(theme ? Number.parseInt(theme.colors[0].slice(1), 16) : 0xffb547).setThumbnail(user.displayAvatarURL({ size: 256 })).setDescription(lines.join('\n'))] });
+    await interaction.editReply({ embeds: [tag(new EmbedBuilder(), 'livelli').setColor(theme ? Number.parseInt(theme.colors[0].slice(1), 16) : 0xffb547).setThumbnail(user.displayAvatarURL({ size: 256 })).setDescription(lines.join('\n'))] });
   },
 };

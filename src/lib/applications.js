@@ -20,7 +20,7 @@ import { logChannel } from './security.js';
 import { e } from './theme.js';
 import { backToTop, findPanel as findPanelMessage } from './backtotop.js';
 import { seasonTag } from './season.js';
-import { changeRoles } from './roles.js';
+import { changeRoles, memberOrGone } from './roles.js';
 import { oneAtATime } from './lock.js';
 
 const LAYOUT = 'v1';
@@ -180,16 +180,20 @@ export async function reviewPayload(guild, row, { ping = false } = {}) {
   box.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
   const answers = answersOf(row);
   const lines = questionsFor(row.role in ROLES ? row.role : 'helper').map((q) => `**${q.label}**\n${quote(answers[q.id])}`);
-  box.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n').slice(0, 3800)));
+  const pings = ping && getSettings('applications').pingOnNew && !row.test ? staffManagers(guild) : [];
+  const status = `-# ${statusLine(row)}${row.status !== 'pending' && row.dm_ok === 0 ? ' · non ho potuto avvisarlo in privato (DM chiusi)' : ''}`;
+  // Discord conta tutti i testi del messaggio insieme (4000): alle risposte resta il posto che avanza
+  const room = 3950 - head.length - status.length - pings.length * 26;
+  const text = lines.join('\n');
+  box.addTextDisplayComponents(new TextDisplayBuilder().setContent(text.length > room ? `${text.slice(0, room - 1)}…` : text));
   box.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${statusLine(row)}${row.status !== 'pending' && row.dm_ok === 0 ? ' · non ho potuto avvisarlo in privato (DM chiusi)' : ''}`));
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(status));
   if (row.status === 'pending') {
     box.addActionRowComponents(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`cand:yes:${row.id}`).setLabel('Accetta').setStyle(ButtonStyle.Success).setEmoji('✅'),
       new ButtonBuilder().setCustomId(`cand:no:${row.id}`).setLabel('Rifiuta').setStyle(ButtonStyle.Danger).setEmoji('✖️'),
     ));
   }
-  const pings = ping && getSettings('applications').pingOnNew && !row.test ? staffManagers(guild) : [];
   return {
     flags: MessageFlags.IsComponentsV2,
     components: [...(pings.length ? [new TextDisplayBuilder().setContent(pings.map((id) => `<@&${id}>`).join(' '))] : []), box],
@@ -205,13 +209,19 @@ async function refreshReview(guild, row) {
 
 // ─── Inviare, accettare, rifiutare ───────────────────────────────────────
 
-export async function submitApplication(member, key, answers, { test = false } = {}) {
+export const submitApplication = (member, key, answers, options) => oneAtATime(`candidati:${member.id}`, () => submitNow(member, key, answers, options),
+  () => { throw Object.assign(new Error('in corso'), { userMessage: 'Sto già mandando la tua candidatura: aspetta un attimo.' }); });
+async function submitNow(member, key, answers, { test = false } = {}) {
   const guild = member.guild;
   const channel = reviewChannel(guild);
   if (!channel) throw new Error('Canale delle candidature non trovato');
   const row = await run('INSERT INTO applications (user_id, role, answers, created_at, test) VALUES (?, ?, ?, ?, ?) RETURNING *',
     member.id, key, JSON.stringify(answers), Date.now(), test ? 1 : 0);
-  const msg = await channel.send(await reviewPayload(guild, row, { ping: true }));
+  let msg;
+  try { msg = await channel.send(await reviewPayload(guild, row, { ping: true })); } catch (err) {
+    await run('DELETE FROM applications WHERE id = ?', row.id); // non è arrivata allo staff: si può rimandare
+    throw err;
+  }
   await run('UPDATE applications SET channel_id = ?, message_id = ? WHERE id = ?', channel.id, msg.id, row.id);
   return { ...row, channel_id: channel.id, message_id: msg.id };
 }
@@ -256,7 +266,7 @@ export const decide = (guild, row, decider, options) => oneAtATime(`candidatura:
 
 async function decideNow(guild, row, decider, { accept, reason = null }) {
   if (row.status !== 'pending') return { error: 'Questa candidatura ha già una risposta.' };
-  const member = await guild.members.fetch(row.user_id).catch(() => null);
+  const member = await memberOrGone(guild, row.user_id);
   if (!member) {
     await run("UPDATE applications SET status = 'left', decided_at = ? WHERE id = ?", Date.now(), row.id);
     const left = await getApplication(row.id);

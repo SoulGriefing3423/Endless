@@ -112,11 +112,11 @@ export function freeBonus(member, kind) {
 
 // ─── Le schede dei vantaggi (le vede solo chi preme) ──────────────────────
 
-export async function boostCard(guild, member) {
+export async function boostCard(guild, member, make = verticalInfo) {
   const c = cfg().booster;
   const boosts = guild.premiumSubscriptionCount ?? 0;
   const voice = guild.channels.cache.find((ch) => /booster/i.test(ch.name) && ch.isVoiceBased?.());
-  return verticalInfo({
+  return make({
     colors: PINK, heading: 'VANTAGGI BOOST',
     facts: [
       { icon: 'star', colors: PINK, title: `Ruolo ${boosterRole(guild)?.name.replace(/^\S+・/, '') ?? 'Server Booster'}`, text: 'In evidenza nella lista dei membri, arriva da solo appena boosti' },
@@ -129,7 +129,7 @@ export async function boostCard(guild, member) {
   });
 }
 
-export async function levelsCard(guild, member) {
+export async function levelsCard(guild, member, make = verticalInfo) {
   const { levelRoles } = await import('./levels.js');
   const { getLevelRow } = await import('./levels.js');
   const lv = getSettings('levels');
@@ -137,7 +137,7 @@ export async function levelsCard(guild, member) {
   const top = roles.at(-1)?.level ?? 100;
   const mine = member ? (await getLevelRow(member.id)).level : null;
   const w = getSettings('weekly');
-  return verticalInfo({
+  return make({
     colors: BLUE, heading: 'VANTAGGI DEI LIVELLI',
     facts: [
       { icon: 'chat', colors: BLUE, title: 'Come si sale', text: `Scrivendo in chat (${lv.xpMin}-${lv.xpMax} XP al minuto) e in vocale con altri (${lv.voiceXp} XP al minuto)` },
@@ -159,7 +159,7 @@ const SPECIAL = {
 };
 const darker = (hex, f = 0.65) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * f).toString(16).padStart(2, '0')).join('')}`;
 
-export async function levelDetailCards(guild) {
+export async function levelDetailCards(guild, make = verticalInfo) {
   const { levelRoles } = await import('./levels.js');
   const bonus = getSettings('economy').levelUpBonus;
   const clubLevel = getSettings('clubs').minLevel;
@@ -181,10 +181,10 @@ export async function levelDetailCards(guild) {
     { colors: BLUE, heading: 'LIVELLO PER LIVELLO', factsHeading: 'OGNI TRAGUARDO: RUOLO COLORATO E STELLE', facts: first },
   ];
   if (rest.length) pages.push({ colors: BLUE, heading: 'LIVELLO PER LIVELLO', factsHeading: 'FINO AL 100', facts: rest, footer: 'Usa /rank per vedere a che livello sei' });
-  return Promise.all(pages.map((p) => verticalInfo(p)));
+  return Promise.all(pages.map((p) => make(p)));
 }
 
-export async function freeCard(guild, member) {
+export async function freeCard(guild, member, make = verticalInfo) {
   const s = statusPerk(guild);
   const c = cfg().supporter;
   const role = supporterRole(guild);
@@ -198,7 +198,7 @@ export async function freeCard(guild, member) {
   if (!s.hasVanity) {
     facts.push({ icon: 'clock', colors: GOLD, title: 'In arrivo', text: `Si attiva quando Endless avrà ${VANITY_BOOSTS} boost e l'invito discord.gg/${s.code} (ora ${fmt(boosts)})` });
   }
-  return verticalInfo({
+  return make({
     colors: SKY, heading: 'VANTAGGI GRATIS',
     factsHeading: `METTI DISCORD.GG/${String(s.code).toUpperCase()} NEL TUO STATO`,
     facts,
@@ -239,7 +239,7 @@ export async function captureGuide(channel, botId) {
   if (!one || !two) return { error: `nel canale ho trovato ${list.length} grafiche (ne servono 2)` };
   const out = { files: [], messages: [one.id, two.id] };
   for (const [k, m] of [one, two].entries()) {
-    const res = await fetch(imageOf(m).url);
+    const res = await fetch(imageOf(m).url, { signal: AbortSignal.timeout(15_000) });
     if (!res.ok) return { error: `grafica ${k + 1}: ${res.status}` };
     const file = `perks/guida-${k + 1}.png`;
     await saveFile(file, Buffer.from(await res.arrayBuffer()));
@@ -254,7 +254,7 @@ const THREAD_KEYS = ['boost', 'livelli', 'gratis'];
 const LABELS = { boost: 'Boost', livelli: 'Livelli', gratis: 'Gratis' };
 const THREAD_IDS = { boost: '1205286672368009298', livelli: '1205286616160280646', gratis: '1205286432780976239' };
 const THREAD_NAMES = { boost: '🚀・vantaggi boost', livelli: '📈・vantaggi livelli', gratis: '🎁・vantaggi gratis' };
-const CARDS = { boost: boostCard, livelli: async (g) => [await levelsCard(g, null), ...(await levelDetailCards(g))], gratis: freeCard };
+const CARDS = { boost: boostCard, livelli: async (g, m, make) => [await levelsCard(g, m, make), ...(await levelDetailCards(g, make))], gratis: freeCard };
 
 async function findThread(guild, channel, key) {
   const id = cfg().threads?.[key] ?? THREAD_IDS[key];
@@ -272,29 +272,29 @@ export async function publishPerkThreads(guild, channel, backUrl) {
   for (const key of THREAD_KEYS) {
     const thread = await findThread(guild, channel, key);
     ids[key] = thread.id;
-    const made = await CARDS[key](guild, null);
-    const pngs = Array.isArray(made) ? made : [made];
-    const names = pngs.map((_, k) => `vantaggi-${key}${k ? `-${k}` : ''}.png`);
-    const png = Buffer.concat(pngs);
+    // prima solo i testi: le immagini si disegnano se qualcosa è cambiato
+    const specs = [await CARDS[key](guild, null, (spec) => spec)].flat();
+    const names = specs.map((_, k) => `vantaggi-${key}${k ? `-${k}` : ''}.png`);
     const components = [
       ...names.map((name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`))),
       ...(backUrl ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(backUrl).setLabel('Torna alla guida perks').setEmoji(emojiFor(guild, 'guida')))] : []),
     ];
-    const version = createHash('sha1').update(seasonTag()).update('v1' + createHash('sha1').update(png).digest('hex') + JSON.stringify(components.map((c) => c.toJSON()))).digest('hex');
+    const version = createHash('sha1').update(seasonTag()).update('v2' + JSON.stringify([specs, components.map((c) => c.toJSON())])).digest('hex');
     const prev = saved[key];
     if (prev?.thread === thread.id && prev.version === version) {
       out[key] = prev;
       await backToTop(`perks-${key}`, thread, [prev.message]).catch(() => {});
       continue;
     }
+    const pngs = [await CARDS[key](guild, null)].flat();
     if (thread.archived) await thread.setArchived(false).catch(() => {});
     const payload = { flags: MessageFlags.IsComponentsV2, components, files: pngs.map((b, k) => new AttachmentBuilder(b, { name: names[k] })) };
-    let msg = prev?.thread === thread.id && prev.message ? await thread.messages.fetch(prev.message).catch(() => null) : null;
+    let msg = prev?.thread === thread.id && prev.message ? await thread.messages.fetch(prev.message).catch((err) => { if (err.code === 10008) return null; throw err; }) : null;
     if (msg) msg = await msg.edit({ ...payload, attachments: [] });
     else {
-      // i vantaggi di prima (grafiche vecchie) lasciano il posto a quelli nuovi
+      // i messaggi vecchi del bot lasciano il posto a quelli nuovi; quelli degli altri non si toccano
       const old = await thread.messages.fetch({ limit: 50 }).catch(() => null);
-      for (const m of old?.values() ?? []) if (!m.system) await m.delete().catch(() => {});
+      for (const m of old?.values() ?? []) if (!m.system && m.author?.id === guild.client.user.id) await m.delete().catch(() => {});
       msg = await thread.send(payload);
     }
     await backToTop(`perks-${key}`, thread, [msg.id]).catch(() => {});

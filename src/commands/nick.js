@@ -15,9 +15,9 @@ export default {
     const name = interaction.options.getString('nome')?.trim().replace(/\s+/g, ' ') || null;
     if (name && /@(everyone|here)|<[@#]/i.test(name)) return fail(interaction, 'Nel nickname non si possono mettere menzioni.');
     if (!member.manageable) return fail(interaction, 'Non posso cambiare il tuo nickname: il tuo ruolo è più in alto di quello del bot.');
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     await member.setNickname(name, 'Shop: /nick');
-    return interaction.reply({
-      flags: MessageFlags.Ephemeral,
+    return interaction.editReply({
       embeds: [new EmbedBuilder().setColor(0x5a63e1).setDescription(name ? `${e.verificato} Ora ti chiami **${name}**.` : `${e.verificato} Nickname tolto: torni al tuo nome.`)],
     });
   },

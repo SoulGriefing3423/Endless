@@ -1,6 +1,6 @@
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { get } from '../lib/db.js';
-import { checkHierarchy, quarantine, unquarantine } from '../lib/security.js';
+import { checkHierarchy, quarantine, quarantineRole, unquarantine } from '../lib/security.js';
 import { fail, ok } from '../lib/commandUtils.js';
 
 export default {
@@ -34,6 +34,7 @@ export default {
       }
     }
     const saved = await get('SELECT 1 FROM quarantine WHERE user_id = ?', member.id);
+    if (!saved && !member.roles.cache.has(quarantineRole(interaction.guild)?.id)) return fail(interaction, 'Questa persona non è in quarantena.');
     await unquarantine(member, interaction.user, 'Quarantena rimossa dallo staff');
     return ok(interaction, `${member} è uscito dalla quarantena${saved ? ' e ha riavuto i suoi ruoli' : ''}.`);
   },

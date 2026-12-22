@@ -21,9 +21,9 @@ export default {
       });
     }
     if (action === 'me') {
-      const member = guild && await guild.members.fetch(interaction.user.id).catch(() => null);
-      if (!member) return interaction.reply({ content: `${e.attenzione} Non ti trovo nel server.`, flags: MessageFlags.Ephemeral });
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const member = guild && await guild.members.fetch(interaction.user.id).catch(() => null);
+      if (!member) return interaction.editReply({ content: `${e.attenzione} Non ti trovo nel server.` });
       // il link al sito è personale e vale 10 minuti: solo nella scheda che vedi tu
       const { createLoginLink } = await import('../dashboard/server.js');
       const site = createLoginLink(interaction.user.id);

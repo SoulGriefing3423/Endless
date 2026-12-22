@@ -6,6 +6,7 @@ export default {
   prefix: 'classifica',
   async execute(interaction, [action]) {
     if (action !== 'me') return;
-    await interaction.reply({ ...(await weekBoard(interaction)), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await interaction.editReply({ ...(await weekBoard(interaction)), allowedMentions: { parse: [] } });
   },
 };

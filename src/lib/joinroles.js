@@ -3,12 +3,11 @@
 //   Server, Profile e 🎐・Member). I nomi si confrontano senza spazi invisibili ed emoji.
 // - Chi esce: si salvano i suoi ruoli; se rientra li ritrova (tranne quelli con
 //   permessi da staff/amministratore, per sicurezza, e quelli gestiti da Discord o dai bot).
-import { PermissionFlagsBits as P } from 'discord.js';
 import { all, get, loadFile, run, saveFile } from './db.js';
 import { getSettings } from './settings.js';
 import { getJail, jailRole } from './jail.js';
 import { quarantineRole } from './security.js';
-import { ensureMembers } from './roles.js';
+import { ensureMembers, safeRole } from './roles.js';
 
 // In prigione o in quarantena niente ruoli in più: un permesso di un ruolo
 // potrebbe scavalcare il blocco.
@@ -29,7 +28,6 @@ export async function requarantine(member) {
 
 const cfg = () => getSettings('joinRoles');
 const plain = (n) => String(n).normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g, '');
-const DANGER = [P.Administrator, P.ManageGuild, P.ManageRoles, P.ManageChannels, P.BanMembers, P.KickMembers, P.ModerateMembers, P.ManageWebhooks, P.ManageMessages, P.MentionEveryone];
 
 export function baseRoles(guild) {
   const out = [];
@@ -40,8 +38,6 @@ export function baseRoles(guild) {
   }
   return out;
 }
-
-const safe = (guild, role) => role && role.id !== guild.id && !role.managed && role.editable && !DANGER.some((p) => role.permissions.has(p));
 
 // Esce: si ricordano i ruoli.
 export async function rememberRoles(member) {
@@ -67,7 +63,7 @@ export async function giveJoinRoles(member, reason = 'Ruoli di chi entra') {
     for (const id of saved?.roles ?? []) {
       if (never.has(id)) continue; // il ruolo della prigione lo mette solo la prigione
       const r = guild.roles.cache.get(id);
-      if (safe(guild, r) && !member.roles.cache.has(id) && !add.has(id)) { add.set(id, r); restored++; }
+      if (safeRole(guild, r) && !member.roles.cache.has(id) && !add.has(id)) { add.set(id, r); restored++; }
     }
   }
   if (!add.size) return { added: 0, restored: 0 };

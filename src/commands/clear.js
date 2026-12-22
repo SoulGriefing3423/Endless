@@ -15,6 +15,7 @@ export default {
     const user = interaction.options.getUser('utente');
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     let messages = await interaction.channel.messages.fetch({ limit: 100 });
+    messages = messages.filter((m) => !m.pinned); // i messaggi fissati restano
     if (user) messages = messages.filter((m) => m.author.id === user.id);
     const deleted = await interaction.channel.bulkDelete([...messages.values()].slice(0, amount), true).catch(() => null);
     if (!deleted) return fail(interaction, 'Non sono riuscito a eliminare i messaggi.');

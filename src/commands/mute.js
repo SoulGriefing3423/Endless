@@ -29,6 +29,7 @@ export default {
     if (!member) return fail(interaction, 'Questo utente non è nel server.');
     const problem = checkHierarchy(interaction.guild, interaction.member, member);
     if (problem) return fail(interaction, problem);
+    if (interaction.options.getSubcommand() === 'aggiungi' && !member.moderatable) return fail(interaction, 'Non posso mutare questa persona: ha un ruolo da amministratore o più alto del mio.');
     const rule = interaction.options.getSubcommand() === 'aggiungi' ? getRule(interaction.options.getString('regola') ?? '') : null;
     const reason = interaction.options.getString('motivo') ?? rule?.title ?? 'Nessun motivo indicato';
     const sub = interaction.options.getSubcommand();

@@ -9,6 +9,7 @@ export default {
     .addUserOption((o) => o.setName('utente').setDescription('Di chi vuoi vedere le stelle')),
   async execute(interaction) {
     const user = interaction.options.getUser('utente') ?? interaction.user;
+    await interaction.deferReply();
     const w = await wallet(user.id);
     const days = getSettings('economy').streakDays;
     const claimed = w.daily_day === romeDay();
@@ -22,6 +23,6 @@ export default {
       dots,
       claimed ? `-# Giornaliero già preso oggi` : `-# Il giornaliero di oggi è ancora da prendere: /giornaliero`,
     ];
-    await interaction.reply({ embeds: [tag(new EmbedBuilder(), 'stelle').setColor(0xffdc73).setThumbnail(user.displayAvatarURL({ size: 256 })).setDescription(lines.join('\n'))] });
+    await interaction.editReply({ embeds: [tag(new EmbedBuilder(), 'stelle').setColor(0xffdc73).setThumbnail(user.displayAvatarURL({ size: 256 })).setDescription(lines.join('\n'))] });
   },
 };

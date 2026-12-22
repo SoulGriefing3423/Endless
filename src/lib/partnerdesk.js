@@ -319,7 +319,7 @@ export function onDeskJoin(member) {
       const row = await getPartner(w.row);
       const channel = guild.channels.cache.get(w.channel);
       if (!row || row.status !== 'pending' || !channel) continue;
-      const manager = await guild.members.fetch(w.manager).catch(() => null) ?? await guild.client.users.fetch(w.manager);
+      const manager = await guild.members.fetch(w.manager).catch(() => null) ?? await guild.client.users.fetch(w.manager).catch(() => ({ id: w.manager, toString: () => `<@${w.manager}>` }));
       const msg = await channel.messages.fetch(w.message).catch(() => null);
       try {
         const res = await publishWith(guild, row, manager, member.id, { channel, sourceId: w.source, edit: msg ? (p) => msg.edit(p) : null });

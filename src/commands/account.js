@@ -8,7 +8,7 @@ export default {
     .addUserOption((o) => o.setName('utente').setDescription('Di chi vuoi vedere la scheda (di base la tua)')),
   async execute(interaction) {
     const user = interaction.options.getUser('utente') ?? interaction.user;
-    const member = await interaction.guild.members.fetch(user.id).catch(() => null);
+    const member = interaction.options.getMember('utente') ?? (user.id === interaction.user.id ? interaction.member : null);
     if (!member) return interaction.reply({ content: `${e.attenzione} ${user} non è nel server.`, flags: MessageFlags.Ephemeral });
     if (member.user.bot) return interaction.reply({ content: `${e.attenzione} I bot non hanno una scheda.`, flags: MessageFlags.Ephemeral });
     const own = user.id === interaction.user.id;

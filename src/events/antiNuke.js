@@ -1,6 +1,7 @@
 import { AuditLogEvent, Events, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import { getSettings } from '../lib/settings.js';
 import { isWhitelisted, quarantine, recordAction, sendLog } from '../lib/security.js';
+import { changeRoles } from '../lib/roles.js';
 import { e } from '../lib/theme.js';
 
 // Azioni contate: tipo nel registro attività → chiave della soglia.
@@ -90,7 +91,7 @@ export default {
       const admin = addedRoles.map((r) => guild.roles.cache.get(r.id)).filter((r) => r?.permissions.has(PermissionFlagsBits.Administrator));
       if (!admin.length) return;
       const target = await guild.members.fetch(entry.targetId).catch(() => null);
-      if (target) await target.roles.remove(admin, 'Anti-nuke: ruolo amministratore non autorizzato').catch(() => {});
+      if (target) await changeRoles(target, { remove: admin }, 'Anti-nuke: ruolo amministratore non autorizzato').catch(() => {});
       return punish(guild, entry.executorId, `ha dato un ruolo amministratore a <@${entry.targetId}>`);
     }
 

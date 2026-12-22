@@ -27,6 +27,7 @@ import { jailChannel } from './jail.js';
 import { fmtMs } from './rules.js';
 import { backToTop } from './backtotop.js';
 import { seasonTag } from './season.js';
+import { oneAtATime } from './lock.js';
 
 const LAYOUT = 'v3';
 const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
@@ -87,7 +88,7 @@ export const typeOf = (key) => TYPES[key] ?? TYPES.supporto;
 
 export function staffRoles(guild, type = null) {
   const s = getSettings('tickets');
-  const ids = s.staffRoles.length ? s.staffRoles : guild.roles.cache.filter((r) => /staffer/i.test(r.name)).map((r) => r.id);
+  const ids = s.staffRoles.length ? [...s.staffRoles] : guild.roles.cache.filter((r) => /staffer/i.test(r.name)).map((r) => r.id);
   if (type && TYPES[type]?.partner) ids.push(...partnerManagerRoles(guild));
   return [...new Set(ids)].filter((id) => guild.roles.cache.has(id));
 }
@@ -197,15 +198,16 @@ function statusLine(row) {
 export async function openingPayload(guild, row, { extra = null } = {}) {
   const t = typeOf(row.type);
   const answers = answersOf(row);
+  const intro = [
+    `## ${e[t.icon]} Ticket #${row.number} · ${t.name}`,
+    t.partner
+      ? `Ciao <@${row.user_id}>, grazie per la richiesta. Qui sotto trovi la nostra descrizione da pubblicare da voi: intanto il bot controlla il vostro invito e poi arriva un Partner Manager.`
+      : t.intro ? `Ciao <@${row.user_id}>, ${t.intro}`
+        : `Ciao <@${row.user_id}>, grazie per averci scritto. Lo staff ti risponde qui: intanto puoi aggiungere dettagli o immagini.`,
+  ].join('\n');
   const container = new ContainerBuilder().setAccentColor(t.color)
     .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://banner-${t.topic}.png`)))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent([
-      `## ${e[t.icon]} Ticket #${row.number} · ${t.name}`,
-      t.partner
-        ? `Ciao <@${row.user_id}>, grazie per la richiesta. Qui sotto trovi la nostra descrizione da pubblicare da voi: intanto il bot controlla il vostro invito e poi arriva un Partner Manager.`
-        : t.intro ? `Ciao <@${row.user_id}>, ${t.intro}`
-          : `Ciao <@${row.user_id}>, grazie per averci scritto. Lo staff ti risponde qui: intanto puoi aggiungere dettagli o immagini.`,
-    ].join('\n')))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(intro))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
 
   const lines = [`### ${e.appunti} Le tue risposte`];
@@ -214,11 +216,17 @@ export async function openingPayload(guild, row, { extra = null } = {}) {
     if (!v) continue;
     lines.push(`**${q.label}**`, quote(q.id === 'descrizione' && v.length > 400 ? `${v.slice(0, 400)}…` : v));
   }
-  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n').slice(0, 3800)));
+  const pings = getSettings('tickets').pingOnOpen ? pingRoles(guild, row.type) : [];
+  const head = [`<@${row.user_id}>`, ...pings.map((id) => `<@&${id}>`)].join(' ');
+  const status = `-# ${statusLine(row)} · aperto ${ts(row.created_at)}`;
+  // Discord conta tutti i testi del messaggio insieme (4000): alle risposte resta il posto che avanza
+  const room = 3950 - [intro, extra ?? '', status, head].join('').length;
+  const text = lines.join('\n');
+  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(text.length > room ? `${text.slice(0, room - 1)}…` : text));
   if (extra) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(extra));
 
   container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${statusLine(row)} · aperto ${ts(row.created_at)}`))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(status))
     .addActionRowComponents(new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`ticket:claim:${row.id}`).setLabel(row.claimed_by ? 'Passa a me' : 'Prendi in carico').setStyle(ButtonStyle.Secondary).setEmoji(e.scudo),
       new ButtonBuilder().setCustomId(`ticket:call:${row.id}`).setLabel('Chiama lo staff').setStyle(ButtonStyle.Secondary).setEmoji(e.campanella),
@@ -226,8 +234,6 @@ export async function openingPayload(guild, row, { extra = null } = {}) {
       new ButtonBuilder().setCustomId(`ticket:switchpick:${row.id}`).setLabel('Cambia tipo').setStyle(ButtonStyle.Secondary).setEmoji('🔀'),
     ));
 
-  const pings = getSettings('tickets').pingOnOpen ? pingRoles(guild, row.type) : [];
-  const head = [`<@${row.user_id}>`, ...pings.map((id) => `<@&${id}>`)].join(' ');
   return {
     flags: MessageFlags.IsComponentsV2,
     components: [new TextDisplayBuilder().setContent(head), container],
@@ -264,7 +270,10 @@ export async function refreshOpening(guild, row) {
 
 // ─── Aprire ───────────────────────────────────────────────────────────────
 
-export async function openTicket(member, type, answers) {
+// Un modulo alla volta: due invii insieme non aprono due ticket uguali.
+export const openTicket = (member, type, answers) => oneAtATime(`ticket:${member.id}:${type}`, () => openNow(member, type, answers),
+  () => { throw Object.assign(new Error('in corso'), { userMessage: 'Sto già aprendo il tuo ticket: aspetta un attimo.' }); });
+async function openNow(member, type, answers) {
   const guild = member.guild;
   const t = typeOf(type);
   const existing = await get("SELECT * FROM tickets WHERE user_id = ? AND type = ? AND status = 'open'", member.id, type);
@@ -506,7 +515,12 @@ export async function closeTicket(guild, row, { by = null, reason = null } = {})
   if (channel) await channel.send({ content: `${e.lucchetto} Ticket chiuso${by ? ` da <@${by}>` : ''}. Il canale si elimina tra pochi secondi.`, allowedMentions: { parse: [] } }).catch(() => {});
 
   // trascrizione
-  const messages = channel ? await fetchAll(channel).catch(() => []) : [];
+  const messages = channel ? await fetchAll(channel).catch(() => fetchAll(channel)).catch(() => null) : [];
+  if (!messages) { // senza trascrizione il canale non si tocca: il ticket torna aperto
+    await run("UPDATE tickets SET status = 'open', closed_at = NULL, closed_by = NULL, close_reason = NULL WHERE id = ?", row.id);
+    openChannels.set(row.channel_id, row.id);
+    throw Object.assign(new Error('trascrizione non riuscita'), { userMessage: 'Non riesco a salvare la trascrizione, quindi il ticket resta aperto. Riprova tra poco.' });
+  }
   const user = await guild.client.users.fetch(row.user_id).catch(() => null);
   const html = transcriptHtml({
     guild,
@@ -560,7 +574,7 @@ export async function closeTicket(guild, row, { by = null, reason = null } = {})
 export async function rate(client, guildId, row, userId, n) {
   if (row.user_id !== userId) return 'not-yours';
   if (row.rating) return 'already';
-  await run('UPDATE tickets SET rating = ? WHERE id = ?', n, row.id);
+  if (!(await run('UPDATE tickets SET rating = ? WHERE id = ? AND rating IS NULL RETURNING id', n, row.id))) return 'already';
   const [chId, msgId] = (row.log_message_id ?? '').split('/');
   const guild = client.guilds.cache.get(guildId);
   const msg = chId && guild ? await guild.channels.cache.get(chId)?.messages.fetch(msgId).catch(() => null) : null;
@@ -574,9 +588,28 @@ export async function rate(client, guildId, row, userId, n) {
 // ─── Promemoria e chiusura automatica ────────────────────────────────────
 // Lo staff ha scritto e l'utente non risponde: dopo remindHours un
 // promemoria, dopo closeHours il ticket si chiude da solo.
+// Ticket chiusi a metà perché il bot si è riavviato proprio in quel momento:
+// con la trascrizione salvata si elimina il canale, senza si riapre il ticket.
+export async function finishClosings(guild) {
+  const now = Date.now();
+  let n = 0;
+  for (const row of await all("SELECT * FROM tickets WHERE status = 'closed' AND closed_at > ? AND closed_at < ?", now - 24 * HOUR, now - 2 * 60_000)) {
+    const channel = guild.channels.cache.get(row.channel_id);
+    if (!channel) continue;
+    if (row.transcript) await channel.delete(`Ticket #${row.number} chiuso`).catch((err) => console.error('Ticket (canale rimasto):', err.message));
+    else {
+      await run("UPDATE tickets SET status = 'open', closed_at = NULL, closed_by = NULL, close_reason = NULL WHERE id = ?", row.id);
+      openChannels.set(row.channel_id, row.id);
+    }
+    n++;
+  }
+  return n;
+}
+
 export async function checkInactive(guild) {
   const s = getSettings('tickets');
   const now = Date.now();
+  await finishClosings(guild).catch((err) => console.error('Ticket (chiusure a metà):', err.message));
   for (const row of await all("SELECT * FROM tickets WHERE status = 'open'")) {
     const channel = guild.channels.cache.get(row.channel_id);
     if (!channel) { await run("UPDATE tickets SET status = 'closed', closed_at = ?, close_reason = ? WHERE id = ?", now, 'Canale eliminato', row.id); openChannels.delete(row.channel_id); continue; }
@@ -590,7 +623,7 @@ export async function checkInactive(guild) {
         allowedMentions: { users: [row.user_id] },
       }).catch(() => {});
     } else if (row.reminded && quiet >= s.closeHours * HOUR) {
-      await closeTicket(guild, row, { reason: `Chiuso da solo: nessuna risposta in ${s.closeHours} ore` });
+      await closeTicket(guild, row, { reason: `Chiuso da solo: nessuna risposta in ${s.closeHours} ore` }).catch((err) => console.error(`Ticket #${row.number}:`, err.message));
     }
   }
 }

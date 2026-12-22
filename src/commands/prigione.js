@@ -1,7 +1,7 @@
 import { ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { appealChannel, durationText, listJail, setupJail } from '../lib/jail.js';
 import { updateSettings } from '../lib/settings.js';
-import { fail, ok } from '../lib/commandUtils.js';
+import { fail, fit, ok } from '../lib/commandUtils.js';
 import { embed, e } from '../lib/theme.js';
 import { tag } from '../lib/banners.js';
 
@@ -21,9 +21,9 @@ export default {
 
     if (sub === 'lista') {
       const rows = await listJail();
-      const lines = rows.slice(0, 25).map((r) => `・ <@${r.user_id}> ・ ${durationText(r)}\n${e.reply} ${r.reason ?? 'Nessun motivo'}${r.appeal_status === 'pending' ? ` ・ ${e.busta} appello in attesa` : ''}`);
+      const lines = rows.map((r) => `・ <@${r.user_id}> ・ ${durationText(r)}\n${e.reply} ${r.reason ?? 'Nessun motivo'}${r.appeal_status === 'pending' ? ` ・ ${e.busta} appello in attesa` : ''}`);
       return interaction.reply({
-        embeds: [tag(embed(), 'prigione').setDescription(`# ${e.lucchetto} **Prigione**\n${e.reply} ${rows.length} detenut${rows.length === 1 ? 'o/a' : 'i'}\n\n${lines.join('\n') || '*Vuota, tutti bravi!*'}`)],
+        embeds: [tag(embed(), 'prigione').setDescription(`# ${e.lucchetto} **Prigione**\n${e.reply} ${rows.length} detenut${rows.length === 1 ? 'o/a' : 'i'}\n\n${fit(lines) || '*Vuota, tutti bravi!*'}`)],
         flags: MessageFlags.Ephemeral,
       });
     }

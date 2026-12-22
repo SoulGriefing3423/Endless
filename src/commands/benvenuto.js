@@ -2,6 +2,7 @@ import { ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } f
 import { getSettings, updateSettings } from '../lib/settings.js';
 import { captureTemplate, joinLogChannel, welcomeChannel, welcomeMessage } from '../lib/welcome.js';
 import { fail, ok } from '../lib/commandUtils.js';
+import { safeRole } from '../lib/roles.js';
 import { e } from '../lib/theme.js';
 
 const onOff = (v) => (v ? '✅ attivo' : '❌ spento');
@@ -50,6 +51,8 @@ export default {
       const role = interaction.options.getRole('ruolo', true);
       const add = interaction.options.getString('azione', true) === 'add';
       if (add && (role.managed || !role.editable)) return fail(interaction, 'Non posso dare questo ruolo: è gestito da un bot o sta sopra il ruolo del bot.');
+      if (add && !safeRole(guild, role)) return fail(interaction, 'Questo ruolo ha permessi da staff: non si può dare in automatico a chiunque entra.');
+      if (add && guild.ownerId !== interaction.user.id && role.comparePositionTo(interaction.member.roles.highest) >= 0) return fail(interaction, 'Puoi scegliere solo ruoli più bassi del tuo.');
       updateSettings('welcome', (v) => {
         v.autoRoles = v.autoRoles.filter((id) => id !== role.id);
         if (add) v.autoRoles.push(role.id);

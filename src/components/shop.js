@@ -45,12 +45,13 @@ export default {
 
     // 2a. Conferma con le stelle: se nel frattempo il prezzo è cambiato, si richiede
     if (action === 'ok') {
+      await i.deferUpdate(); // l'acquisto può metterci qualche secondo
       const p = priceFor(i.member, key);
-      if (p.error) return i.update({ embeds: [card(0xe4293e, `${e.attenzione} ${p.error}`)], components: [] });
-      if (String(p.price) !== price) return i.update({ embeds: [card(0xe4293e, `${e.attenzione} Il prezzo è cambiato: premi di nuovo "Acquista ora!".`)], components: [] });
+      if (p.error) return i.editReply({ embeds: [card(0xe4293e, `${e.attenzione} ${p.error}`)], components: [] });
+      if (String(p.price) !== price) return i.editReply({ embeds: [card(0xe4293e, `${e.attenzione} Il prezzo è cambiato: premi di nuovo "Acquista ora!".`)], components: [] });
       const r = await buy(i.member, key, { test: isTester(i.member) });
-      if (r.error) return i.update({ embeds: [card(0xe4293e, `${e.attenzione} ${r.error}`)], components: [] });
-      return i.update({
+      if (r.error) return i.editReply({ embeds: [card(0xe4293e, `${e.attenzione} ${r.error}`)], components: [] });
+      return i.editReply({
         embeds: [card(0x21b35a, [
           `### ${e.verificato} Ora sei ${t.name}!`,
           r.test ? '-# Modalità test: nessuna stella tolta e nessun ruolo dato.' : `Il ruolo è già nel tuo profilo. Ti restano **${fmt(r.balance)}** stelle.`,

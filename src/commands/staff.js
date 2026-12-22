@@ -2,7 +2,7 @@
 import { AttachmentBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { addBonus, isStaff, pointsOf, rankOf, staffBoard, staffCard } from '../lib/stafflevels.js';
 import { canDecide } from '../lib/applications.js';
-import { fail } from '../lib/commandUtils.js';
+import { fail, fit } from '../lib/commandUtils.js';
 
 const fmt = (n) => Number(n).toLocaleString('it-IT');
 
@@ -34,7 +34,7 @@ export default {
       if (!rows.length) return interaction.editReply('Ancora nessun punto.');
       const medal = ['🥇', '🥈', '🥉'];
       const lines = rows.map((r, n) => `${medal[n] ?? `**${n + 1}.**`} ${r.member} · livello **${r.level}** · ${fmt(r.total)} punti${rankOf(r.member).current ? ` · ${rankOf(r.member).current.name}` : ''}`);
-      return interaction.editReply({ content: `📊 **Classifica staff**\n${lines.join('\n')}`, allowedMentions: { parse: [] } });
+      return interaction.editReply({ content: `📊 **Classifica staff**\n${fit(lines, 1900)}`, allowedMentions: { parse: [] } });
     }
 
     if (sub === 'bonus') {

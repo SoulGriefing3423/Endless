@@ -76,6 +76,13 @@ async function remember(row) {
   await run('INSERT INTO temp_voice (channel_id, owner_id, hub_id, panel_id, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (channel_id) DO UPDATE SET owner_id = ?, panel_id = ?',
     row.channel_id, row.owner_id, row.hub_id, row.panel_id ?? null, Date.now(), row.owner_id, row.panel_id ?? null);
 }
+// Elimina la vocale e la dimentica, ma solo se è sparita davvero: sennò ci si riprova dopo.
+async function drop(channel, why) {
+  const gone = await channel.delete(why).then(() => true, (err) => err.code === 10003);
+  if (gone) await forget(channel.id);
+  else console.error(`Vocale temporanea ${channel.id} non eliminata`);
+  return gone;
+}
 async function forget(channelId) {
   rows.delete(channelId);
   await run('DELETE FROM temp_voice WHERE channel_id = ?', channelId);
@@ -149,7 +156,7 @@ async function createFor(member, hub) {
     });
     await remember({ channel_id: channel.id, owner_id: member.id, hub_id: hub.id, panel_id: null });
     const moved = await member.voice.setChannel(channel, 'Vocale temporanea').then(() => true).catch(() => false);
-    if (!moved || !channel.members.size) { await channel.delete('Il proprietario è uscito subito').catch(() => {}); await forget(channel.id); return { gone: true }; }
+    if (!moved || !channel.members.size) { await drop(channel, 'Il proprietario è uscito subito'); return { gone: true }; }
     await refreshPanel(channel);
     return { created: channel };
   } finally { busy.delete(member.id); }
@@ -158,8 +165,7 @@ async function createFor(member, hub) {
 async function cleanup(channel) {
   if (!channel || !rows.has(channel.id)) return;
   if (channel.members.filter((m) => !m.user.bot).size) return;
-  await channel.delete('Vocale temporanea vuota').catch(() => {});
-  await forget(channel.id);
+  await drop(channel, 'Vocale temporanea vuota');
 }
 
 export async function onVoiceUpdate(oldState, newState) {

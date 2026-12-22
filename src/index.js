@@ -14,7 +14,7 @@ await loadSettings();
 // impedirebbe il login, quindi prima si controlla.
 async function presenceAllowed() {
   try {
-    const res = await fetch('https://discord.com/api/v10/applications/@me', { headers: { Authorization: `Bot ${config.token}` } });
+    const res = await fetch('https://discord.com/api/v10/applications/@me', { headers: { Authorization: `Bot ${config.token}` }, signal: AbortSignal.timeout(10_000) });
     if (!res.ok) return false;
     const { flags = 0 } = await res.json();
     return Boolean(flags & ((1 << 12) | (1 << 13))); // GATEWAY_PRESENCE o GATEWAY_PRESENCE_LIMITED

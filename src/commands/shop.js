@@ -3,7 +3,7 @@ import { DEFAULTS } from '../lib/settings.js';
 import { fmt, grantTier, itemOf, publishShop, purchases } from '../lib/shop.js';
 import { paypalOrders, paypalReady } from '../lib/paypal.js';
 import { run } from '../lib/db.js';
-import { fail, ok } from '../lib/commandUtils.js';
+import { fail, fit, ok } from '../lib/commandUtils.js';
 
 const STATES = { paid: 'pagato ma grado non dato', check: 'da controllare', pending: 'PayPal in attesa', capturing: 'in conferma', done: 'fatto' };
 
@@ -21,17 +21,19 @@ export default {
     if (!i.member.permissions.has(PermissionFlagsBits.ManageGuild)) return fail(i, 'Questo comando è per lo staff.');
     const sub = i.options.getSubcommand();
     if (sub === 'acquisti') {
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
       const rows = await purchases(15);
       const lines = rows.map((r) => `<@${r.user_id}> · **${itemOf(r.item)?.name ?? r.item}** · ${Number(r.price) ? `${fmt(r.price)} stelle` : 'PayPal'} · <t:${Math.floor(r.created_at / 1000)}:R>`);
       const todo = (await paypalOrders(30)).filter((o) => o.status !== 'done');
-      if (todo.length) {
-        lines.push('', '**PayPal da sistemare**');
-        for (const o of todo) lines.push(`<@${o.user_id}> · **${itemOf(o.item)?.name ?? o.item}** · ${o.amount} € · ${STATES[o.status] ?? o.status}${o.error ? ` (${o.error})` : ''} · ordine \`${o.id}\``);
-      }
-      lines.push('', `-# PayPal: ${paypalReady() ? `attivo (${String(process.env.PAYPAL_MODE ?? '').toLowerCase() === 'live' ? 'pagamenti veri' : 'modalità prova'})` : 'non attivo (mancano le chiavi su Render)'}`);
-      return i.reply({ flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] }, content: rows.length || todo.length ? lines.join('\n') : `Nessun acquisto ancora.\n${lines.at(-1)}` });
+      const pay = todo.map((o) => `<@${o.user_id}> · **${itemOf(o.item)?.name ?? o.item}** · ${o.amount} € · ${STATES[o.status] ?? o.status}${o.error ? ` (${o.error})` : ''} · ordine \`${o.id}\``);
+      const state = `-# PayPal: ${paypalReady() ? `attivo (${String(process.env.PAYPAL_MODE ?? '').toLowerCase() === 'live' ? 'pagamenti veri' : 'modalità prova'})` : 'non attivo (mancano le chiavi su Render)'}`;
+      // i pagamenti da sistemare contano di più: il loro posto viene prima
+      const orders = pay.length ? `**PayPal da sistemare**\n${fit(pay, 1100)}` : '';
+      const list = rows.length ? fit(lines, 1900 - orders.length - state.length) : orders ? '' : 'Nessun acquisto ancora.';
+      return i.editReply({ allowedMentions: { parse: [] }, content: [list, orders, state].filter(Boolean).join('\n\n') });
     }
     if (sub === 'dai') {
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
       const member = await i.guild.members.fetch(i.options.getUser('utente').id).catch(() => null);
       if (!member) return fail(i, 'Questa persona non è nel server.');
       const key = i.options.getString('grado');

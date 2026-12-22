@@ -2,10 +2,11 @@ import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType,
   MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, PermissionFlagsBits,
 } from 'discord.js';
-import { banCard, verticalCover, verticalInfo } from './cards.js';
+import { banCard, drawAll, verticalCover, verticalInfo } from './cards.js';
 import { getRule } from './rules.js';
 import { createHash } from 'node:crypto';
 import { get, all, run, loadFile, saveFile } from './db.js';
+import { memberOrGone } from './roles.js';
 import { getSettings, updateSettings } from './settings.js';
 import { recordAction } from './security.js';
 import { e } from './theme.js';
@@ -81,13 +82,13 @@ export async function jailCard(row, user, client) {
 const PANEL_FILE = 'prigione-v5.png';
 const RED = ['#ff6b8a', '#d9346a'];
 
-export async function jailPanel(guild) {
-  const [cover, info] = await Promise.all([
-    verticalCover({
+export async function jailPanel(guild, { draw = true } = {}) {
+  const spec = {
+    cover: {
       logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Prigione', icon: 'hammer', colors: RED,
       lines: ['Hai infranto il regolamento.', 'Qui trovi il tuo ban e puoi fare appello.'],
-    }),
-    verticalInfo({
+    },
+    info: {
       colors: RED, heading: 'COSA PUOI FARE',
       rows: [
         { icon: 'clock', colors: ['#6f7bff', '#4752e0'], title: 'Il mio ban', text: 'La regola infranta e quanto manca. Lo vedi solo tu.' },
@@ -96,8 +97,9 @@ export async function jailPanel(guild) {
       ],
       stepsHeading: 'COME SI ESCE',
       steps: ['Finisce il timer', 'Esci da solo/a', 'Riavrai i ruoli'],
-    }),
-  ]);
+    },
+  };
+  const [cover, info] = await drawAll(draw, () => [verticalCover(spec.cover), verticalInfo(spec.info)], 2);
   const buttons = [
     new ButtonBuilder().setCustomId('jail:info').setLabel('Il mio ban').setStyle(ButtonStyle.Primary).setEmoji('📋'),
     new ButtonBuilder().setCustomId('jail:appeal').setLabel('Fai appello').setStyle(ButtonStyle.Secondary).setEmoji('✉️'),
@@ -106,13 +108,14 @@ export async function jailPanel(guild) {
   ];
   const gallery = (name) => new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(`attachment://${name}`));
   const components = [gallery(PANEL_FILE), gallery('prigione-info.png'), new ActionRowBuilder().addComponents(...buttons)];
+  const { logo, ...stable } = spec.cover;
   return {
     components,
     files: [new AttachmentBuilder(cover, { name: PANEL_FILE }), new AttachmentBuilder(info, { name: 'prigione-info.png' })],
     flags: MessageFlags.IsComponentsV2,
     // Il logo del server resta fuori: se Discord è lento a darlo, l'immagine
     // cambierebbe e il pannello verrebbe ripubblicato a ogni riavvio.
-    version: createHash('sha1').update(seasonTag()).update(PANEL_FILE).update(info).update(JSON.stringify(components.map((c) => c.toJSON()))).digest('hex'),
+    version: createHash('sha1').update(seasonTag()).update(PANEL_FILE).update(JSON.stringify([stable, spec.info, components.map((c) => c.toJSON())])).digest('hex'),
   };
 }
 
@@ -157,10 +160,10 @@ export async function jail(member, { reason, duration, mod, rule = null }) {
 }
 
 export async function release(guild, userId, { mod = null, reason = 'Fine della pena' } = {}) {
+  const member = await memberOrGone(guild, userId); // se Discord non risponde ci si ferma qui, prima di toccare la prigione
   // chi toglie la riga libera la persona: timer e comando insieme non lo fanno due volte
   const row = await run('DELETE FROM jail WHERE user_id = ? RETURNING *', userId);
   if (!row) return false;
-  const member = await guild.members.fetch(userId).catch(() => null);
   if (!member) { await keepRoles(userId, JSON.parse(row.roles)); return true; } // non è nel server: al rientro è libero e ritrova i ruoli
   const role = jailRole(guild);
   const restore = JSON.parse(row.roles).filter((id) => guild.roles.cache.get(id)?.editable);
@@ -240,11 +243,14 @@ export async function setupJail(guild) {
   // Pannello: se è già quello giusto non lo tocchiamo; se è cambiato lo
   // modifichiamo sul posto (niente messaggio cancellato e rimandato).
   const old = cfg().panelMessageId ? await channel.messages.fetch(cfg().panelMessageId).catch(() => null) : null;
-  const { version, ...payload } = await jailPanel(guild);
+  const { version } = await jailPanel(guild, { draw: false }); // le immagini si disegnano solo se il pannello è cambiato
   const meta = JSON.parse((await loadFile('meta/jail-panel'))?.toString() ?? 'null');
   let panel = old;
   const current = old && (meta ? meta.version === version : showsPanel(old));
-  if (!current) panel = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
+  if (!current) {
+    const { version: _, ...payload } = await jailPanel(guild);
+    panel = old ? await old.edit({ ...payload, attachments: [] }) : await channel.send(payload);
+  }
   if (meta?.version !== version) await saveFile('meta/jail-panel', Buffer.from(JSON.stringify({ version })));
   updateSettings('jail', (v) => { v.panelMessageId = panel.id; v.role = role.id; v.channel = channel.id; });
   await backToTop('prigione', channel, [panel.id]).catch(() => {});

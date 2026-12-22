@@ -4,7 +4,7 @@ import { get, run, saveFile, loadFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { isConfined } from './joinroles.js';
-import { changeRoles } from './roles.js';
+import { changeRoles, safeRole } from './roles.js';
 import { inLine } from './lock.js';
 
 const cfg = () => getSettings('welcome');
@@ -47,7 +47,7 @@ async function welcomeFile(name) {
 }
 
 async function download(url, name) {
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`download ${res.status}`);
   const data = Buffer.from(await res.arrayBuffer());
   await saveFile(`welcome/${name}`, data);
@@ -230,13 +230,22 @@ export function rememberInvite(invite) {
 }
 export const forgetInvite = (invite) => inviteUses.delete(invite.code);
 
-async function findInviter(guild) {
+// Uno alla volta: se due persone entrano insieme, la prima legge gli usi nuovi di
+// tutte e due. Quello che avanza resta da parte qualche secondo per la seconda.
+let spare = [];
+const findInviter = (guild) => inLine('inviti', () => findNow(guild));
+async function findNow(guild) {
   const before = new Map(inviteUses);
   const oldVanity = vanityUses;
   await cacheInvites(guild);
+  spare = spare.filter((x) => Date.now() - x.at < 10_000);
   for (const [code, now] of inviteUses) {
-    if (now.uses > (before.get(code)?.uses ?? 0)) return { code, inviterId: now.inviterId };
+    const old = before.get(code);
+    const more = Math.min(old ? now.uses - old.uses : now.uses ? 1 : 0, 20);
+    for (let k = 0; k < more; k++) spare.push({ code, inviterId: now.inviterId, at: Date.now() });
   }
+  const hit = spare.shift();
+  if (hit) return { code: hit.code, inviterId: hit.inviterId };
   // Inviti a uso singolo spariscono appena usati.
   for (const [code, old] of before) {
     if (!inviteUses.has(code)) return { code, inviterId: old.inviterId, guessed: true };
@@ -282,7 +291,7 @@ export async function onJoin(member, { skipWelcome = false } = {}) {
 
   if (member.user.bot || skipWelcome || !s.enabled) return;
 
-  const roles = s.autoRoles.map((id) => guild.roles.cache.get(id)).filter((r) => r?.editable);
+  const roles = s.autoRoles.map((id) => guild.roles.cache.get(id)).filter((r) => safeRole(guild, r));
   if (roles.length) await inLine(`entra:${member.id}`, async () => {
     if (!(await isConfined(member.id))) await changeRoles(member, { add: roles }, 'Ruoli automatici di benvenuto');
   }).catch((err) => console.error('Ruoli di benvenuto:', err.message));

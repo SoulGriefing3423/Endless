@@ -14,6 +14,7 @@ import { captureTemplate, welcomeChannel } from '../lib/welcome.js';
 import { logChannel } from '../lib/security.js';
 import { config } from '../config.js';
 import { e } from '../lib/theme.js';
+import { safeRole } from '../lib/roles.js';
 import { loadTranscript } from '../lib/transcript.js';
 import { memberRoute } from './member.js';
 
@@ -54,9 +55,10 @@ async function oauthUser(code) {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: config.clientId, client_secret: process.env.DISCORD_CLIENT_SECRET, grant_type: 'authorization_code', code, redirect_uri: redirectUri() }),
+    signal: AbortSignal.timeout(10_000),
   }).then((r) => r.json());
   if (!token.access_token) throw new Error(token.error_description ?? token.error ?? 'accesso rifiutato');
-  const user = await fetch('https://discord.com/api/users/@me', { headers: { Authorization: `Bearer ${token.access_token}` } }).then((r) => r.json());
+  const user = await fetch('https://discord.com/api/users/@me', { headers: { Authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(10_000) }).then((r) => r.json());
   if (!user.id) throw new Error('utente non trovato');
   return user.id;
 }
@@ -138,6 +140,9 @@ function sanitize(shape, input, where = '') {
   return out;
 }
 
+// Tutti gli ID dentro una modifica, anche nelle liste.
+const roleIds = (v) => (v && typeof v === 'object' ? Object.values(v).flatMap(roleIds) : typeof v === 'string' ? [v] : []);
+
 function deepAssign(target, patch) {
   for (const [k, v] of Object.entries(patch)) {
     if (v && typeof v === 'object' && !Array.isArray(v)) deepAssign((target[k] ??= {}), v);
@@ -210,6 +215,7 @@ a{display:inline-block;background:#5a63e1;color:#fff;text-decoration:none;font-w
 }
 
 async function readJson(req) {
+  req.setEncoding('utf8'); // una lettera accentata può arrivare spezzata in due
   let raw = '';
   for await (const chunk of req) {
     raw += chunk;
@@ -422,6 +428,14 @@ async function api(req, res, url, client) {
     if (OWNER_ONLY.has(key) && level !== 'owner') return send(res, 403, { error: 'Solo il proprietario può cambiare la sicurezza' });
     let patch;
     try { patch = sanitize(DEFAULTS[key], await readJson(req)); } catch (err) { return send(res, 400, { error: err.message }); }
+    // niente ruoli da staff a chi entra, e nessuno può mettere un ruolo più alto del suo
+    const before = JSON.stringify(getSettings(key));
+    const added = roleIds(patch).filter((id) => !before.includes(`"${id}"`)).map((id) => guild.roles.cache.get(id)).filter(Boolean);
+    if (key === 'welcome' && added.some((r) => !safeRole(guild, r))) return send(res, 400, { error: 'Quel ruolo non si può dare in automatico a chi entra: ha permessi da staff o sta sopra il bot' });
+    if (level !== 'owner' && added.length) {
+      const me = await guild.members.fetch(userId);
+      if (added.some((r) => r.comparePositionTo(me.roles.highest) >= 0)) return send(res, 403, { error: 'Puoi scegliere solo ruoli più bassi del tuo' });
+    }
     const value = updateSettings(key, (v) => deepAssign(v, patch));
     await notify(guild, userId, `ha modificato **${key}**`);
     return send(res, 200, value);

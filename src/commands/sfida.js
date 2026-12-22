@@ -21,6 +21,7 @@ export default {
       if (target.bot) return fail(interaction, 'I bot non giocano: sfida una persona.');
       if (target.id === interaction.user.id) return fail(interaction, 'Non puoi sfidare te stesso/a.');
       const member = await interaction.guild?.members?.fetch(target.id).catch(() => null) ?? interaction.options.getMember('utente');
+      if (!member) return fail(interaction, 'Questa persona non è nel server.');
       const game = interaction.options.getString('gioco');
       const challenger = who(interaction.user, interaction.member), rival = { ...who(target, member), bot: false };
 
@@ -36,8 +37,8 @@ export default {
       // Già nel proprio thread delle sfide: l'avversario entra qui.
       const row = isGameThread(interaction.channel) ? await threadRow(interaction.channelId) : null;
       if (row?.kind === 'duel' && row.owner_id === interaction.user.id) await addGuest(interaction.channel, member);
-      const { duel, payload } = await createDuel(challenger, rival, game, bet);
       await interaction.deferReply();
+      const { duel, payload } = await createDuel(challenger, rival, game, bet);
       duel.message = await interaction.editReply(payload);
     } catch (err) {
       if (err.userMessage) return fail(interaction, err.userMessage);

@@ -1,6 +1,6 @@
 import { EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { MAX_STARS, fmt, romeDay, setStars, setStreak } from '../lib/economy.js';
-import { addXp, getLevelRow, levelFromXp, setXp, xpForLevel } from '../lib/levels.js';
+import { addXp, levelFromXp, setXp, xpForLevel } from '../lib/levels.js';
 import { jailPanel } from '../lib/jail.js';
 import { publishColors } from '../lib/colors.js';
 import { run, saveFile } from '../lib/db.js';

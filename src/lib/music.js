@@ -371,8 +371,9 @@ async function playNext(s) {
   s.startedAt = null; s.pausedAt = null; s.pausedTotal = 0;
   if (!s.current) {
     await refreshPanel(s);
+    if (s.current || s.ended) return; // intanto qualcuno ha messo un'altra canzone
     clearTimeout(s.idleTimer);
-    s.idleTimer = setTimeout(() => destroy(s, 'La coda è finita da 3 minuti, quindi sono uscito.').catch(() => {}), IDLE_MS);
+    s.idleTimer = setTimeout(() => { if (!s.current) destroy(s, 'La coda è finita da 3 minuti, quindi sono uscito.').catch(() => {}); }, IDLE_MS);
     return;
   }
   clearTimeout(s.idleTimer);
@@ -384,6 +385,7 @@ async function playNext(s) {
     s.player.play(createAudioResource(stream, { inputType: proc.inputType ?? StreamType.WebmOpus, metadata: track }));
     s.startedAt = Date.now();
   } catch (err) {
+    if (s.ended || s.current !== track) return; // saltata mentre si caricava
     // yt-dlp non è partito: niente evento di fine, passiamo noi alla prossima
     console.error('Musica (avvio):', err.message);
     s.failures += 1; s.dropCurrent = true;
@@ -401,6 +403,7 @@ async function onEnd(s) {
   const played = s.startedAt ? Date.now() - s.startedAt : 0;
   if (track && !s.skipped && played < 5000) {
     const code = proc ? await Promise.race([proc.done, new Promise((r) => setTimeout(() => r(null), 3000))]) : 1;
+    if (s.ended || s.current !== track) return; // saltata mentre si controllava
     const text = proc?.err || s.lastError || '';
     if (code !== 0 && !isSoundCloud(track) && !track.triedSc && BLOCK_RE.test(errLine(text) || text)) {
       // YouTube blocca il server: si riprova subito la stessa canzone da SoundCloud
@@ -541,7 +544,14 @@ export function togglePause(s) {
   } else { s.player.pause(); s.pausedAt = Date.now(); }
   return refreshPanel(s);
 }
-export function skip(s) { if (!s.current) return false; s.skipped = true; s.player.stop(true); return true; }
+export function skip(s) {
+  if (!s.current) return false;
+  s.skipped = true;
+  // la canzone si sta ancora caricando: non c'è niente da fermare, si passa subito alla prossima
+  if (s.player.state.status === AudioPlayerStatus.Idle) playNext(s).catch((err) => console.error('Musica:', err.message));
+  else s.player.stop(true);
+  return true;
+}
 export function cycleLoop(s) { s.loop = { off: 'one', one: 'all', all: 'off' }[s.loop]; return refreshPanel(s); }
 export function shuffle(s) {
   for (let i = s.queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s.queue[i], s.queue[j]] = [s.queue[j], s.queue[i]]; }

@@ -1,5 +1,5 @@
 // /tema: i colori della tua scheda account, di /rank e del tuo club (Endless Premium).
-import { AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { THEMES, setPerks, themeByKey } from '../lib/perks.js';
 import { accountPayload } from '../lib/account.js';
 import { tierGate } from '../lib/shop.js';

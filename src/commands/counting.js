@@ -29,13 +29,13 @@ export default {
       if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) return fail(interaction, 'Solo chi gestisce il server può cambiare il conto.');
       const n = interaction.options.getInteger('numero');
       const saves = interaction.options.getInteger('salvataggi');
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       await setCount(n, saves);
       const st = await countingState();
       const channel = countingChannel(interaction.guild);
       await channel?.send({ content: `🔧 ${interaction.member} ha rimesso il conto: il prossimo numero è **${fmt(st.current + 1)}**.`, allowedMentions: { parse: [] } }).catch(() => {});
-      return interaction.reply({
+      return interaction.editReply({
         content: `✅ Fatto: il prossimo numero è **${fmt(st.current + 1)}** · salvataggi **${st.saves}/${getSettings('counting').maxSaves}**.`,
-        flags: MessageFlags.Ephemeral,
       });
     }
     return null;

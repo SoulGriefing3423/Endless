@@ -18,7 +18,7 @@ import { isStaffMember } from './weekly.js';
 import { canDecide, staffSeparator } from './applications.js';
 import { backToTop, findPanel } from './backtotop.js';
 import { seasonTag } from './season.js';
-import { changeRoles, ensureMembers } from './roles.js';
+import { changeRoles, ensureMembers, memberOrGone } from './roles.js';
 import { oneAtATime } from './lock.js';
 
 const cfg = () => getSettings('staffLevels');
@@ -280,15 +280,23 @@ function requestPayload(guild, row, img, { done = false } = {}) {
   return { flags: MessageFlags.IsComponentsV2, components, ...(img ? { files: [new AttachmentBuilder(img, { name: 'richiesta.png' })] } : {}), allowedMentions: { roles: done ? [] : guild.roles.cache.filter((r) => /staff\s*manager/i.test(r.name)).map((r) => r.id) } };
 }
 
-export async function submitRequest(member, note = null) {
+export const submitRequest = (member, note = null) => oneAtATime(`richiesta-pex:${member.id}`, () => submitNow(member, note),
+  () => ({ error: 'Sto già mandando la tua richiesta: aspetta un attimo.' }));
+async function submitNow(member, note) {
   const check = await canAsk(member);
   if (check.error) return check;
   const { channel } = await pexChannel(member.guild);
   if (!channel) return { error: 'Non trovo la chat richiesta pex.' };
   const row = await run('INSERT INTO pex_requests (user_id, from_rank, to_rank, level, points, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *',
     member.id, check.current?.name ?? null, check.next.name, check.data.level, check.data.total, note, Date.now());
-  const img = await staffCard(member, check.data);
-  const msg = await channel.send(requestPayload(member.guild, row, img));
+  let msg;
+  try {
+    const img = await staffCard(member, check.data);
+    msg = await channel.send(requestPayload(member.guild, row, img));
+  } catch (err) {
+    await run('DELETE FROM pex_requests WHERE id = ?', row.id); // non è arrivata: si può rimandare
+    throw err;
+  }
   await run('UPDATE pex_requests SET message_id = ? WHERE id = ?', msg.id, row.id);
   return { row, message: msg };
 }
@@ -301,7 +309,7 @@ async function decideNow(guild, row, decider, { accept, reason = null }) {
   if (!canDecide(decider)) return { error: 'Decidono solo Owner, Co Owner, Supervisor, Admin e Staff Manager.' };
   if (row.status !== 'pending') return { error: 'Questa richiesta ha già una risposta.' };
   if (decider.id === row.user_id) return { error: 'Non puoi decidere la tua richiesta.' };
-  const member = await guild.members.fetch(row.user_id).catch(() => null);
+  const member = await memberOrGone(guild, row.user_id);
   if (!member) {
     await run("UPDATE pex_requests SET status = 'rejected', decided_by = ?, decided_at = ?, reason = ? WHERE id = ?", decider.id, Date.now(), 'Non è più nel server', row.id);
     return { error: 'Non è più nel server: richiesta chiusa.' };

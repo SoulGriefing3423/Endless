@@ -3,7 +3,7 @@ import {
   ROLES, canDecide, guildRole, openRoles, pendingApplications, publishApplicationsPanel,
 } from '../lib/applications.js';
 import { updateSettings } from '../lib/settings.js';
-import { fail, ok } from '../lib/commandUtils.js';
+import { fail, fit, ok } from '../lib/commandUtils.js';
 
 export default {
   data: new SlashCommandBuilder().setName('candidature').setDescription('Candidature per lo staff (Staff Manager)')
@@ -18,9 +18,10 @@ export default {
     const sub = i.options.getSubcommand();
 
     if (sub === 'attesa') {
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
       const rows = await pendingApplications();
-      const lines = rows.slice(0, 25).map((r) => `${ROLES[r.role]?.emoji ?? '📝'} **#${r.id}** · <@${r.user_id}> · ${ROLES[r.role]?.name ?? r.role} · <t:${Math.floor(r.created_at / 1000)}:R>${r.message_id ? ` · https://discord.com/channels/${i.guildId}/${r.channel_id}/${r.message_id}` : ''}`);
-      return i.reply({ flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] }, content: lines.length ? lines.join('\n') : 'Nessuna candidatura in attesa.' });
+      const lines = rows.map((r) => `${ROLES[r.role]?.emoji ?? '📝'} **#${r.id}** · <@${r.user_id}> · ${ROLES[r.role]?.name ?? r.role} · <t:${Math.floor(r.created_at / 1000)}:R>${r.message_id ? ` · https://discord.com/channels/${i.guildId}/${r.channel_id}/${r.message_id}` : ''}`);
+      return i.editReply({ allowedMentions: { parse: [] }, content: fit(lines, 1950) || 'Nessuna candidatura in attesa.' });
     }
 
     const key = i.options.getString('ruolo');

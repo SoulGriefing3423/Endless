@@ -15,6 +15,19 @@ export const DURATIONS = [
   { name: '28 giorni (massimo)', value: 2_419_200_000 },
 ];
 
+// Un elenco dentro il limite di Discord: tiene le righe che ci stanno e dice quante ne mancano.
+export function fit(lines, max = 3800, more = (n) => `*…e altri ${n}*`) {
+  const out = [];
+  let used = 0;
+  for (const [i, line] of lines.entries()) {
+    const left = lines.length - i;
+    if (used + line.length + 1 > max - (left > 1 ? 40 : 0)) return [...out, more(left)].join('\n');
+    out.push(line);
+    used += line.length + 1;
+  }
+  return out.join('\n');
+}
+
 export function fail(interaction, text) {
   const payload = {
     embeds: [tag(new EmbedBuilder(), 'errore').setColor(0xe4293e).setDescription(`${e.attenzione} ${text}`)],

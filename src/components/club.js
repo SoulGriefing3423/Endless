@@ -81,7 +81,7 @@ export default {
     if (action === 'invitepick') {
       const { added, full } = await invite(channel, i.user.id, [...i.users.values()]);
       const who = added.map((u) => i.guild.members.cache.get(u.id)?.displayName ?? u.username).join(', ');
-      return refresh(added.length ? `Invitati: ${who}.${full ? ' Il club è pieno.' : ''}` : full ? 'Il club è pieno: togli qualcuno prima.' : 'Erano già tutti invitati.');
+      return refresh(added.length ? `Invitati: ${who}.${full ? ' Il club è pieno.' : ''}` : full ? 'Il club è pieno: togli qualcuno prima.' : 'Nessun nuovo invito: erano già invitati, oppure ora non si possono invitare.');
     }
     if (action === 'removepick') {
       const out = await removeGuests(channel, i.user.id, i.values);

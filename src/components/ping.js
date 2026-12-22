@@ -1,6 +1,7 @@
 // Pulsanti del canale "🔔・ping".
 import { MessageFlags } from 'discord.js';
 import { availablePings, pingSummary } from '../lib/pings.js';
+import { changeRoles } from '../lib/roles.js';
 import { e } from '../lib/theme.js';
 
 export default {
@@ -19,7 +20,9 @@ export default {
       }
       if (action === 'all' || action === 'none') {
         const roles = list.map((p) => p.role.id);
-        if (action === 'all') await member.roles.add(roles, 'Ping scelti'); else await member.roles.remove(roles, 'Ping scelti');
+        const add = action === 'all' ? roles.filter((id) => !member.roles.cache.has(id)) : [];
+        const remove = action === 'none' ? roles.filter((id) => member.roles.cache.has(id)) : [];
+        await changeRoles(member, { add, remove }, 'Ping scelti');
         return i.editReply({ content: action === 'all' ? `🔔 Ora ricevi **tutti** i ping.` : `🔕 Tolti tutti i ping: non ricevi più notifiche dai ruoli.` });
       }
       return i.editReply({ content: `👀 ${pingSummary(member)}` });

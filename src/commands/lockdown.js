@@ -1,5 +1,5 @@
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { isLocked, lockdown, unlock } from '../lib/security.js';
+import { isLocked, lockdown, lockedChannels, unlock } from '../lib/security.js';
 import { fail, ok } from '../lib/commandUtils.js';
 
 export default {
@@ -21,8 +21,9 @@ export default {
       const n = await lockdown(interaction.guild, reason, interaction.user, interaction.options.getInteger('minuti'));
       return ok(interaction, `Lockdown attivo: **${n}** canali bloccati.`);
     }
-    if (!(await isLocked())) return fail(interaction, 'Il server non è in lockdown.');
+    if (!(await lockedChannels())) return fail(interaction, 'Il server non è in lockdown.');
     const n = await unlock(interaction.guild, 'Lockdown terminato dallo staff', interaction.user);
-    return ok(interaction, `Lockdown terminato: **${n}** canali sbloccati.`);
+    const left = await lockedChannels();
+    return ok(interaction, `Lockdown terminato: **${n}** canali sbloccati.${left ? `\n⚠️ **${left}** non si sono riaperti: controlla i permessi del bot e rifai \`/lockdown disattiva\`.` : ''}`);
   },
 };

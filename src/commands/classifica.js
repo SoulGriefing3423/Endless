@@ -15,7 +15,8 @@ export default {
       { name: 'Livelli', value: 'livelli' }, { name: 'Stelle', value: 'stelle' }, { name: 'Settimana (in corso)', value: 'settimana' })),
   async execute(interaction) {
     const type = interaction.options.getString('tipo') ?? 'livelli';
-    if (type === 'settimana') return interaction.reply({ ...(await weekBoard(interaction)), allowedMentions: { parse: [] } });
+    await interaction.deferReply();
+    if (type === 'settimana') return interaction.editReply({ ...(await weekBoard(interaction)), allowedMentions: { parse: [] } });
     const stars = type === 'stelle';
     const rows = stars ? await topStars() : await topLevels();
     const lines = [`### ${stars ? e.moneta : e.classifica} Classifica ${stars ? 'stelle' : 'livelli'}`, ''];
@@ -25,12 +26,12 @@ export default {
       : `${pos(i)} <@${r.user_id}> · livello **${levelFromXp(Number(r.xp)).level}** · ${fmt(r.xp)} XP`));
     const mine = stars ? await starsRank(interaction.user.id) : await rankOf(interaction.user.id);
     lines.push('', `-# Tu sei **#${mine}**`);
-    await interaction.reply({ embeds: [tag(new EmbedBuilder(), stars ? 'stelle' : 'livelli').setColor(stars ? 0xffdc73 : 0xffb547).setDescription(lines.join('\n'))], allowedMentions: { parse: [] } });
+    await interaction.editReply({ embeds: [tag(new EmbedBuilder(), stars ? 'stelle' : 'livelli').setColor(stars ? 0xffdc73 : 0xffb547).setDescription(lines.join('\n'))], allowedMentions: { parse: [] } });
   },
 };
 
 // La classifica settimanale in corso, quella che esce domenica.
-export async function weekBoard(interaction, { ephemeral = false } = {}) {
+export async function weekBoard(interaction) {
   const top = await standings(interaction.guild, 10);
   const meta = JSON.parse((await loadFile('meta/classifica'))?.toString() ?? 'null');
   const lines = [`### ${e.trofeo} Classifica della settimana`, meta?.lastAt ? `-# Dal ${new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', day: 'numeric', month: 'long' }).format(meta.lastAt)} a oggi` : '', ''];
@@ -39,5 +40,5 @@ export async function weekBoard(interaction, { ephemeral = false } = {}) {
   const me = await myWeek(interaction.guild, interaction.user.id);
   lines.push('', me.position ? `-# Tu sei **#${me.position}** con ${fmt(me.xp)} XP${me.position > 3 ? ` · ti mancano **${fmt(me.third - me.xp + 1)}** XP per il podio` : ''}` : '-# Tu non hai ancora XP questa settimana');
   lines.push(`-# Premi: ${PLACES.map((p) => p.medal).join(' ')} ruolo per una settimana, stelle e XP in più · esce domenica alle 12:00`);
-  return { embeds: [tag(new EmbedBuilder(), 'livelli').setColor(0x7c4dff).setDescription(lines.filter((l, i) => l || i !== 1).join('\n'))], ...(ephemeral ? { flags: 64 } : {}) };
+  return { embeds: [tag(new EmbedBuilder(), 'livelli').setColor(0x7c4dff).setDescription(lines.filter((l, i) => l || i !== 1).join('\n'))] };
 }

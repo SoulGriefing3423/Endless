@@ -1,5 +1,5 @@
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits,
+  ActionRowBuilder, ContainerBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits,
   TextDisplayBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import {
@@ -78,7 +78,7 @@ export default {
       if (!canEdit(i, row) || row.status !== 'pending') return fail(i, 'Questa richiesta non si può più cambiare.');
       await i.deferUpdate();
       const { payload } = await verifyRequest(i.guild, {
-        rowId: row.id, invite: i.fields.getTextInputValue('descrizione'), description: i.fields.getTextInputValue('descrizione'), test: isTester(i.member),
+        rowId: row.id, invite: i.fields.getTextInputValue('descrizione'), description: i.fields.getTextInputValue('descrizione'), test: Boolean(row.test) || (row.rep_id === i.user.id && isTester(i.member)), // una richiesta vera di altri resta vera
       });
       return i.editReply(payload);
     }
@@ -121,8 +121,9 @@ export default {
     if (action === 'rejectform') {
       if (!isManager(i.member) || row.status !== 'pending') return fail(i, 'Questa richiesta è già stata gestita.');
       const reason = i.fields.getTextInputValue('motivo');
-      await reject(i.guild, row, i.member, reason);
-      await i.update(decided(0xf23f43, `## ${e.croce} ${row.name ?? 'Richiesta'} · partnership rifiutata\nDa ${i.member}\n> ${reason.replace(/\n/g, '\n> ')}`));
+      await i.deferUpdate();
+      if (!(await reject(i.guild, row, i.member, reason))) return i.followUp(ephemeral(`${e.info} Questa richiesta è già stata gestita da un altro.`));
+      await i.editReply(decided(0xf23f43, `## ${e.croce} ${row.name ?? 'Richiesta'} · partnership rifiutata\nDa ${i.member}\n> ${reason.replace(/\n/g, '\n> ')}`));
       return;
     }
 

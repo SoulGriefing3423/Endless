@@ -320,14 +320,19 @@ async function approveNow(guild, row, manager, here) {
 
   const { parts, ping: used } = buildPost(guild, row, level, manager, { ping });
   const ids = [];
-  for (const p of parts) {
-    // il ruolo si pinga nel pezzo dove c'è davvero
-    const m = await channel.send({ content: p, allowedMentions: { roles: used && p.includes(`${used}`) ? [used.id] : [] } });
-    ids.push(m.id);
-  }
   const now = Date.now();
-  await run("UPDATE partners SET status = 'active', accepted_at = ?, manager_id = ?, level = ?, members = ?, post_ids = ?, post_channel = ?, last_check = ? WHERE id = ?",
-    now, manager.id, level, result.info.members, JSON.stringify(ids), channel.id, now, row.id);
+  try {
+    for (const p of parts) {
+      // il ruolo si pinga nel pezzo dove c'è davvero
+      const m = await channel.send({ content: p, allowedMentions: { roles: used && p.includes(`${used}`) ? [used.id] : [] } });
+      ids.push(m.id);
+    }
+    await run("UPDATE partners SET status = 'active', accepted_at = ?, manager_id = ?, level = ?, members = ?, post_ids = ?, post_channel = ?, last_check = ? WHERE id = ?",
+      now, manager.id, level, result.info.members, JSON.stringify(ids), channel.id, now, row.id);
+  } catch (err) { // pubblicata a metà: via i pezzi appena mandati, così riprovando non esce doppia
+    for (const id of ids) await channel.messages.delete(id).catch(() => {});
+    throw err;
+  }
   const updated = await getPartner(row.id);
   if (!row.test) await logPartner(guild, updated, 'accettata', { by: manager.id });
   return { row: updated, result, url: `${channelUrl(guild, channel)}/${ids[0]}`, ping: used };
@@ -379,9 +384,13 @@ export async function confirmPublished(guild, row, link) {
   return { row: updated, verified };
 }
 
-export async function reject(guild, row, manager, reason) {
-  await run("UPDATE partners SET status = 'rejected', manager_id = ?, removed_at = ?, removed_reason = ? WHERE id = ?", manager.id, Date.now(), reason, row.id);
+// Stesso lucchetto dell'approvazione: due staffer insieme non possono approvarla e rifiutarla.
+export const reject = (guild, row, manager, reason) => oneAtATime(`partner:${row.id}`, () => rejectNow(guild, row, manager, reason), () => false);
+async function rejectNow(guild, row, manager, reason) {
+  const done = await run("UPDATE partners SET status = 'rejected', manager_id = ?, removed_at = ?, removed_reason = ? WHERE id = ? AND status = 'pending' RETURNING id", manager.id, Date.now(), reason, row.id);
+  if (!done) return false;
   if (!row.test) await logPartner(guild, { ...row, status: 'rejected', removed_reason: reason }, 'rifiutata', { by: manager.id });
+  return true;
 }
 
 export async function removePartner(guild, row, { by = null, reason }) {

@@ -1,7 +1,7 @@
 import { MessageFlags, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { all, get, run } from '../lib/db.js';
 import { caseEmbed, checkHierarchy, recordAction } from '../lib/security.js';
-import { fail, ok } from '../lib/commandUtils.js';
+import { fail, fit, ok } from '../lib/commandUtils.js';
 import { e } from '../lib/theme.js';
 import { getRule, searchRules } from '../lib/rules.js';
 import { tag } from '../lib/banners.js';
@@ -54,17 +54,20 @@ export default {
       const warns = rows.filter((r) => r.type === 'warn' && r.active).length;
       const lines = [`${e.appunti} **Fedina di ${user.username}**`, '', `${e.attenzione} Avvertimenti attivi: **${warns}**`, ''];
       if (!rows.length) lines.push(`${e.verificato} Nessun precedente, utente pulito!`);
-      for (const r of rows) {
+      const cases = rows.map((r) => {
         const when = `<t:${Math.floor(r.created_at / 1000)}:d>`;
         const off = r.type === 'warn' && !r.active ? ' ~~annullato~~' : '';
-        lines.push(`\`#${r.id}\` **${r.type}**${off} ・ ${when} ・ <@${r.mod_id}>`, `${e.reply} ${r.reason ?? '—'}`);
-      }
+        return `\`#${r.id}\` **${r.type}**${off} ・ ${when} ・ <@${r.mod_id}>\n${e.reply} ${r.reason ?? '—'}`;
+      });
+      lines.push(fit(cases));
       return interaction.reply({ embeds: [tag(new EmbedBuilder(), 'warn').setColor(0x2b2d31).setThumbnail(user.displayAvatarURL()).setDescription(lines.join('\n'))], flags: MessageFlags.Ephemeral });
     }
 
     const id = interaction.options.getInteger('caso', true);
     const row = await get("SELECT * FROM cases WHERE id = ? AND type = 'warn'", id);
     if (!row) return fail(interaction, `Non esiste un avvertimento con il numero #${id}.`);
+    if (row.user_id === interaction.user.id) return fail(interaction, 'Non puoi annullare un avvertimento dato a te: chiedi a un altro moderatore.');
+    if (!row.active) return fail(interaction, `L'avvertimento #${id} era già annullato.`);
     await run('UPDATE cases SET active = 0 WHERE id = ?', id);
     return ok(interaction, `Avvertimento **#${id}** a <@${row.user_id}> annullato.`);
   },

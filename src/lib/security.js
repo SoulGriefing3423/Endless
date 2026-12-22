@@ -1,6 +1,6 @@
 import { ChannelType, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import { tag } from './banners.js';
-import { get, all, run } from './db.js';
+import { get, all, loadFile, run, saveFile } from './db.js';
 import { getSettings } from './settings.js';
 import { e, theme } from './theme.js';
 
@@ -133,7 +133,7 @@ export async function recordAction(guild, { type, user, mod, reason, duration, d
 export async function quarantine(member, reason, mod = null) {
   const guild = member.guild;
   const role = quarantineRole(guild);
-  if (!role) throw new Error('Ruolo quarantena non trovato: crealo o impostalo con /sicurezza quarantena.');
+  if (!role) throw new Error('Ruolo quarantena non trovato: crealo o impostalo con /sicurezza ruolo-quarantena.');
   const removable = member.roles.cache.filter((r) => r.id !== guild.id && !r.managed && r.editable && r.id !== role.id);
   // se c'era già, i ruoli salvati la prima volta restano da restituire
   const before = await get('SELECT roles FROM quarantine WHERE user_id = ?', member.id);
@@ -159,9 +159,29 @@ export async function unquarantine(member, mod = null, reason = null) {
 
 // ─── Lockdown ─────────────────────────────────────────────────────────────
 
+// L'ora in cui finisce sta nel database: se il bot si riavvia nel mezzo, il
+// server si riapre lo stesso (resumeLockdown all'avvio).
 let unlockTimer = null;
+const UNTIL = 'meta/lockdown';
+const lockState = async () => JSON.parse((await loadFile(UNTIL))?.toString() ?? '{}');
+function unlockAt(guild, until) {
+  clearTimeout(unlockTimer);
+  unlockTimer = setTimeout(() => unlock(guild, 'Fine lockdown automatico').catch((err) => {
+    console.error('Fine lockdown:', err.message);
+    unlockAt(guild, Date.now() + 60_000); // si riprova tra un minuto
+  }), Math.max(0, until - Date.now()));
+}
+export async function resumeLockdown(guild) {
+  const { until } = await lockState();
+  if (!until || !(await isLocked())) return false;
+  unlockAt(guild, until);
+  return true;
+}
 
-export const isLocked = async () => Number((await get('SELECT COUNT(*) AS n FROM lockdown')).n) > 0;
+export const lockedChannels = async () => Number((await get('SELECT COUNT(*) AS n FROM lockdown')).n);
+// Dopo uno sblocco può restare qualche canale non riaperto: non conta come lockdown
+// in corso, sennò la difesa dai raid non potrebbe più bloccare il server.
+export const isLocked = async () => (await lockedChannels()) > 0 && (await lockState()).active !== false;
 
 export async function lockdown(guild, reason, mod = null, minutes = null) {
   if (await isLocked()) return 0;
@@ -172,18 +192,18 @@ export async function lockdown(guild, reason, mod = null, minutes = null) {
     if (!channel.permissionsFor(everyone).has(PermissionFlagsBits.SendMessages)) continue;
     const ow = channel.permissionOverwrites.cache.get(everyone.id);
     const previous = ow?.allow.has(PermissionFlagsBits.SendMessages) ? 'allow' : ow?.deny.has(PermissionFlagsBits.SendMessages) ? 'deny' : 'none';
-    await run('INSERT INTO lockdown (channel_id, previous) VALUES (?, ?) ON CONFLICT (channel_id) DO UPDATE SET previous = excluded.previous', channel.id, previous);
-    await channel.permissionOverwrites.edit(everyone, { SendMessages: false }, { reason }).catch(() => {});
-    count++;
+    await run('INSERT INTO lockdown (channel_id, previous) VALUES (?, ?) ON CONFLICT (channel_id) DO NOTHING', channel.id, previous);
+    const done = await channel.permissionOverwrites.edit(everyone, { SendMessages: false }, { reason }).then(() => true, () => false);
+    if (done) count++;
+    else await run('DELETE FROM lockdown WHERE channel_id = ?', channel.id); // non bloccato: niente da riaprire dopo
   }
+  // prima l'ora di fine, poi il resto: anche se il registro non va, il server si riapre
+  await saveFile(UNTIL, Buffer.from(JSON.stringify({ active: true, until: minutes ? Date.now() + minutes * 60_000 : null })));
+  if (minutes) unlockAt(guild, Date.now() + minutes * 60_000);
   await recordAction(guild, {
     type: 'lockdown', user: guild.client.user, mod, reason, dm: false,
     extra: [`${e.lucchetto} Canali bloccati: **${count}**`, minutes ? `${e.timer} Si sblocca da solo tra **${minutes} min**` : ''].filter(Boolean),
   });
-  if (minutes) {
-    clearTimeout(unlockTimer);
-    unlockTimer = setTimeout(() => unlock(guild, 'Fine lockdown automatico').catch(console.error), minutes * 60000);
-  }
   return count;
 }
 
@@ -191,12 +211,17 @@ export async function unlock(guild, reason, mod = null) {
   clearTimeout(unlockTimer);
   const rows = await all('SELECT channel_id, previous FROM lockdown');
   const everyone = guild.roles.everyone;
+  let count = 0;
+  const stuck = [];
   for (const { channel_id, previous } of rows) {
     const channel = guild.channels.cache.get(channel_id);
     const value = previous === 'allow' ? true : previous === 'deny' ? false : null;
-    if (channel) await channel.permissionOverwrites.edit(everyone, { SendMessages: value }, { reason }).catch(() => {});
+    const done = !channel || await channel.permissionOverwrites.edit(everyone, { SendMessages: value }, { reason }).then(() => true, (err) => err.code === 10003);
+    // un canale che non si è riaperto resta segnato: con un altro sblocco ci si riprova
+    if (done) { count++; await run('DELETE FROM lockdown WHERE channel_id = ?', channel_id); } else stuck.push(channel);
   }
-  await run('DELETE FROM lockdown');
-  await recordAction(guild, { type: 'unlock', user: guild.client.user, mod, reason, dm: false, extra: [`${e.spunta} Canali sbloccati: **${rows.length}**`] });
-  return rows.length;
+  await saveFile(UNTIL, Buffer.from('{"active":false}'));
+  await recordAction(guild, { type: 'unlock', user: guild.client.user, mod, reason, dm: false, extra: [`${e.spunta} Canali sbloccati: **${count}**`,
+    ...(stuck.length ? [`${e.attenzione} Non riaperti (riprova con /lockdown disattiva): ${stuck.slice(0, 10).join(' ')}`] : [])] });
+  return count;
 }
