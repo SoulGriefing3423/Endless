@@ -9,6 +9,7 @@ import { topLevels, levelFromXp } from '../lib/levels.js';
 import { topStars } from '../lib/economy.js';
 import { standings } from '../lib/weekly.js';
 import { getStreak } from '../lib/streak.js';
+import { logDmChange } from '../lib/dmlog.js';
 import { savePrefs } from '../lib/tempvoice.js';
 
 const hex = (role) => `#${role.color.toString(16).padStart(6, '0')}`;
@@ -109,8 +110,9 @@ export async function memberRoute({ req, res, url, guild, userId, send, readJson
     const body = await readJson(req).catch(() => null);
     if (!body || typeof body !== 'object') { send(res, 400, { error: 'Richiesta non valida' }); return true; }
     if (typeof body.streakDm === 'boolean') {
-      await getStreak(userId);
+      const before = Boolean((await getStreak(userId)).dm_off);
       await run('UPDATE streaks SET dm_off = ? WHERE user_id = ?', body.streakDm ? 0 : 1, userId);
+      if (before === body.streakDm) logDmChange(guild, userId, !body.streakDm, 'il sito');
     }
     if (body.voice && typeof body.voice === 'object') {
       const v = body.voice; const patch = {};

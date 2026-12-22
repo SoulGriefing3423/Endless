@@ -7,6 +7,14 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-22-log-messaggi-privati',
+    date: '2026-12-22',
+    title: 'Messaggi privati della streak',
+    items: [
+      { icon: 'bell', title: 'Li attivi o li spegni tu', text: 'Quando disattivi o riattivi i messaggi privati della streak, lo staff ora lo vede nei log.' },
+    ],
+  },
+  {
     id: '2026-12-21-tema-natale',
     date: '2026-12-21',
     title: 'Arriva il Natale su Endless',

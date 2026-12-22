@@ -266,6 +266,7 @@ function renderSecurity() {
     ] }),
     card('security', { title: 'Log messaggi', ownerOnly: true, fields: [
       { path: 'logs.messageDelete', type: 'toggle', label: 'Messaggi eliminati' },
+      { path: 'logs.dmOff', type: 'toggle', label: 'Messaggi privati disattivati' },
       { path: 'logs.messageEdit', type: 'toggle', label: 'Messaggi modificati' },
     ] }),
   ];

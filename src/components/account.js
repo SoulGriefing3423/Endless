@@ -2,6 +2,7 @@
 import { MessageFlags } from 'discord.js';
 import { accountPayload } from '../lib/account.js';
 import { toggleDm } from '../lib/streak.js';
+import { logDmChange } from '../lib/dmlog.js';
 import { config } from '../config.js';
 import { e } from '../lib/theme.js';
 
@@ -12,6 +13,7 @@ export default {
     const guild = interaction.guild ?? interaction.client.guilds.cache.get(config.guildId);
     if (action === 'dm') {
       const off = await toggleDm(interaction.user.id);
+      logDmChange(guild, interaction.user.id, off, interaction.guild ? 'il pannello account nel server' : 'il pulsante nei messaggi privati');
       return interaction.reply({
         content: off ? `${e.campanella} Messaggi privati della streak **disattivati**. La streak continua lo stesso: la vedi in "il mio account".`
           : `${e.campanella} Messaggi privati della streak **attivi**: ogni giorno la scheda, la sera un promemoria se non hai ancora scritto.`,

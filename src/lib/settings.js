@@ -77,6 +77,7 @@ export const DEFAULTS = {
     logs: {
       messageDelete: true,
       messageEdit: true,
+      dmOff: true, // chi disattiva i messaggi privati della streak
     },
   },
 
