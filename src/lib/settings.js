@@ -255,6 +255,7 @@ export const DEFAULTS = {
     panelMessageId: null,
     minLevel: 30, // da questo livello in su (oppure con Endless Titanium)
     maxMembers: 25, // persone invitate al massimo
+    leaveDays: 7, // se il proprietario esce dal server, il club si elimina dopo questi giorni
   },
 
   // Livelli dello staff: punti per quello che si fa per il server, per salire di grado.

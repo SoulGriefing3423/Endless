@@ -7,6 +7,15 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-23-club-di-chi-esce',
+    date: '2026-12-23',
+    title: 'Club di chi esce',
+    items: [
+      { icon: 'lock', title: 'Resta 7 giorni', text: 'Se il proprietario di un club privato esce dal server, il club si elimina da solo dopo 7 giorni.' },
+      { icon: 'heart', title: 'Se rientri lo ritrovi', text: 'Torni entro 7 giorni? Il club è ancora tuo, con gli stessi invitati.' },
+    ],
+  },
+  {
     id: '2026-12-22-comandi-e-pannelli',
     date: '2026-12-22',
     title: 'Comandi e pulsanti più solidi',

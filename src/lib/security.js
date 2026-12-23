@@ -72,6 +72,7 @@ const TYPE = {
   chatlock: { label: 'Canale bloccato', emoji: 'lucchetto', color: 0xf98d1f, banner: 'sicurezza' },
   chatunlock: { label: 'Canale riaperto', emoji: 'spunta', color: 0x21eb59, banner: 'sicurezza' },
   clear: { label: 'Messaggi eliminati', emoji: 'archivio', color: theme.colors.primary, banner: 'pulizia' },
+  club: { label: 'Club eliminato', emoji: 'lucchetto', color: 0x7b4dff, banner: 'sicurezza' },
   info: { label: 'Sicurezza', emoji: 'info', color: theme.colors.primary, banner: 'sicurezza' },
 };
 

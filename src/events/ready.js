@@ -22,7 +22,7 @@ import { copyEmojisToApp, deleteChosenEmojis, loadEmojiMap } from '../lib/emojim
 import { startStreakTimer } from '../lib/streak.js';
 import { startTempVoice } from '../lib/tempvoice.js';
 import { publishAccountPanel } from '../lib/account.js';
-import { publishClubs } from '../lib/clubs.js';
+import { publishClubs, startClubTimer } from '../lib/clubs.js';
 import { publishPex, startStaffActivity } from '../lib/stafflevels.js';
 import { startChatTimers } from '../lib/chatguard.js';
 import { resumeLockdown } from '../lib/security.js';
@@ -193,6 +193,7 @@ export default {
     await publishClubs(guild)
       .then((r) => console.log(r.skipped ? `🔐 Club privati: ${r.skipped}` : `🔐 Club privati pubblicati in #${r.channel}${r.created ? ' (canale creato)' : ''}`))
       .catch((err) => console.error('Club privati:', err.message));
+    startClubTimer(guild); // club di chi è uscito dal server: via dopo 7 giorni
     // Livelli dello staff: la prima volta crea "📈・richiesta-pex" in Endless Staff.
     await publishPex(guild)
       .then((r) => console.log(r.skipped ? `📈 Richiesta pex: ${r.skipped}` : `📈 Richiesta pex pubblicata in #${r.channel}${r.created ? ' (canale creato)' : ''}`))

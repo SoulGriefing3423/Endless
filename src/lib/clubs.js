@@ -4,13 +4,14 @@
 //   Endless Titanium oppure sei almeno al livello impostato (30).
 // - "Gestisci il tuo club": una scheda che vedi solo tu, con l'immagine del
 //   club e pochi pulsanti (nome, invita, rimuovi, limite, mostra/nascondi, elimina).
-// Il club resta anche quando è vuoto.
+// Il club resta anche quando è vuoto. Se il proprietario esce dal server e non
+// rientra entro 7 giorni, si elimina da solo.
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, MediaGalleryBuilder, MediaGalleryItemBuilder,
   MessageFlags, OverwriteType, PermissionFlagsBits as P, StringSelectMenuBuilder, TextDisplayBuilder, UserSelectMenuBuilder,
 } from 'discord.js';
 import { createHash } from 'node:crypto';
-import { get, loadFile, run, saveFile } from './db.js';
+import { all, get, loadFile, run, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { verticalCover, verticalInfo, COVER_LOOK, drawAll } from './cards.js';
 import { channelUrl, findText } from './channels.js';
@@ -18,6 +19,8 @@ import { getLevelRow, levelFromXp } from './levels.js';
 import { hasTier, itemOf } from './shop.js';
 import { themeOf } from './perks.js';
 import { isConfined } from './joinroles.js';
+import { memberOrGone } from './roles.js';
+import { sendLog } from './security.js';
 import { isTester } from './testmode.js';
 import { e } from './theme.js';
 import { backToTop, findPanel } from './backtotop.js';
@@ -187,7 +190,7 @@ export async function createClub(member) {
       ],
       reason: `Club privato di ${member.user.username}`,
     });
-    await run('INSERT INTO clubs (owner_id, channel_id, created_at) VALUES (?, ?, ?) ON CONFLICT (owner_id) DO UPDATE SET channel_id = ?',
+    await run('INSERT INTO clubs (owner_id, channel_id, created_at) VALUES (?, ?, ?) ON CONFLICT (owner_id) DO UPDATE SET channel_id = ?, left_at = NULL',
       member.id, channel.id, Date.now(), channel.id);
     return { channel, created: true };
   } finally { busy.delete(member.id); }
@@ -227,12 +230,61 @@ export async function setHidden(channel, hidden) {
   await channel.permissionOverwrites.edit(channel.guild.id, { ViewChannel: hidden ? false : true, Connect: false }, { reason: hidden ? 'Club nascosto' : 'Club visibile' });
 }
 
-export async function deleteClub(guild, userId) {
+export async function deleteClub(guild, userId, why = 'Club eliminato dal proprietario') {
   const channel = await clubOf(guild, userId);
   // si dimentica solo se il canale non c'è più davvero, sennò resterebbe lì per sempre
-  if (channel) await channel.delete('Club eliminato dal proprietario').catch((err) => { if (err.code !== 10003) throw err; });
+  if (channel) await channel.delete(why).catch((err) => { if (err.code !== 10003) throw err; });
   await run('DELETE FROM clubs WHERE owner_id = ?', userId);
   return Boolean(channel);
+}
+
+// ─── Il proprietario esce dal server ──────────────────────────────────────
+
+const DAY = 86_400_000;
+
+// Esce: partono i giorni di attesa, e chi è nel club lo sa.
+export async function ownerLeft(guild, userId) {
+  const now = Date.now();
+  if (!(await run('UPDATE clubs SET left_at = ? WHERE owner_id = ? AND left_at IS NULL RETURNING owner_id', now, userId))) return false;
+  const channel = await clubOf(guild, userId);
+  await channel?.send({
+    content: `${e.timer} Il proprietario di questo club è uscito dal server. Se non rientra, il club si elimina <t:${Math.floor((now + cfg().leaveDays * DAY) / 1000)}:R>.`,
+    allowedMentions: { parse: [] },
+  }).catch(() => {});
+  return Boolean(channel);
+}
+// Rientra in tempo: il club resta suo.
+export async function ownerBack(guild, userId) {
+  if (!(await run('UPDATE clubs SET left_at = NULL WHERE owner_id = ? AND left_at IS NOT NULL RETURNING owner_id', userId))) return false;
+  const channel = await clubOf(guild, userId);
+  await channel?.send({ content: `${e.verificato} <@${userId}> è rientrato/a: il club resta.`, allowedMentions: { parse: [] } }).catch(() => {});
+  return Boolean(channel);
+}
+
+// Ogni ora: elimina i club scaduti e trova chi è uscito o rientrato mentre il bot era spento.
+// Se Discord non risponde non si tocca niente: si riprova l'ora dopo.
+export async function sweepClubs(guild) {
+  let deleted = 0;
+  for (const row of await all('SELECT * FROM clubs')) {
+    try {
+      if (await memberOrGone(guild, row.owner_id)) { if (row.left_at) await ownerBack(guild, row.owner_id); continue; }
+      if (!row.left_at) { await ownerLeft(guild, row.owner_id); continue; }
+      if (Date.now() - Number(row.left_at) < cfg().leaveDays * DAY) continue;
+      const channel = await clubOf(guild, row.owner_id);
+      if (channel?.members.some((m) => !m.user.bot)) continue; // c'è gente dentro: si aspetta che escano
+      const name = channel?.name;
+      if (!(await deleteClub(guild, row.owner_id, 'Il proprietario è uscito dal server'))) continue;
+      deleted++;
+      const user = await guild.client.users.fetch(row.owner_id).catch(() => null);
+      await sendLog(guild, { type: 'club', user: user ?? undefined, mod: guild.client.user, reason: `Il proprietario è fuori dal server da ${cfg().leaveDays} giorni`, extra: [`${e.archivio} Club: **${name}**`] });
+    } catch (err) { console.error('Club (uscita):', err.message); }
+  }
+  return deleted;
+}
+export function startClubTimer(guild) {
+  const tick = () => sweepClubs(guild).catch((err) => console.error('Club (uscita):', err.message));
+  tick();
+  return setInterval(tick, 3_600_000);
 }
 
 // ─── La scheda "Gestisci il tuo club" (la vedi solo tu) ───────────────────

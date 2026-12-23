@@ -209,6 +209,10 @@ for (const table of ['cases', 'jail']) {
 if (url) await driver.exec('ALTER TABLE tickets ADD COLUMN IF NOT EXISTS hinted INTEGER NOT NULL DEFAULT 0');
 else if (!(await driver.query("SELECT name FROM pragma_table_info('tickets')", [])).some((c) => c.name === 'hinted')) await driver.exec('ALTER TABLE tickets ADD COLUMN hinted INTEGER NOT NULL DEFAULT 0');
 
+// Club: quando il proprietario è uscito dal server (vuoto se è dentro).
+if (url) await driver.exec('ALTER TABLE clubs ADD COLUMN IF NOT EXISTS left_at BIGINT');
+else if (!(await driver.query("SELECT name FROM pragma_table_info('clubs')", [])).some((c) => c.name === 'left_at')) await driver.exec('ALTER TABLE clubs ADD COLUMN left_at INTEGER');
+
 // Indici: le ricerche fatte a ogni messaggio, a ogni minuto o nelle classifiche.
 await driver.exec(`
   CREATE INDEX IF NOT EXISTS tickets_channel ON tickets(channel_id, status);

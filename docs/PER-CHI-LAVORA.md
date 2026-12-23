@@ -58,6 +58,9 @@ Qui ci sono il modo di lavorare e le decisioni già prese con l'owner: **non van
 - Il ping lo decide il bot: sotto 500 membri niente ping, da 500 in su il ruolo ping partnership (mai @everyone vero).
 - I Partner Manager mandano le partnership in **📨・invia-partner** (`src/lib/partnerdesk.js`): il bot controlla e pubblica.
 
+### Club privati
+- Se il proprietario esce dal server, il club si elimina dopo **7 giorni** (`leaveDays`). Se rientra prima, resta suo.
+
 ### Annunci
 - Gli annunci grandi vanno in **📣・news** con @everyone.
 
