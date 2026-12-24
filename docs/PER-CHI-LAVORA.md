@@ -27,7 +27,8 @@ Qui ci sono il modo di lavorare e le decisioni già prese con l'owner: **non van
 - Token del bot, indirizzo del database, client secret di Discord, chiavi PayPal e cookie di YouTube stanno **solo su Render**
   (Environment / Secret Files). **Non si mettono nel codice, non si scrivono in chat, non si mandano a nessuno, nemmeno all'owner.**
 - Non chiedere mai all'owner di incollare una chiave in chat: si mette lui su Render.
-- Il repository è **privato** e deve restare così. Niente dati personali degli utenti in file pubblici o servizi esterni.
+- Il repository è **pubblico** (deciso dall'owner il 24 dicembre 2026): quello che c'è dentro lo può leggere chiunque.
+  Quindi niente chiavi e niente dati personali degli utenti, né qui né in servizi esterni.
 - Per provare il bot sul proprio PC serve **un bot di prova proprio** (Discord Developer Portal) e un server di prova:
   copia `.env.example` in `.env` con le tue chiavi. Senza `DATABASE_URL` il bot usa un database locale (`data/endless.db`).
 
