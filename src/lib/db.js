@@ -106,6 +106,9 @@ const SCHEMA = (pg) => {
   );
   -- Club privati: una vocale privata a testa.
   CREATE TABLE IF NOT EXISTS clubs (owner_id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, created_at ${big} NOT NULL);
+  -- Regali delle feste (uno a testa per ogni regalo) e chi vuole gli avvisi in privato.
+  CREATE TABLE IF NOT EXISTS gifts (gift_id TEXT NOT NULL, user_id TEXT NOT NULL, stars ${big} NOT NULL, opened_at ${big} NOT NULL, PRIMARY KEY (gift_id, user_id));
+  CREATE TABLE IF NOT EXISTS dm_alerts (user_id TEXT PRIMARY KEY, since ${big} NOT NULL);
   -- Vantaggi dei gradi: AFK, tema, distintivo, recupero streak.
   CREATE TABLE IF NOT EXISTS perks (
     user_id TEXT PRIMARY KEY, afk TEXT, afk_since ${big}, theme TEXT, badge TEXT, badge_color TEXT, streak_save TEXT

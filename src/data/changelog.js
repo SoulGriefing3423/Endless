@@ -3,9 +3,20 @@
 // da solo nel canale del changelog (una volta sola, grazie all'id).
 //
 // { id: unico e mai riusato, date: 'AAAA-MM-GG', title, items: [{ icon, title, text }] (max 6) }
+// `after` (facoltativo): il file che deve esistere perché la voce esca (es. il regalo di Natale).
 // Icone: alert bars book music card cards chat check chest clock coin dice doc door drop flag
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
+  {
+    id: '2026-12-25-regalo-di-natale',
+    date: '2026-12-25',
+    after: 'meta/regalo-natale-2026-uscito', // esce insieme al regalo
+    title: 'Regalo di Natale',
+    items: [
+      { icon: 'gift', title: 'Un pacco a testa', text: 'Nel canale news c\'è un regalo per te: aprilo entro il 26 dicembre e scopri quante stelle ci sono dentro.' },
+      { icon: 'bell', title: 'Avvisami in privato', text: 'Se vuoi, il bot ti scrive quando c\'è un evento importante. Lo accendi e lo spegni tu, quando vuoi.' },
+    ],
+  },
   {
     id: '2026-12-23-club-di-chi-esce',
     date: '2026-12-23',

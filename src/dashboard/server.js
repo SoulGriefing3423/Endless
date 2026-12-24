@@ -316,6 +316,11 @@ export function startDashboard(client) {
         const guild = client.guilds?.cache?.get(config.guildId) ?? null;
         return send(res, 200, JSON.stringify(await weeklyStatus(guild), null, 2), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       }
+      // Il regalo di Natale: a che punto è (solo numeri, nessun nome).
+      if (url.pathname === '/stato/regalo') {
+        const { giftStatus } = await import('../lib/gift.js');
+        return send(res, 200, JSON.stringify(await giftStatus(), null, 2), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      }
       if (url.pathname === '/health') {
         const online = client.isReady?.();
         return send(res, 200, online ? 'ok' : 'avvio in corso', { 'Cache-Control': 'no-store' });

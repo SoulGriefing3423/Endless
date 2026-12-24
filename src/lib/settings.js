@@ -390,6 +390,16 @@ export const DEFAULTS = {
   },
 
   // Modalità test: l'owner del server e chi aggiunge con /test accesso.
+  // Regalo di Natale: anteprima nel canale di prova, poi (solo con l'ok dell'owner) in 📣・news.
+  gift: {
+    enabled: true,
+    id: 'natale-2026', // un pacco a testa per ogni id: per un regalo nuovo si cambia
+    channel: '1021465431199993906', // 📣・news
+    preview: '990982861588938832', // haru-nero-lol (lo vedono solo gli amministratori)
+    from: '2026-12-25T11:00:00+01:00', // quando esce
+    to: '2026-12-27T00:00:00+01:00', // quando i pacchi si chiudono
+    approved: false, // true = l'owner ha detto sì (di solito lo fa con il pulsante sotto l'anteprima)
+  },
   test: { users: [] },
 
   welcome: {

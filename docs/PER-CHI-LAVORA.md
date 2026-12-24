@@ -63,6 +63,11 @@ Qui ci sono il modo di lavorare e le decisioni già prese con l'owner: **non van
 
 ### Annunci
 - Gli annunci grandi vanno in **📣・news** con @everyone.
+- **Mai un messaggio privato a tutti i membri**, nemmeno uno solo: Discord lo vieta e può bloccare il bot. In privato si scrive solo a chi
+  ha premuto **Avvisami in privato** (`src/lib/alerts.js`, comando `/avviso`, al massimo uno al giorno).
+- Niente messaggi automatici fatti solo per tenere attiva la chat (vietati anche questi): gli eventi li lancia una persona.
+- Regali delle feste (`src/lib/gift.js`): l'anteprima va in **haru-nero-lol** e in news esce solo se l'owner preme **Pubblica**.
+  Le grafiche si rifanno con `node scripts/regalo-natale.mjs`.
 
 ### Musica
 - La musica viene da YouTube con yt-dlp (`src/lib/music.js`). Da Render YouTube blocca chi non ha un account collegato:

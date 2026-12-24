@@ -6,6 +6,7 @@ import { findText } from './channels.js';
 import { verticalInfo } from './cards.js';
 import { CHANGELOG } from '../data/changelog.js';
 import { backToTop } from './backtotop.js';
+import { inLine } from './lock.js';
 
 const META = 'meta/changelog';
 const COLORS = ['#5ee0c4', '#1fa88a'];
@@ -37,13 +38,17 @@ export async function changelogPayload(entry) {
 
 // La prima volta pubblica solo l'ultima novità (non tutta la storia); poi
 // ogni voce nuova, dalla più vecchia alla più recente.
-export async function publishChangelog(guild) {
+// Una voce con `after` aspetta che esista quel file: così esce insieme alla
+// cosa di cui parla (es. il regalo di Natale), non al riavvio prima.
+export const publishChangelog = (guild) => inLine('changelog', async () => {
   const channel = changelogChannel(guild);
   if (!channel) return { skipped: 'canale changelog non trovato' };
   const meta = JSON.parse((await loadFile(META))?.toString() ?? 'null');
   const posted = new Set(meta?.posted ?? []);
-  const fresh = meta ? CHANGELOG.filter((x) => !posted.has(x.id)).reverse() : CHANGELOG.slice(0, 1);
-  if (!meta) CHANGELOG.slice(1).forEach((x) => posted.add(x.id));
+  const ready = [];
+  for (const x of CHANGELOG) if (posted.has(x.id) || !x.after || await loadFile(x.after)) ready.push(x);
+  const fresh = meta ? ready.filter((x) => !posted.has(x.id)).reverse() : ready.slice(0, 1);
+  if (!meta) ready.slice(1).forEach((x) => posted.add(x.id));
   if (!fresh.length) return { skipped: 'nessuna novità', channel: channel.name };
   const messages = { ...(meta?.messages ?? {}) };
   for (const entry of fresh) {
@@ -54,7 +59,7 @@ export async function publishChangelog(guild) {
     await saveFile(META, Buffer.from(JSON.stringify({ posted: [...posted], messages })));
   }
   return { published: fresh.length, channel: channel.name };
-}
+});
 
 // Una volta sola (per ogni FIX): i changelog già pubblicati si rifanno con la
 // grafica di adesso (testo e titoli interi, niente "…"), modificando gli stessi

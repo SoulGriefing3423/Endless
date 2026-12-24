@@ -26,6 +26,7 @@ import { publishClubs, startClubTimer } from '../lib/clubs.js';
 import { publishPex, startStaffActivity } from '../lib/stafflevels.js';
 import { startChatTimers } from '../lib/chatguard.js';
 import { resumeLockdown } from '../lib/security.js';
+import { startGift, syncPreview } from '../lib/gift.js';
 import { setupCounting } from '../lib/counting.js';
 import { publishPerksGuide, sweepFreePerks } from '../lib/freeperks.js';
 import { publishAnnouncement } from '../lib/announce.js';
@@ -69,6 +70,11 @@ export default {
     startGiveaways(client, config.guildId);
     startChatTimers(client, config.guildId);
     if (vcGuild) await resumeLockdown(vcGuild).then((on) => on && console.log('🔒 Lockdown a tempo in corso: si riapre da solo')).catch((err) => console.error('Lockdown:', err.message));
+    // Regalo di Natale: l'anteprima nel canale di prova; in news esce solo con l'ok dell'owner.
+    if (vcGuild) {
+      startGift(vcGuild);
+      await syncPreview(vcGuild).then((r) => console.log(`🎁 Regalo di Natale: ${r.skipped ? `anteprima ${r.skipped}` : `anteprima in #${r.channel}`}`)).catch((err) => console.error('Regalo (anteprima):', err.message));
+    }
     startStaffActivity(client, config.guildId); // livelli dello staff: conta chat e vocale
     startThreadSweeper(client); // tavoli fermi da 2 giorni: via
     resumeOrders(client, config.guildId); // pagamenti rimasti a metà
