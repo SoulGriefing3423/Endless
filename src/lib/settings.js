@@ -398,7 +398,7 @@ export const DEFAULTS = {
     preview: '990982861588938832', // haru-nero-lol (lo vedono solo gli amministratori)
     from: '2026-12-25T11:00:00+01:00', // quando esce
     to: '2026-12-27T00:00:00+01:00', // quando i pacchi si chiudono
-    approved: false, // true = l'owner ha detto sì (di solito lo fa con il pulsante sotto l'anteprima)
+    approved: true, // l'owner ha detto sì (il 24 dicembre, in chat); per un regalo nuovo si riparte da false
   },
   test: { users: [] },
 

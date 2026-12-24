@@ -53,7 +53,8 @@ const writeState = (s) => saveFile(stateFile(), Buffer.from(JSON.stringify(s)));
 // una modifica alla volta: due insieme non si cancellano a vicenda
 const patchState = (patch) => inLine('regalo-stato', async () => { const s = { ...await readState(), ...patch }; await writeState(s); return s; });
 const times = () => ({ from: Date.parse(cfg().from), to: Date.parse(cfg().to) });
-const isApproved = (s) => Boolean(cfg().approved || s.approvedAt);
+// l'ok arriva dal pulsante o dalle impostazioni; "Annulla l'uscita" vale in tutti e due i casi
+const isApproved = (s) => Boolean(s.approvedAt || (cfg().approved && !s.cancelledAt));
 
 const when = (ms) => {
   const part = (options) => new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', ...options }).format(ms);
@@ -131,7 +132,7 @@ export async function approveGift(guild, userId) {
   const s = await readState();
   if (s.message) oops('Il regalo è già uscito.');
   if (Date.now() >= times().to) oops('È troppo tardi: i giorni del regalo sono passati.');
-  await patchState({ approvedAt: Date.now(), approvedBy: userId, tries: 0, lastTry: null });
+  await patchState({ approvedAt: Date.now(), approvedBy: userId, cancelledAt: null, tries: 0, lastTry: null });
   await syncPreview(guild);
   tickGift(guild).catch((err) => console.error('Regalo:', err.message)); // se l'ora è già passata esce subito
   return times().from;
@@ -139,8 +140,7 @@ export async function approveGift(guild, userId) {
 export async function cancelGift(guild) {
   const s = await readState();
   if (s.message) oops('Troppo tardi: il regalo è già uscito.');
-  if (cfg().approved) oops('L\'ok è scritto nel codice: chiedi a chi segue il bot di toglierlo.');
-  await patchState({ approvedAt: null, approvedBy: null });
+  await patchState({ approvedAt: null, approvedBy: null, cancelledAt: Date.now() });
   await syncPreview(guild);
 }
 
