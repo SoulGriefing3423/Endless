@@ -8,6 +8,21 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    // esce da sola quando il gioco apre a tutti (settings: ships.live)
+    id: '2026-12-26-astronavi',
+    after: 'meta/astronavi-lancio',
+    date: '2026-12-26',
+    title: 'La tua astronave',
+    items: [
+      { icon: 'star', title: 'Una nave a testa', text: 'Nel canale astronavi ognuno ha la sua: la migliori con le stelle e si vede crescere.' },
+      { icon: 'hammer', title: 'Lavora da sola', text: 'Scava cristalli anche quando non ci sei. Tu passi a raccoglierli.' },
+      { icon: 'flag', title: 'Dieci pianeti', text: 'Dalla Luna al Pianeta Endless: a ogni arrivo un premio, e tre titoli da conquistare.' },
+      { icon: 'coin', title: 'Il mercato', text: 'I cristalli si vendono per stelle, fino a un massimo al giorno.' },
+      { icon: 'users', title: 'La Stazione Endless', text: 'È l\'obiettivo di tutti: ogni livello dà a tutto il server più XP e più stelle.' },
+      { icon: 'chat', title: 'Chi partecipa va più veloce', text: 'Messaggi e vocale danno cristalli alla tua nave.' },
+    ],
+  },
+  {
     id: '2026-12-26-giochi-nello-spazio',
     date: '2026-12-26',
     title: 'I giochi vanno nello spazio',

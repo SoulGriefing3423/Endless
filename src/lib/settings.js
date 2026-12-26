@@ -410,6 +410,10 @@ export const DEFAULTS = {
   question: { channel: null, stars: 50, everyHours: 12 },
   // Emoji e sfondi proposti da chi ha Titanium: dove li guarda lo staff (se vuoto: staff-chat).
   perkRequests: { channel: null },
+  // Il gioco delle astronavi. In prova (live: false) sta solo in "🧪・sezione-test", con stelle finte.
+  // Con live: true (solo dopo l'ok dell'owner) si cancellano le prove e il gioco apre a tutti.
+  // (canali e messaggi il bot li ricorda in meta/astronavi-…, così qui comanda sempre `live`)
+  ships: { live: false },
   test: { users: [] },
 
   welcome: {

@@ -130,6 +130,16 @@ const SCHEMA = (pg) => {
     id ${id}, user_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT, file TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', channel_id TEXT, message_id TEXT,
     emoji_id TEXT, decided_by TEXT, decided_at ${big}, created_at ${big} NOT NULL
   );
+  -- Astronavi: una a testa, da far crescere con le stelle (ships.js). test_stars: le stelle finte della prova.
+  CREATE TABLE IF NOT EXISTS ships (
+    user_id TEXT PRIMARY KEY, name TEXT, color TEXT NOT NULL DEFAULT 'rosso', drill INTEGER NOT NULL DEFAULT 1, cargo INTEGER NOT NULL DEFAULT 1,
+    engine INTEGER NOT NULL DEFAULT 1, radar INTEGER NOT NULL DEFAULT 1, crystals ${big} NOT NULL DEFAULT 0, collected_at ${big} NOT NULL,
+    planet INTEGER NOT NULL DEFAULT 0, trip_to INTEGER, trip_from ${big}, trip_until ${big}, sold_day TEXT, sold INTEGER NOT NULL DEFAULT 0,
+    mined ${big} NOT NULL DEFAULT 0, donated ${big} NOT NULL DEFAULT 0, spent ${big} NOT NULL DEFAULT 0, test_stars ${big} NOT NULL DEFAULT 1000, created_at ${big} NOT NULL
+  );
+  -- La Stazione Endless, l'obiettivo di tutto il server: una riga sola, e chi ha donato per ogni livello.
+  CREATE TABLE IF NOT EXISTS station (id TEXT PRIMARY KEY, level INTEGER NOT NULL DEFAULT 0, crystals ${big} NOT NULL DEFAULT 0);
+  CREATE TABLE IF NOT EXISTS station_gifts (user_id TEXT NOT NULL, level INTEGER NOT NULL, crystals ${big} NOT NULL DEFAULT 0, PRIMARY KEY (user_id, level));
   -- Vantaggi dei gradi: AFK, tema, distintivo, recupero streak.
   CREATE TABLE IF NOT EXISTS perks (
     user_id TEXT PRIMARY KEY, afk TEXT, afk_since ${big}, theme TEXT, badge TEXT, badge_color TEXT, streak_save TEXT

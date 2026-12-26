@@ -45,6 +45,7 @@ import { startGiveaways } from '../lib/giveaway.js';
 import { resumeOrders } from '../lib/paypal.js';
 import { publishGamesPanel, refundOpenGames } from '../lib/games.js';
 import { startThreadSweeper } from '../lib/gamethreads.js';
+import { publishShips, startShips } from '../lib/shipviews.js';
 import { publishApplicationsPanel } from '../lib/applications.js';
 import { ensureTierPerks, publishShop, setShopGuild } from '../lib/shop.js';
 
@@ -202,6 +203,11 @@ export default {
     await publishGamesPanel(guild)
       .then((r) => console.log(r.skipped ? `🎰 Giochi: ${r.skipped}` : `🎰 Giochi pubblicati in #${r.channel}`))
       .catch((err) => console.error('Giochi:', err.message));
+    // Astronavi: in prova nella sezione test (solo amministratori), poi in "🚀・astronavi" per tutti.
+    await publishShips(guild)
+      .then((r) => console.log(`🚀 Astronavi ${r.live ? 'aperte a tutti' : 'in prova'} in #${r.channel}: ${r.ships} navi${r.changed ? ', pannello aggiornato' : ''}${r.launched ? ' · prove cancellate, si parte da zero' : ''}`))
+      .catch((err) => console.error('Astronavi:', err.message));
+    startShips(guild); // chi è arrivato atterra: premio, titolo e diario di bordo
     // Musica: scarica yt-dlp in sottofondo, così il primo /play è veloce.
     ensureYtDlp().then((bin) => console.log(`🎵 Musica pronta (${bin})`)).catch((err) => console.error('Musica (yt-dlp):', err.message));
     // Club privati: la prima volta crea "🔐・club-privati" nella categoria.

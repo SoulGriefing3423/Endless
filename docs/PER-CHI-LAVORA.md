@@ -63,6 +63,19 @@ Qui ci sono il modo di lavorare e le decisioni già prese con l'owner: **non van
 - Se **vinci** il tavolo diventa verde; se **perdi** o pareggi resta del colore di sempre (niente rosso).
 - Sfondo, pianeti e astronave sono in `src/lib/space.js`, nello stile della mascotte.
 
+### Astronavi (il gioco principale del server)
+- **È in prova** finché l'owner non dice ok: sta solo in `🧪・sezione-test` (la vede chi è amministratore), con stelle finte e
+  pulsanti per andare avanti nel tempo. `/astronave` è nascosto agli altri. In prova non si danno ruoli, bonus o stelle vere.
+- **Per aprirlo a tutti**: `ships.live: true` in `src/lib/settings.js`. Al riavvio il bot fa da solo: cancella le prove (una volta
+  sola), crea `🚀・astronavi` sopra i giochi, pubblica il changelog, aggiorna la guida ai comandi e i vantaggi nello shop.
+- Regole in `ships.js`, messaggi e canale in `shipviews.js`, disegni in `shipcards.js` e `space.js`, pulsanti in `components/nave.js`.
+- Stelle: la nave serve soprattutto a **spenderle**. Se ne guadagnano solo con gli arrivi (una volta per pianeta), il mercato
+  (massimo al giorno) e i premi della Stazione. I cristalli non si comprano mai con soldi veri.
+- La Stazione è di tutti: +2% di XP e di stelle del giornaliero per livello, 10 livelli. Gli annunci escono solo quando qualcuno
+  la fa salire di livello, mai da soli.
+- Sfondi: in memoria al massimo 5 (6 MB l'uno, vedi `backdrop`). Immagini sempre in WebP a qualità piena: con meno si vedono i
+  quadretti sul cielo scuro.
+
 ### Missioni, compleanni, eventi e domande
 - **Missioni** (`src/lib/missions.js`): tre al giorno, uguali per tutti, così la gente si ritrova a fare le stesse cose. Stelle automatiche.
 - **Compleanni** (`src/lib/birthday.js`): solo giorno e mese, **mai l'anno**. Le stelle arrivano se la data è segnata da almeno 7 giorni.

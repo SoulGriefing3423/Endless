@@ -5,7 +5,7 @@ import { createCanvas, loadImage } from '@napi-rs/canvas';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decorate } from './season.js';
-import { drawPlanet, horizon, INK, rays, sky } from './space.js';
+import { backdrop, drawPlanet, horizon, INK, rays, sky } from './space.js';
 import { VW, VH } from './cards.js'; // registra anche i caratteri
 
 const W = VW, H = VH;
@@ -31,8 +31,6 @@ function fit(ctx, text, max) {
 // Canvas non ha le emoji: le togliamo dai nomi.
 export const plainName = (s) => String(s ?? '').replace(/[\p{Extended_Pictographic}️‍]/gu, '').replace(/[・|]/g, ' ').replace(/\s+/g, ' ').trim() || 'Utente';
 
-// JPEG invece di PNG: 10 volte più veloce da salvare e 5 volte più leggero da
-// caricare su Discord (sul piano gratuito di Render è la parte più lenta).
 // encode() lavora fuori dal filo principale, così il bot intanto risponde agli altri.
 export const IMAGE_EXT = 'webp';
 // WebP a qualità 100 = senza perdita: identica al PNG, ma più leggera e più veloce da creare.
@@ -72,21 +70,17 @@ const LOOKS = {
 };
 const lookOf = (outcome) => (outcome === 'win' ? 'win' : 'normal');
 
-// Lo sfondo di ogni tavolo si disegna una volta sola e poi si copia: è la parte più lenta.
-const stages = new Map();
+// Lo sfondo di ogni tavolo (si tiene in memoria: vedi backdrop in space.js).
 function stage(ctx, { look = 'normal', dome = 470, burst = null } = {}) {
-  const key = `${look}:${dome}:${burst}`;
-  if (!stages.has(key)) {
-    const L = LOOKS[look], c = createCanvas(W, H), x = c.getContext('2d');
+  backdrop(ctx, `tavolo:${look}:${dome}:${burst}`, W, H, (x) => {
+    const L = LOOKS[look];
     sky(x, W, H, { colors: L.sky, seed: 11 });
     // due pianeti lontani ai lati, dove non ci sono scritte
     if (dome != null) { x.save(); x.globalAlpha = 0.9; drawPlanet(x, 'saturno', W - 118, 262, 50); drawPlanet(x, 'luna', 112, 352, 32); x.restore(); horizon(x, W, H, { y: dome, colors: L.surface, rim: L.rim }); }
     if (burst) { rays(x, W / 2, burst, 720, L.rim); const g = x.createRadialGradient(W / 2, burst, 20, W / 2, burst, 520); g.addColorStop(0, `${L.rim}55`); g.addColorStop(1, `${L.rim}00`); x.fillStyle = g; x.fillRect(0, 0, W, H); }
     // un po' più scuro in fondo: lì ci sono il saldo e la puntata
     const v = x.createLinearGradient(0, H - 330, 0, H); v.addColorStop(0, 'rgba(6,5,14,0)'); v.addColorStop(1, 'rgba(6,5,14,0.55)'); x.fillStyle = v; x.fillRect(0, 0, W, H);
-    stages.set(key, c);
-  }
-  ctx.drawImage(stages.get(key), 0, 0);
+  });
 }
 
 // Coriandoli e stelline ai lati quando si vince.

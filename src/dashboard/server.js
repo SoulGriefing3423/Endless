@@ -321,6 +321,11 @@ export function startDashboard(client) {
         const { giftStatus } = await import('../lib/gift.js');
         return send(res, 200, JSON.stringify(await giftStatus(), null, 2), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       }
+      // Il gioco delle astronavi: in prova o aperto, quante navi e la stazione (solo numeri).
+      if (url.pathname === '/stato/astronavi') {
+        const { shipsStatus } = await import('../lib/shipviews.js');
+        return send(res, 200, JSON.stringify(await shipsStatus(), null, 2), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      }
       if (url.pathname === '/health') {
         const online = client.isReady?.();
         return send(res, 200, online ? 'ok' : 'avvio in corso', { 'Cache-Control': 'no-store' });

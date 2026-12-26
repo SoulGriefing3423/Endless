@@ -47,8 +47,10 @@ export function pages() {
     {
       colors: GREEN, heading: 'PER TUTTI', factsHeading: 'GIOCHI, MUSICA E ALTRO',
       facts: [
-        cmd('/gioca', 'Moneta, dadi, slot e blackjack', 'slot', GREEN),
-        cmd('/sfida', 'Sasso carta forbici o tris con qualcuno', 'dice', BLUE),
+        // quando le astronavi aprono a tutti prendono il primo posto, e i giochi stanno in una riga sola
+        ...(getSettings('ships').live
+          ? [cmd('/astronave', 'La tua nave: falla crescere con le stelle', 'star', PURPLE), cmd('/gioca · /sfida', 'Giochi con le stelle, da soli o con qualcuno', 'dice', GREEN)]
+          : [cmd('/gioca', 'Moneta, dadi, slot e blackjack', 'slot', GREEN), cmd('/sfida', 'Sasso carta forbici o tris con qualcuno', 'dice', BLUE)]),
         cmd('/counting', 'Statistiche e classifica del counting', 'hash', SKY),
         cmd('/play · /salta · /stop', 'Musica da YouTube nella tua vocale', 'music', PINK),
         cmd('/compleanno', 'Auguri, un ruolo per un giorno e stelle', 'gift', PURPLE),

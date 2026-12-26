@@ -17,25 +17,28 @@ export function sparkle(ctx, x, y, r, color = '#ffffff', a = 1) {
   ctx.closePath(); ctx.fill(); ctx.restore();
 }
 
-// Cielo: nebulose nei colori scelti e stelle. Lo stesso cielo si disegna una volta
-// sola e poi si copia: le sfumature grandi sono la parte più lenta.
-const skies = new Map();
+// Gli sfondi si disegnano una volta sola e poi si copiano: sono la parte più lenta.
+// Ognuno occupa circa 6 MB, quindi in memoria ne restano al massimo 5 (gli ultimi usati).
+const KEEP = 5, ready = new Map();
+export function backdrop(ctx, key, W, H, draw) {
+  const old = ready.get(key), c = old ?? createCanvas(W, H);
+  if (old) ready.delete(key); // si rimette in fondo alla fila: è l'ultimo usato
+  else { draw(c.getContext('2d')); if (ready.size >= KEEP) ready.delete(ready.keys().next().value); }
+  ready.set(key, c);
+  ctx.drawImage(c, 0, 0);
+}
+
+// Cielo: nebulose nei colori scelti e stelle.
 export function sky(ctx, W, H, { colors = ['#7c5cff', '#3b6cff', '#ff5ea8'], seed = 7, base = ['#0b0a1f', '#14112e', '#0b0a16'] } = {}) {
-  const key = `${W}x${H}:${colors}:${seed}:${base}`;
-  if (!skies.has(key)) {
-    if (skies.size > 40) skies.clear();
-    const c = createCanvas(W, H), x = c.getContext('2d'), rnd = rng(seed * 7919 + W);
-    x.fillStyle = lin(x, 0, 0, 0, H, ...base); x.fillRect(0, 0, W, H);
-    [[0.2, 0.16, 0.62, 0.34], [0.9, 0.34, 0.6, 0.26], [0.5, 0.62, 0.7, 0.16], [0.05, 0.9, 0.55, 0.2], [0.95, 0.95, 0.5, 0.18]].forEach(([px, py, r, a], k) => {
-      const g = x.createRadialGradient(px * W, py * H, 10, px * W, py * H, r * W), col = colors[k % colors.length];
-      g.addColorStop(0, rgba(col, a)); g.addColorStop(0.5, rgba(col, a * 0.35)); g.addColorStop(1, rgba(col, 0)); x.fillStyle = g; x.fillRect(0, 0, W, H);
-    });
-    for (let k = 0; k < Math.round((W * H) / 6500); k++) { x.globalAlpha = 0.15 + rnd() * 0.65; x.fillStyle = '#fff'; x.beginPath(); x.arc(rnd() * W, rnd() * H, 0.8 + rnd() * 1.9, 0, 7); x.fill(); }
-    x.globalAlpha = 1;
-    for (let k = 0; k < 9; k++) sparkle(x, rnd() * W, rnd() * H * 0.8, 9 + rnd() * 12, '#ffffff', 0.35 + rnd() * 0.45);
-    skies.set(key, c);
-  }
-  ctx.drawImage(skies.get(key), 0, 0);
+  const rnd = rng(seed * 7919 + W);
+  ctx.save(); ctx.fillStyle = lin(ctx, 0, 0, 0, H, ...base); ctx.fillRect(0, 0, W, H);
+  [[0.2, 0.16, 0.62, 0.34], [0.9, 0.34, 0.6, 0.26], [0.5, 0.62, 0.7, 0.16], [0.05, 0.9, 0.55, 0.2], [0.95, 0.95, 0.5, 0.18]].forEach(([px, py, r, a], k) => {
+    const g = ctx.createRadialGradient(px * W, py * H, 10, px * W, py * H, r * W), col = colors[k % colors.length];
+    g.addColorStop(0, rgba(col, a)); g.addColorStop(0.5, rgba(col, a * 0.35)); g.addColorStop(1, rgba(col, 0)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  });
+  for (let k = 0; k < Math.round((W * H) / 6500); k++) { ctx.globalAlpha = 0.15 + rnd() * 0.65; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(rnd() * W, rnd() * H, 0.8 + rnd() * 1.9, 0, 7); ctx.fill(); }
+  ctx.restore();
+  for (let k = 0; k < 9; k++) sparkle(ctx, rnd() * W, rnd() * H * 0.8, 9 + rnd() * 12, '#ffffff', 0.35 + rnd() * 0.45);
 }
 
 // La superficie di un pianeta vista da vicino: un arco enorme con i crateri e il

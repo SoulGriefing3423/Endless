@@ -17,6 +17,7 @@ import { verticalInfo } from './cards.js';
 import { backToTop, findPanel } from './backtotop.js';
 import { seasonTag } from './season.js';
 import { ensureMembers } from './roles.js';
+import { stationBonus } from './stationbonus.js';
 
 const cfg = () => getSettings('freePerks');
 const fmt = (n) => Number(n ?? 0).toLocaleString('it-IT');
@@ -102,7 +103,7 @@ export async function sweepFreePerks(guild) {
 export function freeBonus(member, kind) {
   if (!member?.roles?.cache || (kind !== 'xp' && kind !== 'daily')) return 0;
   const c = cfg();
-  let bonus = 0;
+  let bonus = stationBonus(); // la Stazione Endless aiuta tutti
   const sup = supporterRole(member.guild);
   if (sup && member.roles.cache.has(sup.id)) bonus += c.supporter[kind] ?? 0;
   const boo = boosterRole(member.guild);

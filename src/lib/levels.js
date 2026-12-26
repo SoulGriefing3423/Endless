@@ -10,6 +10,7 @@ import { all, get, loadFile, run, saveFile } from './db.js';
 import { getSettings } from './settings.js';
 import { addStars, fmt } from './economy.js';
 import { bumpQuiet } from './missions.js';
+import { CHAT_FUEL, refuel, VOICE_FUEL } from './ships.js';
 import { logChannel } from './security.js';
 import { tag } from './banners.js';
 import { e } from './theme.js';
@@ -186,6 +187,7 @@ export async function onMessage(message) {
   if (!member) return;
   const [min, max] = getSettings('economy').perMessage;
   await addStars(member.id, rand(min, max));
+  await refuel(member.id, CHAT_FUEL); // cristalli per l'astronave
   await addXp(member, Math.round(rand(c.xpMin, c.xpMax) * weeklyBoost(member) * shopBoost(member, 'xp')), { channel: message.channel, messageAt: now });
 }
 
@@ -208,6 +210,7 @@ export function startVoiceXp(client, guildId) {
         await addStars(vs.id, getSettings('economy').perVoiceMinute).catch(() => {});
         await addXp(vs.member, Math.round(c.voiceXp * weeklyBoost(vs.member) * shopBoost(vs.member, 'xp')), { channel: vs.channel, voiceMinutes: 1 }).catch(() => {});
         await bumpQuiet(vs.id, 'voice'); // missioni del giorno
+        await refuel(vs.id, VOICE_FUEL); // cristalli per l'astronave
       }
     }
   }, 60_000).unref?.();

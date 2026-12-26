@@ -221,21 +221,23 @@ const euro = (v) => `${Number(v).toFixed(2).replace('.', ',')} €`;
 // Le righe dell'immagine: solo le novità del grado (i gradi si sommano).
 export function perksFor(t, i) {
   const n = (v) => fmt(v);
-  const rows = [{ icon: 'bars', title: `+${t.xp}% di XP e di stelle`, text: 'In chat, in vocale e dal giornaliero' }];
+  const ships = getSettings('ships').live; // i vantaggi sull'astronave compaiono quando il gioco apre a tutti
+  const rows = [ships ? { icon: 'bars', title: `+${t.xp}% di XP, stelle e cristalli`, text: 'In chat, in vocale, dal giornaliero e con l\'astronave' }
+    : { icon: 'bars', title: `+${t.xp}% di XP e di stelle`, text: 'In chat, in vocale e dal giornaliero' }];
   if (t.key === 'plus') rows.push(
     { icon: 'users', title: 'Cambia il nickname', text: 'Quando vuoi, anche con /nick' },
     { icon: 'mic', title: 'Messaggi vocali', text: 'Mandali nelle chat del server' },
     { icon: 'heart', title: 'La tua emoji', text: 'Il bot la mette quando ti taggano, con /reazione' },
     { icon: 'clock', title: '/afk, /promemoria, /playnext', text: 'Sei via, il bot ti ricorda le cose, la tua canzone prima' });
   if (t.key === 'premium') rows.push(
-    { icon: 'drop', title: '3 colori esclusivi', text: 'Oro, Aurora e Rubino con /colore' },
+    { icon: 'drop', title: '3 colori esclusivi', text: ships ? 'Oro, Aurora e Rubino con /colore, e l\'astronave nera' : 'Oro, Aurora e Rubino con /colore' },
     { icon: 'chest', title: 'Forziere doppio', text: 'Quando lo apri tu vale il doppio' },
     { icon: 'lock', title: 'Vocale Premium e soundboard', text: 'La stanza ▸ Premium 💎 e i suoni del server' },
     { icon: 'sparkle', title: '/tema, /playlist, /salvastreak', text: 'Colori della scheda, playlist salvate, streak salva' });
   if (t.key === 'titanium') rows.push(
     { icon: 'sparkle', title: 'Ruolo personale', text: 'Nome e colore li scegli tu con /ruolo' },
     { icon: 'chat', title: 'Salotto e club più grande', text: 'Chat e vocale solo Titanium, 50 invitati nel club' },
-    { icon: 'card', title: '/emoji e /sfondo', text: 'La tua emoji nel server e la tua foto sulla scheda' },
+    { icon: 'card', title: '/emoji e /sfondo', text: ships ? 'La tua emoji, la tua foto e l\'astronave d\'oro' : 'La tua emoji nel server e la tua foto sulla scheda' },
     { icon: 'gift', title: '/giveaway, /badge, /dj', text: 'Regala stelle, il tuo distintivo, comandi la musica' });
   if (t.maxBet) rows.push({ icon: 'dice', title: `Puntate fino a ${n(t.maxBet)}`, text: t.tickets > 1 ? `Nei giochi, e ${t.tickets} biglietti nei giveaway` : `Nei giochi del server (di base ${n(getSettings('games').maxBet)})` });
   if (t.freezes) {
