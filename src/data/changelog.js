@@ -8,6 +8,16 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-26-giochi-nello-spazio',
+    date: '2026-12-26',
+    title: 'I giochi vanno nello spazio',
+    items: [
+      { icon: 'sparkle', title: 'Grafiche nuove', text: 'Monete, dadi, slot, blackjack, sfide e forziere si giocano sulla superficie di un pianeta.' },
+      { icon: 'star', title: 'Si vede se vinci', text: 'Quando vinci tutto diventa verde, con la vincita in grande. Se perdi resta il colore di sempre.' },
+      { icon: 'coin', title: 'La nuova moneta', text: 'Testa è il casco dell\'astronauta, croce è il simbolo di Endless.' },
+    ],
+  },
+  {
     id: '2026-12-26-missioni-compleanni-eventi',
     date: '2026-12-26',
     title: 'Missioni, compleanni ed eventi',

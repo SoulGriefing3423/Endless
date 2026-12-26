@@ -59,6 +59,10 @@ Qui ci sono il modo di lavorare e le decisioni già prese con l'owner: **non van
 - Il ping lo decide il bot: sotto 500 membri niente ping, da 500 in su il ruolo ping partnership (mai @everyone vero).
 - I Partner Manager mandano le partnership in **📨・invia-partner** (`src/lib/partnerdesk.js`): il bot controlla e pubblica.
 
+### Giochi
+- Se **vinci** il tavolo diventa verde; se **perdi** o pareggi resta del colore di sempre (niente rosso).
+- Sfondo, pianeti e astronave sono in `src/lib/space.js`, nello stile della mascotte.
+
 ### Missioni, compleanni, eventi e domande
 - **Missioni** (`src/lib/missions.js`): tre al giorno, uguali per tutti, così la gente si ritrova a fare le stesse cose. Stelle automatiche.
 - **Compleanni** (`src/lib/birthday.js`): solo giorno e mese, **mai l'anno**. Le stelle arrivano se la data è segnata da almeno 7 giorni.
