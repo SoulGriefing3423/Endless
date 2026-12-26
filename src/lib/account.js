@@ -17,7 +17,9 @@ import { effective, getStreak, giorni, milestones, nextMilestone, rewardLabel, s
 import { colorsChannel } from './colors.js';
 import { e } from './theme.js';
 import { looksOf, themeByKey } from './perks.js';
-import { hasTier } from './shop.js';
+import { hasTier, tierGate } from './shop.js';
+import { backgroundOf } from './perkrequests.js';
+import { isTester } from './testmode.js';
 import { backToTop, findPanel } from './backtotop.js';
 import { seasonTag } from './season.js';
 
@@ -76,10 +78,16 @@ export async function accountData(member) {
   };
 }
 
+// L'immagine della scheda, con lo sfondo scelto da lui (Endless Titanium).
+export async function accountImage(member, d = null) {
+  const backdrop = tierGate(member, 'titanium', isTester(member)) ? null : await backgroundOf(member.id);
+  return accountCard({ ...(d ?? await accountData(member)), backdrop });
+}
+
 // La scheda: solo l'immagine grande e i pulsanti, niente riquadro (effimera dal pulsante, pubblica con /account).
 export async function accountPayload(member, { own = true, site = null } = {}) {
   const d = await accountData(member);
-  const img = await accountCard(d);
+  const img = await accountImage(member, d);
   const components = [new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://account.png'))];
   if (own) {
     components.push(new ActionRowBuilder().addComponents(

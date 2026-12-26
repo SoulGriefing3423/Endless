@@ -1,8 +1,7 @@
 // La parte della dashboard per tutti i membri: il proprio profilo, i colori,
 // le classifiche e le preferenze (messaggi della streak, la vocale temporanea).
 import { get, run } from '../lib/db.js';
-import { accountData } from '../lib/account.js';
-import { accountCard } from '../lib/cards.js';
+import { accountData, accountImage } from '../lib/account.js';
 import { FAMILIES, colorsChannel, familyRoles, setColor } from '../lib/colors.js';
 import { getJail } from '../lib/jail.js';
 import { topLevels, levelFromXp } from '../lib/levels.js';
@@ -68,7 +67,7 @@ export async function memberRoute({ req, res, url, guild, userId, send, readJson
   if (route === 'GET /api/profile/card.png') {
     let c = cards.get(userId);
     if (!c || Date.now() - c.at > 30_000) {
-      c = { at: Date.now(), png: await accountCard(await accountData(member)) };
+      c = { at: Date.now(), png: await accountImage(member) };
       for (const [k, x] of cards) if (Date.now() - x.at > 30_000) cards.delete(k); // le schede vecchie non restano in memoria
       cards.set(userId, c);
     }

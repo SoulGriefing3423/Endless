@@ -3,6 +3,7 @@
 //   Titanium) sono quelle originali: il bot le ricopia una volta dal canale
 //   ⭐・shop e le ripubblica con i suoi pulsanti.
 // - "Acquista ora!" compra il grado con le stelle (chiede conferma prima).
+// - "Regala" fa la stessa cosa per un'altra persona, e lo annuncia in general.
 // - "Vantaggi" porta a un thread per grado, con l'immagine dei vantaggi
 //   disegnata nello stesso stile delle card (card bianca su sfondo blurple).
 // - I vantaggi li applica il bot: più XP in chat e in vocale, più stelle dal
@@ -17,7 +18,7 @@ import { all, get, loadFile, run, saveFile } from './db.js';
 import { DEFAULTS, getSettings, updateSettings } from './settings.js';
 import { channelUrl, findText } from './channels.js';
 import { freshChannel } from './relocate.js';
-import { topicIcon } from './cards.js'; // registra anche i caratteri
+import { topicIcon, verticalCover } from './cards.js'; // registra anche i caratteri
 import { addStars, wallet } from './economy.js';
 import { changeRoles } from './roles.js';
 import { oneAtATime } from './lock.js';
@@ -66,14 +67,16 @@ export function tierPerk(member, field, base = 0) {
 export const shopBoost = (member, kind) => 1 + (tierPerk(member, kind, 0) + freeBonus(member, kind)) / 100;
 export const maxBetFor = (member, base) => tierPerk(member, 'maxBet', base);
 export const chestFactor = (member) => tierPerk(member, 'chest', 1);
+export const giveawayTickets = (member) => tierPerk(member, 'tickets', 1);
 export const extraFreezes = (member) => tierPerk(member, 'freezes', 0);
 
 // Quanto costa a lui (con lo sconto se ha già un grado più basso).
-// currency: 'stelle' oppure 'eur'.
-export function priceFor(member, key, currency = 'stelle') {
+// currency: 'stelle' oppure 'eur'. gift: è un regalo per lui (cambia solo il testo degli errori).
+export function priceFor(member, key, currency = 'stelle', gift = false) {
   const list = items(); const i = tierIndex(key); const owned = ownedTier(member);
   if (i < 0) return { error: 'Questo grado non esiste.' };
-  if (owned >= i) return { error: owned === i ? `Hai già **${list[i].name}**.` : `Hai già **${list[owned].name}**, che è più alto.` };
+  const has = gift ? `${member} ha` : 'Hai';
+  if (owned >= i) return { error: owned === i ? `${has} già **${list[i].name}**.` : `${has} già **${list[owned].name}**, che è più alto.` };
   const from = owned >= 0 ? list[owned] : null;
   const discount = from && getSettings('shop').upgradeDiscount;
   if (currency === 'eur') {
@@ -112,12 +115,15 @@ export async function grantTier(member, key, reason) {
 
 // Compra con le stelle: le toglie in un colpo solo, poi dà il grado (se non ci
 // riesce, le stelle tornano indietro).
-// Un acquisto alla volta: due clic non pagano due volte.
-export const buy = (member, key, options) => oneAtATime(`shop:${member.id}`, () => buyNow(member, key, options),
-  () => ({ error: 'Sto già facendo il tuo acquisto: aspetta un attimo.' }));
+// Un acquisto alla volta: due clic non pagano due volte. Con `to` è un regalo:
+// paga `member`, il grado va all'altra persona (e nemmeno a lei ne arrivano due insieme).
+const BUSY = () => ({ error: 'Sto già facendo un acquisto: aspetta un attimo.' });
+export const buy = (member, key, { to = null, ...options } = {}) => oneAtATime(`shop:${member.id}`, () => (to
+  ? oneAtATime(`shop:${to.id}`, () => buyNow(member, key, { ...options, to }), BUSY)
+  : buyNow(member, key, options)), BUSY);
 
-async function buyNow(member, key, { test = false } = {}) {
-  const p = priceFor(member, key);
+async function buyNow(member, key, { test = false, to = null } = {}) {
+  const p = priceFor(to ?? member, key, 'stelle', Boolean(to));
   if (p.error) return p;
   const check = tierRolesUpTo(member.guild, key);
   if (check.error) return check;
@@ -127,15 +133,28 @@ async function buyNow(member, key, { test = false } = {}) {
   if (!left) return { error: `Non hai abbastanza stelle: ne servono **${fmt(p.price)}**, ne hai **${fmt(await stars(member.id))}**.` };
   let g;
   try {
-    g = await grantTier(member, key, `Shop: ${p.item.name} comprato per ${p.price} stelle`);
+    g = await grantTier(to ?? member, key, to ? `Shop: ${p.item.name} regalato da ${member.user.username} per ${p.price} stelle` : `Shop: ${p.item.name} comprato per ${p.price} stelle`);
     if (g.error) throw new Error(g.error);
   } catch (err) {
     await addStars(member.id, p.price); // indietro
-    return { error: `Non sono riuscito a darti il ruolo, le stelle sono tornate indietro. (${err.message})` };
+    return { error: `Non sono riuscito a dare il ruolo, le stelle sono tornate indietro. (${err.message})` };
   }
-  await run('INSERT INTO shop_purchases (user_id, item, price, created_at) VALUES (?, ?, ?, ?)', member.id, p.item.key, p.price, Date.now());
+  await run('INSERT INTO shop_purchases (user_id, item, price, created_at, gift_from) VALUES (?, ?, ?, ?, ?)', (to ?? member).id, p.item.key, p.price, Date.now(), to ? member.id : null);
   return { ...p, gift: g.gift, balance: Number(left.stars) };
 }
+
+// Un grado regalato si annuncia in general: lo scopre così anche chi lo riceve.
+export async function announceGift(guild, from, to, item) {
+  const channel = findText(guild, (n) => /・general$/i.test(n)) ?? findText(guild, 'general');
+  if (!channel) return false;
+  const img = await verticalCover({
+    logo: guild.iconURL({ extension: 'png', size: 256 }), kicker: '#Regalo', icon: 'gift', mascot: 'regalo', colors: ['#ff8fb1', '#e0457b'],
+    lines: [`${plain(from.displayName)} ha regalato`, `${item.name} a ${plain(to.displayName)}!`],
+  });
+  await channel.send({ content: `🎁 ${to}, hai un regalo da ${from}: ora hai **${item.name}**!`, files: [new AttachmentBuilder(img, { name: 'regalo.png' })], allowedMentions: { users: [to.id] } });
+  return true;
+}
+const plain = (name) => String(name).replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, '').trim() || 'Qualcuno';
 
 export const fmt = (n) => Number(n ?? 0).toLocaleString('it-IT');
 const stars = async (userId) => Number((await get('SELECT stars FROM economy WHERE user_id = ?', userId))?.stars ?? 0);
@@ -206,6 +225,7 @@ export function perksFor(t, i) {
   if (t.key === 'plus') rows.push(
     { icon: 'users', title: 'Cambia il nickname', text: 'Quando vuoi, anche con /nick' },
     { icon: 'mic', title: 'Messaggi vocali', text: 'Mandali nelle chat del server' },
+    { icon: 'heart', title: 'La tua emoji', text: 'Il bot la mette quando ti taggano, con /reazione' },
     { icon: 'clock', title: '/afk, /promemoria, /playnext', text: 'Sei via, il bot ti ricorda le cose, la tua canzone prima' });
   if (t.key === 'premium') rows.push(
     { icon: 'drop', title: '3 colori esclusivi', text: 'Oro, Aurora e Rubino con /colore' },
@@ -214,10 +234,10 @@ export function perksFor(t, i) {
     { icon: 'sparkle', title: '/tema, /playlist, /salvastreak', text: 'Colori della scheda, playlist salvate, streak salva' });
   if (t.key === 'titanium') rows.push(
     { icon: 'sparkle', title: 'Ruolo personale', text: 'Nome e colore li scegli tu con /ruolo' },
-    { icon: 'chat', title: 'Salotto Titanium', text: 'Chat e vocale solo per chi è Titanium' },
-    { icon: 'gift', title: '/giveaway, /badge, /dj', text: 'Regala stelle, il tuo distintivo, comandi la musica' },
-    { icon: 'door', title: 'Club privato potenziato', text: 'Fino a 50 invitati, con i colori del tuo tema' });
-  if (t.maxBet) rows.push({ icon: 'dice', title: `Puntate fino a ${n(t.maxBet)}`, text: `Nei giochi del server (di base ${n(getSettings('games').maxBet)})` });
+    { icon: 'chat', title: 'Salotto e club più grande', text: 'Chat e vocale solo Titanium, 50 invitati nel club' },
+    { icon: 'card', title: '/emoji e /sfondo', text: 'La tua emoji nel server e la tua foto sulla scheda' },
+    { icon: 'gift', title: '/giveaway, /badge, /dj', text: 'Regala stelle, il tuo distintivo, comandi la musica' });
+  if (t.maxBet) rows.push({ icon: 'dice', title: `Puntate fino a ${n(t.maxBet)}`, text: t.tickets > 1 ? `Nei giochi, e ${t.tickets} biglietti nei giveaway` : `Nei giochi del server (di base ${n(getSettings('games').maxBet)})` });
   if (t.freezes) {
     const prev = Number(items()[i - 1]?.freezes ?? 0); const more = t.freezes - prev;
     rows.push({ icon: 'snow', title: `${t.freezes} ${t.freezes === 1 ? 'protezione' : 'protezioni'} della streak in più`, text: more > 0 ? `Te ne regaliamo ${more} subito e ne tieni di più` : 'Ne tieni di più' });
@@ -289,7 +309,8 @@ const fileName = (path) => path.split('/').pop();
 
 function cardRow(t, thread, guild) {
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`shop:buy:${t.key}`).setLabel('Acquista ora!').setStyle(ButtonStyle.Primary).setEmoji('✅'));
+    new ButtonBuilder().setCustomId(`shop:buy:${t.key}`).setLabel('Acquista ora!').setStyle(ButtonStyle.Primary).setEmoji('✅'),
+    new ButtonBuilder().setCustomId(`shop:gift:${t.key}`).setLabel('Regala').setStyle(ButtonStyle.Secondary).setEmoji('🎁'));
   if (thread) row.addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(channelUrl(guild, thread)).setLabel('Vantaggi').setEmoji('🪧'));
   return row;
 }

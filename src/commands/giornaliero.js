@@ -4,6 +4,7 @@ import { getLevelRow } from '../lib/levels.js';
 import { shopBoost } from '../lib/shop.js';
 import { dailyCard } from '../lib/cards.js';
 import { getSettings } from '../lib/settings.js';
+import { bumpQuiet } from '../lib/missions.js';
 
 // Il giornaliero: solo la scheda grande, come la guida.
 const card = (img) => ({
@@ -24,6 +25,7 @@ export default {
     try {
       const { level } = await getLevelRow(interaction.user.id);
       const r = await claimDaily(interaction.user.id, level, extra);
+      await bumpQuiet(interaction.user.id, 'daily'); // missioni del giorno
       const lm = levelMultiplier(level);
       const bonuses = [
         lm > 1 ? `Livello ${level >= 50 ? '×2' : pct(lm)}` : null,

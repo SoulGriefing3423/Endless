@@ -1,7 +1,7 @@
 // Vantaggi dei gradi che vivono nel bot (oltre a /nick, /colore e /ruolo):
-// - Plus+: /afk, /promemoria, /playnext
+// - Plus+: /afk, /promemoria, /playnext, /reazione
 // - Premium: /tema, /playlist, /salvastreak
-// - Titanium: /giveaway, /badge, /dj, club potenziato
+// - Titanium: /giveaway, /badge, /dj, club potenziato, /emoji e /sfondo (perkrequests.js)
 // Qui c'è la parte comune: la riga "perks" di ogni utente, l'AFK, i temi,
 // il distintivo, i promemoria e il recupero della streak.
 import { all, get, run } from './db.js';
@@ -10,7 +10,7 @@ import { addDays, between, getStreak, syncStreakRoles } from './streak.js';
 
 // ─── La riga di ogni utente ───────────────────────────────────────────────
 
-const FIELDS = ['afk', 'afk_since', 'theme', 'badge', 'badge_color', 'streak_save'];
+const FIELDS = ['afk', 'afk_since', 'theme', 'badge', 'badge_color', 'streak_save', 'reaction'];
 export async function perksOf(userId) {
   return (await get('SELECT * FROM perks WHERE user_id = ?', userId)) ?? { user_id: userId };
 }
@@ -77,6 +77,26 @@ export async function clearAfk(userId) {
   afk.delete(userId);
   await setPerks(userId, { afk: null, afk_since: null });
   return true;
+}
+
+// ─── La tua emoji quando ti taggano (Plus+) ───────────────────────────────
+
+const reactions = new Map(); // utente → emoji: serve a ogni messaggio, sta in memoria
+export async function loadReactions() {
+  for (const r of await all('SELECT user_id, reaction FROM perks WHERE reaction IS NOT NULL')) reactions.set(r.user_id, r.reaction);
+  return reactions.size;
+}
+export const reactionOf = (userId) => reactions.get(userId) ?? null;
+export async function setReaction(userId, emoji) {
+  if (emoji) reactions.set(userId, emoji); else reactions.delete(userId);
+  await setPerks(userId, { reaction: emoji });
+}
+// Un'emoji normale oppure una di questo server: quelle degli altri server il bot non le può usare.
+export function checkEmoji(text, guild) {
+  const t = String(text ?? '').trim();
+  const custom = t.match(/^<a?:\w{2,32}:(\d{17,20})>$/);
+  if (custom) return guild.emojis.cache.has(custom[1]) ? { emoji: t } : { error: 'Questa emoji è di un altro server: scegline una normale o una di Endless.' };
+  return /^\p{RGI_Emoji}$/v.test(t) ? { emoji: t } : { error: 'Scrivi una sola emoji, per esempio 🔥.' };
 }
 
 // ─── Promemoria (Plus+) ───────────────────────────────────────────────────

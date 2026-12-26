@@ -196,11 +196,11 @@ export const DEFAULTS = {
     // I gradi si sommano: chi ha Titanium ha anche Premium e Plus+ (e i loro vantaggi).
     // role: come si riconosce il ruolo · xp e daily: % in più di XP e di stelle dal giornaliero
     // maxBet: puntata massima nei giochi · freezes: protezioni della streak in più (regalate e tenibili)
-    // chest: moltiplicatore del forziere · eur: prezzo con PayPal (0 = solo stelle)
+    // chest: moltiplicatore del forziere · tickets: biglietti nei giveaway · eur: prezzo con PayPal (0 = solo stelle)
     items: [
       { key: 'plus', name: 'Endless Plus+', role: 'endless\\s*plus', price: 15000, eur: 2.99, xp: 10, daily: 10, maxBet: 10000, freezes: 1, chest: 1 },
-      { key: 'premium', name: 'Endless Premium', role: 'endless\\s*premium', price: 35000, eur: 5.99, xp: 25, daily: 25, maxBet: 25000, freezes: 2, chest: 2 },
-      { key: 'titanium', name: 'Endless Titanium', role: 'endless\\s*titanium', price: 60000, eur: 9.99, xp: 50, daily: 50, maxBet: 50000, freezes: 3, chest: 2 },
+      { key: 'premium', name: 'Endless Premium', role: 'endless\\s*premium', price: 35000, eur: 5.99, xp: 25, daily: 25, maxBet: 25000, freezes: 2, chest: 2, tickets: 2 },
+      { key: 'titanium', name: 'Endless Titanium', role: 'endless\\s*titanium', price: 60000, eur: 9.99, xp: 50, daily: 50, maxBet: 50000, freezes: 3, chest: 2, tickets: 3 },
     ],
     // Colori esclusivi (da Premium in su, con /colore)
     colors: [
@@ -400,6 +400,16 @@ export const DEFAULTS = {
     to: '2026-12-27T00:00:00+01:00', // quando i pacchi si chiudono
     approved: true, // l'owner ha detto sì (il 24 dicembre, in chat); per un regalo nuovo si riparte da false
   },
+  // Compleanni: auguri in general (se vuoto) alle 9, ruolo di un giorno e stelle una volta l'anno.
+  birthday: { enabled: true, hour: 9, stars: 1000, channel: null, role: null, waitDays: 7 },
+  // Missioni: stelle per la facile, la media e la difficile, più il premio se le fai tutte.
+  missions: { enabled: true, stars: [75, 125, 200], bonus: 100 },
+  // Eventi dello staff (/evento): dove va l'annuncio (se vuoto: 📣・news).
+  events: { channel: null },
+  // Domanda del giorno (/domanda): dove (se vuoto: general), stelle di base e quanto aspettare tra una e l'altra.
+  question: { channel: null, stars: 50, everyHours: 12 },
+  // Emoji e sfondi proposti da chi ha Titanium: dove li guarda lo staff (se vuoto: staff-chat).
+  perkRequests: { channel: null },
   test: { users: [] },
 
   welcome: {

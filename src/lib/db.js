@@ -109,6 +109,27 @@ const SCHEMA = (pg) => {
   -- Regali delle feste (uno a testa per ogni regalo) e chi vuole gli avvisi in privato.
   CREATE TABLE IF NOT EXISTS gifts (gift_id TEXT NOT NULL, user_id TEXT NOT NULL, stars ${big} NOT NULL, opened_at ${big} NOT NULL, PRIMARY KEY (gift_id, user_id));
   CREATE TABLE IF NOT EXISTS dm_alerts (user_id TEXT PRIMARY KEY, since ${big} NOT NULL);
+  -- Compleanni: solo giorno e mese, mai l'anno.
+  CREATE TABLE IF NOT EXISTS birthdays (user_id TEXT PRIMARY KEY, day INTEGER NOT NULL, month INTEGER NOT NULL, set_at ${big} NOT NULL, wished_year INTEGER);
+  -- Missioni: cosa ha fatto ognuno in quel giorno (done = quelle finite, un bit ciascuna).
+  CREATE TABLE IF NOT EXISTS missions (
+    user_id TEXT NOT NULL, day TEXT NOT NULL, messages INTEGER NOT NULL DEFAULT 0, replies INTEGER NOT NULL DEFAULT 0, voice INTEGER NOT NULL DEFAULT 0,
+    games INTEGER NOT NULL DEFAULT 0, counting INTEGER NOT NULL DEFAULT 0, daily INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day)
+  );
+  -- Eventi dello staff: chi ha detto "Ci sono" e i minuti passati in vocale.
+  CREATE TABLE IF NOT EXISTS events (
+    id ${id}, title TEXT NOT NULL, about TEXT, host_id TEXT NOT NULL, voice_id TEXT NOT NULL, stars INTEGER NOT NULL DEFAULT 0, starts_at ${big} NOT NULL,
+    ends_at ${big} NOT NULL, status TEXT NOT NULL DEFAULT 'planned', channel_id TEXT, message_id TEXT, discord_id TEXT, going TEXT NOT NULL DEFAULT '[]', created_at ${big} NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS event_minutes (event_id ${big} NOT NULL, user_id TEXT NOT NULL, minutes INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (event_id, user_id));
+  -- Domanda del giorno: ognuno prende le stelle una volta sola per domanda.
+  CREATE TABLE IF NOT EXISTS questions (id ${id}, text TEXT NOT NULL, by_id TEXT NOT NULL, stars INTEGER NOT NULL DEFAULT 0, channel_id TEXT NOT NULL, message_id TEXT, created_at ${big} NOT NULL);
+  CREATE TABLE IF NOT EXISTS question_answers (question_id ${big} NOT NULL, user_id TEXT NOT NULL, answered_at ${big} NOT NULL, PRIMARY KEY (question_id, user_id));
+  -- Emoji e sfondi proposti da chi ha Titanium: lo staff dice sì o no.
+  CREATE TABLE IF NOT EXISTS perk_requests (
+    id ${id}, user_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT, file TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', channel_id TEXT, message_id TEXT,
+    emoji_id TEXT, decided_by TEXT, decided_at ${big}, created_at ${big} NOT NULL
+  );
   -- Vantaggi dei gradi: AFK, tema, distintivo, recupero streak.
   CREATE TABLE IF NOT EXISTS perks (
     user_id TEXT PRIMARY KEY, afk TEXT, afk_since ${big}, theme TEXT, badge TEXT, badge_color TEXT, streak_save TEXT
@@ -215,6 +236,16 @@ else if (!(await driver.query("SELECT name FROM pragma_table_info('tickets')", [
 // Club: quando il proprietario è uscito dal server (vuoto se è dentro).
 if (url) await driver.exec('ALTER TABLE clubs ADD COLUMN IF NOT EXISTS left_at BIGINT');
 else if (!(await driver.query("SELECT name FROM pragma_table_info('clubs')", [])).some((c) => c.name === 'left_at')) await driver.exec('ALTER TABLE clubs ADD COLUMN left_at INTEGER');
+
+// Colonne aggiunte dopo: nei database che esistono già si mettono all'avvio.
+async function addColumn(table, column, type) {
+  if (url) return driver.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${type}`);
+  const cols = await driver.query(`SELECT name FROM pragma_table_info('${table}')`, []);
+  return cols.some((c) => c.name === column) ? null : driver.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+}
+await addColumn('perks', 'reaction', 'TEXT'); // l'emoji quando ti taggano (Plus+)
+await addColumn('paypal_orders', 'gift_to', 'TEXT'); // grado regalato: a chi va
+await addColumn('shop_purchases', 'gift_from', 'TEXT'); // grado regalato: chi l'ha pagato
 
 // Indici: le ricerche fatte a ogni messaggio, a ogni minuto o nelle classifiche.
 await driver.exec(`

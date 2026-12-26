@@ -73,6 +73,7 @@ const TYPE = {
   chatunlock: { label: 'Canale riaperto', emoji: 'spunta', color: 0x21eb59, banner: 'sicurezza' },
   clear: { label: 'Messaggi eliminati', emoji: 'archivio', color: theme.colors.primary, banner: 'pulizia' },
   gift: { label: 'Regalo di Natale finito', emoji: 'regalo', color: 0xd91f3c, banner: 'stelle' },
+  event: { label: 'Evento finito', emoji: 'calendario', color: 0xe0457b, banner: 'log' },
   alert: { label: 'Avviso in privato', emoji: 'campanella', color: 0x5865f2, banner: 'log' },
   club: { label: 'Club eliminato', emoji: 'lucchetto', color: 0x7b4dff, banner: 'sicurezza' },
   info: { label: 'Sicurezza', emoji: 'info', color: theme.colors.primary, banner: 'sicurezza' },

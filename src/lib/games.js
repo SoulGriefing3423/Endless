@@ -9,6 +9,7 @@ import {
 import { createHash, randomBytes } from 'node:crypto';
 import { all, run, loadFile, saveFile } from './db.js';
 import { MAX_STARS, addStars, fmt, getStars, wallet } from './economy.js';
+import { bumpQuiet } from './missions.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { e } from './theme.js';
@@ -71,9 +72,11 @@ export const takeStars = (userId, amount) => moveStars(userId,
   'UPDATE economy SET stars = stars - ? WHERE user_id = ? AND stars >= ? RETURNING stars', amount, userId, amount);
 
 // Giochi istantanei: puntata tolta e vincita aggiunta in una sola richiesta.
-const settleBet = (userId, bet, back) => moveStars(userId,
+// (ogni partita conta anche per le missioni del giorno)
+const settleBet = (userId, bet, back) => played(userId, moveStars(userId,
   'UPDATE economy SET stars = CASE WHEN stars - ? + ? > ? THEN CAST(? AS BIGINT) ELSE stars - ? + ? END WHERE user_id = ? AND stars >= ? RETURNING stars',
-  bet, back, MAX_STARS, MAX_STARS, bet, back, userId, bet);
+  bet, back, MAX_STARS, MAX_STARS, bet, back, userId, bet));
+const played = async (userId, result) => { const r = await result; await bumpQuiet(userId, 'games'); return r; };
 
 // Puntate di partite ancora aperte: le segniamo, così se il bot si riavvia a metà
 // partita (es. a ogni aggiornamento) tornano a chi le aveva puntate.
@@ -276,6 +279,7 @@ async function bjFinish(t, { natural = false } = {}) {
   else if (p === d) { outcome = 'push'; back = t.bet; }
   else { outcome = 'lose'; back = 0; }
   if (back) t.balance = await addStars(t.user.id, back);
+  await bumpQuiet(t.user.id, 'games');
   return bjRender(t, { outcome, delta: back - t.bet });
 }
 
@@ -497,6 +501,7 @@ async function settle(d, winnerId) {
   duels.delete(d.id);
   d.rematch = { game: d.game, a: d.a, b: d.b, bet: d.bet };
   rememberRematch(d);
+  for (const p of [d.a, d.b]) await bumpQuiet(p.id, 'games');
   if (!d.bet) return;
   if (!(await release(`d:${d.id}`)).length) refunded();
   if (winnerId) await addStars(winnerId, d.bet * 2);

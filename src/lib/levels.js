@@ -9,6 +9,7 @@ import { levelUpCard } from './cards.js';
 import { all, get, loadFile, run, saveFile } from './db.js';
 import { getSettings } from './settings.js';
 import { addStars, fmt } from './economy.js';
+import { bumpQuiet } from './missions.js';
 import { logChannel } from './security.js';
 import { tag } from './banners.js';
 import { e } from './theme.js';
@@ -206,6 +207,7 @@ export function startVoiceXp(client, guildId) {
       for (const vs of active) {
         await addStars(vs.id, getSettings('economy').perVoiceMinute).catch(() => {});
         await addXp(vs.member, Math.round(c.voiceXp * weeklyBoost(vs.member) * shopBoost(vs.member, 'xp')), { channel: vs.channel, voiceMinutes: 1 }).catch(() => {});
+        await bumpQuiet(vs.id, 'voice'); // missioni del giorno
       }
     }
   }, 60_000).unref?.();

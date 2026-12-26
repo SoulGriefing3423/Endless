@@ -860,7 +860,15 @@ export async function accountCard(d) {
   const c = createCanvas(W, H); const ctx = c.getContext('2d');
   background(ctx, W, H, { grid: true, beam: false });
   const accent = d.accent ?? BLURPLE;
-  if (d.theme) {
+  const back = d.backdrop ? await loadImage(d.backdrop).catch(() => null) : null;
+  const box = (...a) => panel(ctx, ...a.slice(0, 4), { ...a[4], ...(back ? { fill: 'rgba(14,14,20,0.8)', edge: 0.12 } : {}) });
+  if (back) {
+    // la sua immagine (Endless Titanium), scurita: le scritte si devono leggere sempre
+    const k = Math.max(W / back.width, H / back.height), bw = back.width * k, bh = back.height * k;
+    ctx.drawImage(back, (W - bw) / 2, (H - bh) / 2, bw, bh);
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(7,7,11,0.5)'); g.addColorStop(0.35, 'rgba(7,7,11,0.6)'); g.addColorStop(1, 'rgba(7,7,11,0.72)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  } else if (d.theme) {
     // tema: due bagliori nei colori scelti, in alto e in fondo
     glowAt(ctx, W * 0.25, 80, 640, rgbOf(d.theme[0]), 0.4);
     glowAt(ctx, W * 0.8, 260, 560, rgbOf(d.theme[1]), 0.32);
@@ -894,7 +902,7 @@ export async function accountCard(d) {
 
   // ── la streak
   let y = 520;
-  panel(ctx, X, y, R - X, 220);
+  box(X, y, R - X, 220);
   if (d.current) { rr(ctx, X + 1, y + 1, R - X - 2, 218, 43); ctx.strokeStyle = 'rgba(255,90,90,0.4)'; ctx.lineWidth = 2.5; ctx.stroke(); }
   flame(ctx, X + 105, y + 104, 140, { off: !d.current });
   const sx = X + 200;
@@ -908,7 +916,7 @@ export async function accountCard(d) {
 
   // ── il livello
   y += 250;
-  panel(ctx, X, y, R - X, 200);
+  box(X, y, R - X, 200);
   ctx.fillStyle = dim(0.55); ctx.font = '30px InterS'; ctx.fillText('LIVELLO', X + 40, y + 56);
   ctx.fillStyle = WHITE; ctx.font = '96px MontX'; const lv = n(d.level); ctx.fillText(lv, X + 40, y + 148);
   pill(ctx, `#${n(d.rank)} nel server`, X + 40 + ctx.measureText(lv).width + 24, y + 96, { color: '#ffcf7a', bg: 'rgba(255,181,71,0.16)', font: '30px InterS' });
@@ -930,7 +938,7 @@ export async function accountCard(d) {
   const gap = 20, tW = (R - X - 2 * gap) / 3, tH = (H - 50 - y - gap) / 2;
   tiles.forEach((t, i) => {
     const x = X + (i % 3) * (tW + gap), ty = y + Math.floor(i / 3) * (tH + gap);
-    panel(ctx, x, ty, tW, tH, { r: 36 });
+    box(x, ty, tW, tH, { r: 36 });
     iconBadge(ctx, t.icon, t.colors, x + 22, ty + 22, 54);
     ctx.fillStyle = dim(0.65); ctx.fillText(shrinkText(ctx, t.label, tW - 104, 28, 20, 'InterS'), x + 90, ty + 59);
     ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, String(t.value), tW - 44, 64, 32, 'MontX'), x + 24, ty + tH - 30);
@@ -1430,5 +1438,108 @@ export async function levelUpCard({ name, avatar, level, bonus = 0, unlocked = [
     ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, `${next.name} al livello ${n(next.level)}`, R - X - 80, 42, 28, 'MontB'), X + 40, y + 110);
     progress(ctx, X + 40, y + 134, R - X - 80, 18, level / next.level, ORANGE);
   }
+  return png(c);
+}
+
+// ─── Compleanni, missioni e domanda del giorno (verticali) ────────────────
+const INK = '#371a46'; // il contorno della mascotte, per i disegni in stile adesivo
+
+// Coriandoli sempre uguali (stessa immagine → stesso risultato), solo dove non ci sono scritte.
+function confetti(ctx, W, H, n = 70) {
+  const colors = ['#ff5ea8', '#ffcf4a', '#3ddc84', '#5b8cff', '#9b7bff', '#ff8a4c'];
+  let s = 7; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let k = 0; k < n; k++) {
+    const x = rnd() * W, y = 60 + rnd() * (H * 0.62), w = 12 + rnd() * 16, side = Math.abs(x - W / 2) / (W / 2);
+    ctx.save(); ctx.globalAlpha = 0.35 + side * 0.6; ctx.translate(x, y); ctx.rotate(rnd() * 3.1); ctx.fillStyle = colors[k % colors.length];
+    if (k % 3) { rr(ctx, -w / 2, -w / 5, w, w / 2.5, 3); ctx.fill(); } else { ctx.beginPath(); ctx.arc(0, 0, w / 3, 0, 7); ctx.fill(); }
+    ctx.restore();
+  }
+}
+
+// { name, avatar, stars } — stars: 0 se il regalo quest'anno non c'è
+export async function birthdayCard({ name, avatar, stars = 0 }) {
+  const W = VW, H = VH, c = createCanvas(W, H), ctx = c.getContext('2d');
+  background(ctx, W, H, { grid: true, beam: false, tint: '255,94,168' });
+  glowAt(ctx, W / 2, 520, 640, '255,94,168', 0.34); glowAt(ctx, W, H, 700, '155,123,255', 0.32);
+  confetti(ctx, W, H);
+  // la foto, con il cappellino da festa
+  const s = 420, cx = W / 2, cy = 560, av = await image(avatar);
+  ctx.save(); ctx.shadowColor = '#ff5ea8'; ctx.shadowBlur = 70; ctx.beginPath(); ctx.arc(cx, cy, s / 2 + 12, 0, 7);
+  const ring = ctx.createLinearGradient(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2); ring.addColorStop(0, '#ffcf4a'); ring.addColorStop(1, '#ff5ea8'); ctx.fillStyle = ring; ctx.fill(); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, s / 2, 0, 7); ctx.clip();
+  if (av) ctx.drawImage(av, cx - s / 2, cy - s / 2, s, s); else { ctx.fillStyle = '#20212b'; ctx.fillRect(cx - s / 2, cy - s / 2, s, s); }
+  ctx.restore();
+  ctx.save(); ctx.translate(cx + 78, cy - s / 2 + 26); ctx.rotate(0.26); ctx.lineJoin = 'round';
+  const cone = () => { ctx.beginPath(); ctx.moveTo(-96, 0); ctx.quadraticCurveTo(0, 34, 96, 0); ctx.lineTo(0, -216); ctx.closePath(); };
+  cone(); ctx.strokeStyle = INK; ctx.lineWidth = 24; ctx.stroke(); cone(); ctx.fillStyle = '#9b7bff'; ctx.fill();
+  ctx.save(); cone(); ctx.clip(); ctx.fillStyle = '#ffcf4a';
+  for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(-130, 24 - k * 66); ctx.lineTo(130, -40 - k * 66); ctx.lineTo(130, -66 - k * 66); ctx.lineTo(-130, -2 - k * 66); ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(0, -220, 38, 0, 7); ctx.fillStyle = INK; ctx.fill(); ctx.beginPath(); ctx.arc(0, -220, 27, 0, 7); ctx.fillStyle = '#ff5ea8'; ctx.fill();
+  ctx.restore();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ff9ccb'; ctx.fillText(shrinkText(ctx, 'BUON COMPLEANNO', W - 160, 72, 44, 'MontX'), cx, 910);
+  ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, name, W - 140, 130, 56, 'MontX'), cx, 1040);
+  if (stars) centerWithStar(ctx, `+${n(stars)}`, cx, 1160, 84, 'MontX', GOLD);
+  ctx.fillStyle = dim(0.7); ctx.fillText(shrinkText(ctx, stars ? 'il regalo di Endless · fate gli auguri qui sotto!' : 'Fate gli auguri qui sotto!', W - 160, 40, 28, 'InterM'), cx, stars ? 1240 : 1150);
+  ctx.textAlign = 'left';
+  return png(c);
+}
+
+// { date, missions: [{ icon, title, hint, have, goal, stars, done }], bonus, all, total }
+export async function missionsCard({ date, missions, bonus, all, total }) {
+  const W = VW, H = VH, X = 60, R = W - 60, c = createCanvas(W, H), ctx = c.getContext('2d');
+  const LOOKS = [['#5ef0b0', '#1fae74'], ['#6f7bff', '#4752e0'], ['#ff8a5c', '#e0457b']];
+  background(ctx, W, H, { grid: true, beam: false, tint: '94,240,176' });
+  glowAt(ctx, W / 2, 40, 620, '94,240,176', 0.2); glowAt(ctx, W, H, 700, '71,82,224', 0.28);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#5ef0b0'; ctx.font = '62px MontX'; ctx.fillText('LE MISSIONI DI OGGI', W / 2, 126);
+  ctx.fillStyle = dim(0.55); ctx.font = '32px InterS'; ctx.fillText(date, W / 2, 180);
+  ctx.textAlign = 'left';
+  const h = 262, gap = 26;
+  missions.forEach((m, k) => {
+    const y = 224 + k * (h + gap), [c1, c2] = LOOKS[k % LOOKS.length], s = 104, tx = X + 36 + s + 32, tw = R - 40 - tx;
+    panel(ctx, X, y, R - X, h, { r: 48, fill: 'rgba(22,22,30,0.92)' });
+    if (m.done) { rr(ctx, X + 1.5, y + 1.5, R - X - 3, h - 3, 47); ctx.strokeStyle = c1; ctx.globalAlpha = 0.7; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1; }
+    iconBadge(ctx, m.done ? 'check' : m.icon, [c1, c2], X + 36, y + 44, s, { round: true });
+    // le stelle a destra, il titolo prende lo spazio che resta
+    ctx.font = '40px MontX'; const label = `+${n(m.stars)}`, lw = ctx.measureText(label).width;
+    ctx.fillStyle = m.done ? c1 : GOLD[0]; ctx.fillText(label, R - 40 - 44 - lw, y + 88); topicIcon(ctx, 'star', R - 40 - 18, y + 74, 38, m.done ? c1 : GOLD[0]);
+    ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, m.title, tw - lw - 80, 46, 28, 'MontX'), tx, y + 88);
+    ctx.fillStyle = dim(0.6); ctx.fillText(shrinkText(ctx, m.done ? 'Fatta! Le stelle sono già tue.' : m.hint, tw, 31, 22, 'InterM'), tx, y + 136);
+    const have = Math.min(m.have, m.goal), count = `${n(have)}/${n(m.goal)}`;
+    ctx.font = '36px MontB'; const cw = ctx.measureText(count).width;
+    progress(ctx, tx, y + 184, tw - cw - 28, 24, have / m.goal, [c1, c2]);
+    ctx.fillStyle = dim(0.9); ctx.fillText(count, R - 40 - cw, y + 209);
+  });
+  const by = 224 + 3 * (h + gap) + 4, bh = 168;
+  panel(ctx, X, by, R - X, bh, { r: 44, fill: all ? 'rgba(66,48,12,0.95)' : 'rgba(16,16,22,0.85)', edge: 0.08 });
+  iconBadge(ctx, all ? 'check' : 'gift', GOLD, X + 36, by + (bh - 88) / 2, 88, { round: true });
+  ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, all ? 'Tutte e tre fatte!' : 'Falle tutte e tre', 520, 44, 30, 'MontX'), X + 156, by + 76);
+  ctx.fillStyle = dim(0.65); ctx.fillText(shrinkText(ctx, all ? `Oggi hai guadagnato ${n(total)} stelle` : `e vinci altre ${n(bonus)} stelle`, 620, 32, 22, 'InterM'), X + 156, by + 122);
+  ctx.textAlign = 'center'; ctx.fillStyle = dim(0.5); ctx.font = '30px InterS'; ctx.fillText('Uguali per tutti · cambiano ogni notte a mezzanotte', W / 2, H - 62); ctx.textAlign = 'left';
+  return png(c);
+}
+
+// { text, stars, by }
+export async function questionCard({ text, stars, by }) {
+  const W = VW, H = VH, c = createCanvas(W, H), ctx = c.getContext('2d');
+  background(ctx, W, H, { grid: true, beam: false, tint: '111,123,255' });
+  glowAt(ctx, W / 2, 360, 620, '111,123,255', 0.34); glowAt(ctx, 0, H, 640, '255,94,168', 0.2);
+  const m = await mascotImage('domanda');
+  if (m) { const k = Math.min(560 / m.width, 480 / m.height); ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 18; ctx.drawImage(m, W / 2 - (m.width * k) / 2, 70, m.width * k, m.height * k); ctx.restore(); }
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#8f98ff'; ctx.fillText(shrinkText(ctx, 'DOMANDA DEL GIORNO', W - 160, 54, 36, 'MontX'), W / 2, 636);
+  // la domanda: più grande possibile, fino a 6 righe
+  let size = 82, lines;
+  for (;; size -= 4) { ctx.font = `${size}px MontX`; lines = wrapLines(ctx, text, W - 150); if ((lines.length * size * 1.18 <= 440 && lines.length <= 6) || size <= 40) break; }
+  const lh = size * 1.18, top = 690 + (440 - lines.length * lh) / 2;
+  ctx.fillStyle = WHITE; lines.slice(0, 8).forEach((l, k) => ctx.fillText(l, W / 2, top + (k + 0.8) * lh));
+  // come si risponde
+  panel(ctx, 60, 1160, W - 120, 150, { r: 44, fill: 'rgba(16,16,22,0.85)' });
+  ctx.fillStyle = WHITE; ctx.fillText(shrinkText(ctx, 'Rispondi a questo messaggio', W - 220, 44, 30, 'MontX'), W / 2, 1222);
+  ctx.fillStyle = GOLD[0]; ctx.fillText(shrinkText(ctx, stars ? `e vinci ${n(stars)} stelle, una volta a testa` : 'e di\' la tua', W - 220, 34, 24, 'InterS'), W / 2, 1276);
+  if (by) { ctx.fillStyle = dim(0.45); ctx.fillText(shrinkText(ctx, `La domanda è di ${by}`, W - 200, 28, 20, 'InterM'), W / 2, 1352); }
+  ctx.textAlign = 'left';
   return png(c);
 }

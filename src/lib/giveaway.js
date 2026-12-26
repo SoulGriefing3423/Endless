@@ -1,6 +1,7 @@
 // /giveaway (Endless Titanium): regali le TUE stelle. Le stelle si tolgono
 // subito dal tuo saldo; alla fine vincono a caso tra chi ha premuto
 // "Partecipa" e si dividono il premio. Se non partecipa nessuno, tornano a te.
+// Con Premium si hanno 2 biglietti, con Titanium 3: più possibilità, ma si vince una volta sola.
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, MediaGalleryBuilder, MediaGalleryItemBuilder,
   MessageFlags, PermissionFlagsBits as P, TextDisplayBuilder,
@@ -9,6 +10,7 @@ import { all, get, run } from './db.js';
 import { addStars, fmt, getStars, spendStars } from './economy.js';
 import { verticalInfo } from './cards.js';
 import { oneAtATime } from './lock.js';
+import { giveawayTickets } from './shop.js';
 
 export const MIN_STARS = 100;
 export const MAX_STARS = 1_000_000;
@@ -36,6 +38,7 @@ async function card(g, host, { winners = null } = {}) {
       : [
         { icon: 'check', colors: ['#5ef0b0', '#1fae74'], text: 'Premi «Partecipa» qui sotto. Ripremi per uscire.' },
         { icon: 'star', colors: GOLD, text: 'Le stelle si dividono tra i vincitori, estratti a caso.' },
+        { icon: 'ticket', colors: ['#d38bff', '#8a3fe0'], text: 'Con Endless Premium hai 2 biglietti, con Titanium 3.' },
       ],
   });
 }
@@ -96,7 +99,7 @@ export function toggleEntry(guild, id, member) {
     const next = inside ? list.filter((x) => x !== member.id) : [...list, member.id];
     await run('UPDATE giveaways SET entrants = ? WHERE id = ?', JSON.stringify(next), id);
     scheduleCount(guild, { ...g, entrants: JSON.stringify(next) });
-    return { joined: !inside, count: next.length };
+    return { joined: !inside, count: next.length, tickets: giveawayTickets(member) };
   });
   queue.set(id, run1.catch(() => {}));
   return run1;
@@ -116,6 +119,18 @@ function scheduleCount(guild, g) {
   lastEdit.set(g.id, state);
 }
 
+// Ogni biglietto ha la stessa possibilità; chi è uscito una volta non viene estratto di nuovo.
+export function drawWinners(pool, count, tickets = giveawayTickets, random = Math.random) {
+  const left = pool.map((m) => ({ m, n: tickets(m) }));
+  const out = [];
+  while (out.length < count && left.length) {
+    let roll = random() * left.reduce((t, x) => t + x.n, 0);
+    const k = left.findIndex((x) => (roll -= x.n) < 0);
+    out.push(left.splice(k < 0 ? left.length - 1 : k, 1)[0].m);
+  }
+  return out;
+}
+
 // Estrazione: a caso tra gli iscritti ancora nel server.
 export async function finishGiveaway(guild, g) {
   const done = await all('UPDATE giveaways SET done = 1 WHERE id = ? AND done = 0 RETURNING *', g.id);
@@ -126,8 +141,7 @@ export async function finishGiveaway(guild, g) {
     const m = guild.members.cache.get(id) ?? await guild.members.fetch(id).catch(() => null);
     if (m && !m.user.bot && id !== g.host_id) pool.push(m);
   }
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  const picked = pool.slice(0, Number(g.winners));
+  const picked = drawWinners(pool, Number(g.winners));
   const each = picked.length ? Math.floor(Number(g.stars) / picked.length) : 0;
   const winners = [];
   for (const m of picked) { await addStars(m.id, each); winners.push({ id: m.id, name: m.displayName, stars: each }); }

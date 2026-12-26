@@ -14,6 +14,7 @@ import { all, get, loadFile, run, saveFile } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
 import { findText } from './channels.js';
 import { addStars } from './economy.js';
+import { bumpQuiet } from './missions.js';
 import { verticalCover, verticalInfo, COVER_LOOK, drawAll } from './cards.js';
 import { seasonTag } from './season.js';
 
@@ -198,6 +199,7 @@ export function handleMessage(message) {
       st.current = n; st.last_user = who; st.last_message = message.id;
       const notes = [];
       let stars = 0;
+      await bumpQuiet(who, 'counting'); // missioni del giorno
       await react(message, n % c.milestone === 0 ? '💯' : '✅');
       if (n % c.milestone === 0 && c.milestoneStars > 0) { stars += c.milestoneStars; notes.push(`**${fmt(n)}**! +${fmt(c.milestoneStars)} ⭐ a <@${who}>`); }
       if (n % c.saveEvery === 0 && st.saves < c.maxSaves) {

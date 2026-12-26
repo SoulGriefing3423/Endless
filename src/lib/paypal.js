@@ -10,7 +10,7 @@
 // PAYPAL_MODE = live oppure sandbox per le prove): non vanno mai mandate a nessuno.
 import { randomBytes } from 'node:crypto';
 import { all, get, run } from './db.js';
-import { grantTier, itemOf, payOn, priceFor, tierRolesUpTo } from './shop.js';
+import { announceGift, grantTier, itemOf, payOn, priceFor, tierRolesUpTo } from './shop.js';
 
 export const paypalReady = payOn;
 const live = () => String(process.env.PAYPAL_MODE ?? '').toLowerCase() === 'live';
@@ -39,10 +39,10 @@ async function call(path, { method = 'GET', body, requestId } = {}) {
   return { ok: res.ok, status: res.status, body: j, issue: j?.details?.[0]?.issue ?? j?.name ?? null };
 }
 
-// 1. L'ordine: ritorna il link di PayPal.
-export async function createOrder(member, key) {
+// 1. L'ordine: ritorna il link di PayPal. Con `to` è un regalo: paga `member`, il grado va a `to`.
+export async function createOrder(member, key, { to = null } = {}) {
   if (!paypalReady()) return { error: 'Il pagamento con PayPal non è ancora attivo.' };
-  const p = priceFor(member, key, 'eur');
+  const p = priceFor(to ?? member, key, 'eur', Boolean(to));
   if (p.error) return p;
   const check = tierRolesUpTo(member.guild, key);
   if (check.error) return check;
@@ -54,7 +54,7 @@ export async function createOrder(member, key) {
       intent: 'CAPTURE',
       purchase_units: [{
         reference_id: key, custom_id: `${member.id}:${key}`,
-        description: `${p.item.name} · server Discord Endless${p.from ? ` (da ${p.from.name})` : ''}`.slice(0, 127),
+        description: `${p.item.name}${to ? ' (regalo)' : ''} · server Discord Endless${p.from ? ` (da ${p.from.name})` : ''}`.slice(0, 127),
         amount: { currency_code: 'EUR', value: p.eur },
       }],
       payment_source: { paypal: { experience_context: {
@@ -66,7 +66,7 @@ export async function createOrder(member, key) {
   if (!r.ok || !r.body?.id) return { error: `PayPal non ha creato il pagamento (${r.issue ?? r.status}). Riprova tra poco.` };
   const url = r.body.links?.find((l) => l.rel === 'payer-action' || l.rel === 'approve')?.href;
   if (!url) return { error: 'PayPal non ha dato il link per pagare. Riprova tra poco.' };
-  await run('INSERT INTO paypal_orders (id, user_id, item, amount, currency, created_at) VALUES (?, ?, ?, ?, ?, ?)', r.body.id, member.id, key, p.eur, 'EUR', Date.now());
+  await run('INSERT INTO paypal_orders (id, user_id, item, amount, currency, created_at, gift_to) VALUES (?, ?, ?, ?, ?, ?, ?)', r.body.id, member.id, key, p.eur, 'EUR', Date.now(), to?.id ?? null);
   return { id: r.body.id, url, eur: p.eur, item: p.item, from: p.from };
 }
 
@@ -119,16 +119,21 @@ export async function captureOrder(client, guildId, orderId) {
   }
   // pagato: ora il grado
   const guild = client.guilds.cache.get(guildId);
-  const member = guild ? await guild.members.fetch(row.user_id).catch(() => null) : null;
-  let g = member ? await grantTier(member, row.item, `Shop: ${t?.name} pagato con PayPal (${row.amount} €)`).catch((err) => ({ error: err.message })) : { error: 'non è nel server' };
+  const owner = row.gift_to ?? row.user_id; // se è un regalo il grado va all'altra persona
+  const member = guild ? await guild.members.fetch(owner).catch(() => null) : null;
+  let g = member ? await grantTier(member, row.item, `Shop: ${t?.name} ${row.gift_to ? 'regalato' : 'pagato'} con PayPal (${row.amount} €)`).catch((err) => ({ error: err.message })) : { error: 'non è nel server' };
   if (g.error) {
     await run("UPDATE paypal_orders SET status = 'paid', capture_id = ?, error = ?, done_at = ? WHERE id = ?", v.capture, g.error, Date.now(), orderId);
     console.error(`PayPal ${orderId}: pagato ma grado non dato (${g.error})`);
     return { state: 'paid', item: t };
   }
   await run("UPDATE paypal_orders SET status = 'done', capture_id = ?, error = NULL, done_at = ? WHERE id = ?", v.capture, Date.now(), orderId);
-  await run('INSERT INTO shop_purchases (user_id, item, price, created_at) VALUES (?, ?, ?, ?)', row.user_id, row.item, 0, Date.now());
-  await member.send(`✅ Pagamento ricevuto: ora sei **${t?.name}** su Endless. Grazie!`).catch(() => {});
+  await run('INSERT INTO shop_purchases (user_id, item, price, created_at, gift_from) VALUES (?, ?, ?, ?, ?)', owner, row.item, 0, Date.now(), row.gift_to ? row.user_id : null);
+  if (row.gift_to) {
+    const giver = await guild.members.fetch(row.user_id).catch(() => null);
+    await giver?.send(`✅ Pagamento ricevuto: hai regalato **${t?.name}** a **${member.displayName}** su Endless. Grazie!`).catch(() => {});
+    if (giver) await announceGift(guild, giver, member, t).catch((err) => console.error('Regalo (annuncio):', err.message));
+  } else await member.send(`✅ Pagamento ricevuto: ora sei **${t?.name}** su Endless. Grazie!`).catch(() => {});
   return { state: 'done', item: t, gift: g.gift };
 }
 

@@ -27,6 +27,10 @@ import { publishPex, startStaffActivity } from '../lib/stafflevels.js';
 import { startChatTimers } from '../lib/chatguard.js';
 import { resumeLockdown } from '../lib/security.js';
 import { startGift, syncPreview } from '../lib/gift.js';
+import { startBirthdays } from '../lib/birthday.js';
+import { cleanMissions } from '../lib/missions.js';
+import { startEvents } from '../lib/serverevents.js';
+import { loadQuestion } from '../lib/question.js';
 import { setupCounting } from '../lib/counting.js';
 import { publishPerksGuide, sweepFreePerks } from '../lib/freeperks.js';
 import { publishAnnouncement } from '../lib/announce.js';
@@ -36,7 +40,7 @@ import { ensureBotRole } from '../lib/botrole.js';
 import { scheduleMemberCount } from '../lib/membercount.js';
 import { publishDesk } from '../lib/partnerdesk.js';
 import { ensureYtDlp } from '../lib/music.js';
-import { loadAfk, startReminders } from '../lib/perks.js';
+import { loadAfk, loadReactions, startReminders } from '../lib/perks.js';
 import { startGiveaways } from '../lib/giveaway.js';
 import { resumeOrders } from '../lib/paypal.js';
 import { publishGamesPanel, refundOpenGames } from '../lib/games.js';
@@ -66,10 +70,15 @@ export default {
     // Tutto quello che ha un orario parte subito, prima dei pannelli (che possono metterci un po').
     // AFK salvati, promemoria, giveaway, slowmode e blocchi a tempo continuano dopo un riavvio.
     await loadAfk().then((n) => n && console.log(`💤 ${n} AFK`)).catch((err) => console.error('AFK:', err.message));
+    await loadReactions().then((n) => n && console.log(`😀 ${n} emoji personali`)).catch((err) => console.error('Emoji personali:', err.message));
     startReminders(client, config.guildId);
     startGiveaways(client, config.guildId);
     startChatTimers(client, config.guildId);
     if (vcGuild) await resumeLockdown(vcGuild).then((on) => on && console.log('🔒 Lockdown a tempo in corso: si riapre da solo')).catch((err) => console.error('Lockdown:', err.message));
+    if (vcGuild) startBirthdays(vcGuild); // auguri, ruolo di un giorno e stelle
+    if (vcGuild) startEvents(vcGuild); // eventi dello staff: inizio, presenze e stelle
+    await loadQuestion().catch((err) => console.error('Domanda del giorno:', err.message));
+    cleanMissions().catch((err) => console.error('Missioni:', err.message));
     // Regalo di Natale: l'anteprima nel canale di prova; in news esce solo con l'ok dell'owner.
     if (vcGuild) {
       startGift(vcGuild);

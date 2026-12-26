@@ -23,9 +23,9 @@ export default {
     if (sub === 'acquisti') {
       await i.deferReply({ flags: MessageFlags.Ephemeral });
       const rows = await purchases(15);
-      const lines = rows.map((r) => `<@${r.user_id}> · **${itemOf(r.item)?.name ?? r.item}** · ${Number(r.price) ? `${fmt(r.price)} stelle` : 'PayPal'} · <t:${Math.floor(r.created_at / 1000)}:R>`);
+      const lines = rows.map((r) => `<@${r.user_id}>${r.gift_from ? ` (regalo di <@${r.gift_from}>)` : ''} · **${itemOf(r.item)?.name ?? r.item}** · ${Number(r.price) ? `${fmt(r.price)} stelle` : 'PayPal'} · <t:${Math.floor(r.created_at / 1000)}:R>`);
       const todo = (await paypalOrders(30)).filter((o) => o.status !== 'done');
-      const pay = todo.map((o) => `<@${o.user_id}> · **${itemOf(o.item)?.name ?? o.item}** · ${o.amount} € · ${STATES[o.status] ?? o.status}${o.error ? ` (${o.error})` : ''} · ordine \`${o.id}\``);
+      const pay = todo.map((o) => `<@${o.user_id}>${o.gift_to ? ` (regalo per <@${o.gift_to}>)` : ''} · **${itemOf(o.item)?.name ?? o.item}** · ${o.amount} € · ${STATES[o.status] ?? o.status}${o.error ? ` (${o.error})` : ''} · ordine \`${o.id}\``);
       const state = `-# PayPal: ${paypalReady() ? `attivo (${String(process.env.PAYPAL_MODE ?? '').toLowerCase() === 'live' ? 'pagamenti veri' : 'modalità prova'})` : 'non attivo (mancano le chiavi su Render)'}`;
       // i pagamenti da sistemare contano di più: il loro posto viene prima
       const orders = pay.length ? `**PayPal da sistemare**\n${fit(pay, 1100)}` : '';
@@ -39,7 +39,7 @@ export default {
       const key = i.options.getString('grado');
       const g = await grantTier(member, key, `Shop: grado dato a mano da ${i.user.username}`);
       if (g.error) return fail(i, g.error);
-      await run("UPDATE paypal_orders SET status = 'done', error = NULL WHERE user_id = ? AND item = ? AND status = 'paid'", member.id, key);
+      await run("UPDATE paypal_orders SET status = 'done', error = NULL WHERE COALESCE(gift_to, user_id) = ? AND item = ? AND status = 'paid'", member.id, key);
       return ok(i, `${member} ora ha **${g.item.name}**${g.gift ? ` (e ${g.gift} protezioni della streak)` : ''}.`);
     }
     await i.deferReply({ flags: MessageFlags.Ephemeral });

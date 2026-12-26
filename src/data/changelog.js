@@ -8,6 +8,29 @@
 //        bell flame gift hammer heart link lock mail mic micoff radar shield slot snow sparkle star ticket users
 export const CHANGELOG = [
   {
+    id: '2026-12-26-missioni-compleanni-eventi',
+    date: '2026-12-26',
+    title: 'Missioni, compleanni ed eventi',
+    items: [
+      { icon: 'check', title: 'Missioni', text: 'Tre cose da fare ogni giorno, uguali per tutti, in cambio di stelle. Le vedi con /missioni.' },
+      { icon: 'gift', title: 'Compleanni', text: 'Segna il giorno con /compleanno: auguri in general, un ruolo per un giorno e 1.000 stelle.' },
+      { icon: 'flag', title: 'Eventi', text: 'Quando lo staff organizza una serata in vocale premi «Ci sono»: chi partecipa vince stelle.' },
+      { icon: 'chat', title: 'Domanda del giorno', text: 'Quando esce in general, rispondi al messaggio e prendi le stelle.' },
+    ],
+  },
+  {
+    id: '2026-12-26-vantaggi-dei-gradi',
+    date: '2026-12-26',
+    title: 'Nuovi vantaggi dei gradi',
+    items: [
+      { icon: 'heart', title: 'La tua emoji', text: 'Con Plus+ scegli un\'emoji con /reazione: il bot la mette sul messaggio quando ti taggano.' },
+      { icon: 'ticket', title: 'Più biglietti', text: 'Nei giveaway chi ha Premium ha 2 biglietti e chi ha Titanium 3: più possibilità di vincere.' },
+      { icon: 'sparkle', title: 'Un\'emoji nel server', text: 'Con Titanium proponi un\'immagine con /emoji: se lo staff è d\'accordo la usano tutti.' },
+      { icon: 'card', title: 'Il tuo sfondo', text: 'Con Titanium la tua foto va dietro la scheda account: si carica con /sfondo.' },
+      { icon: 'gift', title: 'Regala un grado', text: 'Nello shop c\'è il pulsante «Regala»: compri un grado per un amico e lo annuncio in general.' },
+    ],
+  },
+  {
     id: '2026-12-25-regalo-di-natale',
     date: '2026-12-25',
     after: 'meta/regalo-natale-2026-uscito', // esce insieme al regalo

@@ -59,6 +59,14 @@ Qui ci sono il modo di lavorare e le decisioni già prese con l'owner: **non van
 - Il ping lo decide il bot: sotto 500 membri niente ping, da 500 in su il ruolo ping partnership (mai @everyone vero).
 - I Partner Manager mandano le partnership in **📨・invia-partner** (`src/lib/partnerdesk.js`): il bot controlla e pubblica.
 
+### Missioni, compleanni, eventi e domande
+- **Missioni** (`src/lib/missions.js`): tre al giorno, uguali per tutti, così la gente si ritrova a fare le stesse cose. Stelle automatiche.
+- **Compleanni** (`src/lib/birthday.js`): solo giorno e mese, **mai l'anno**. Le stelle arrivano se la data è segnata da almeno 7 giorni.
+- **Eventi** (`/evento`, `src/lib/serverevents.js`): Event Manager e staff più alto. Il ping è solo quello di chi ha scelto "Eventi".
+- **Domanda del giorno** (`/domanda`): la lancia sempre una persona, mai il bot da solo.
+- **Niente premi a chi invita amici**: Discord li vieta.
+- **Emoji e sfondi** di chi ha Titanium passano sempre dall'ok dello staff (`src/lib/perkrequests.js`).
+
 ### Club privati
 - Se il proprietario esce dal server, il club si elimina dopo **7 giorni** (`leaveDays`). Se rientra prima, resta suo.
 

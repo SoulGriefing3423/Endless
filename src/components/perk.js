@@ -15,7 +15,7 @@ export default {
       const r = await toggleEntry(i.guild, Number(id), i.member);
       return i.reply({
         flags: MessageFlags.Ephemeral,
-        content: r.error ? `⚠️ ${r.error}` : r.joined ? `🎉 Partecipi! Siete in **${r.count}**. Ripremi se vuoi uscire.` : '👋 Sei uscito dal giveaway.',
+        content: r.error ? `⚠️ ${r.error}` : r.joined ? `🎉 Partecipi${r.tickets > 1 ? ` con **${r.tickets} biglietti**` : ''}! Siete in **${r.count}**. Ripremi se vuoi uscire.` : '👋 Sei uscito dal giveaway.',
       });
     }
   },
